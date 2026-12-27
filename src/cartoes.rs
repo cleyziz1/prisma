@@ -282,7 +282,7 @@ impl App {
                     for i in &itens {
                         if vistos.contains(&i.chave.as_str()) || vistos.len() >= cabem { continue; }
                         let c = R::new(x0 + 28.0 * vistos.len() as f32, q.y + 8.0, 22.0, 22.0);
-                        match self.icone(&i.chave, &i.abrir) { Some(b) => t.imagem(&b, c), None => t.icone("\u{ECAA}", c, 17.0, SUAVE) }
+                        match self.icone(&i.chave, &i.abrir) { Some(b) => t.icone_app(&b, c), None => t.icone("\u{ECAA}", c, 17.0, SUAVE) }
                         vistos.push(&i.chave);
                     }
                     if n > 0 && self.sobre(1, q) { self.glifo(t, R::new(q.x + q.w - 34.0, q.y + 6.0, 26.0, 26.0), "\u{E711}", SUAVE, "espaco_x", n as i32); }

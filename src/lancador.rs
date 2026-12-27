@@ -247,11 +247,11 @@ impl App {
         }
     }
 
-    fn icone_app(&mut self, a: &Achado) -> Option<ID2D1Bitmap> {
+    fn icone_app(&mut self, a: &Achado) -> Option<Icone> {
         if let Some(k) = &a.chave { return self.icone(k, &a.caminho); }
         if let Some(i) = self.icones.get(&a.caminho) { return i.clone(); }
         let i = self.apps.icones.lock().unwrap().remove(&a.caminho)?;
-        let b = i.and_then(|i| self.tela.bitmap(&i));
+        let b = i.map(Icone::novo);
         self.icones.insert(a.caminho.clone(), b.clone());
         b
     }
@@ -299,7 +299,9 @@ impl App {
             }
             let l = 36.0 * e;
             let q = R::new(r.x + (r.w - l) / 2.0, r.y + 28.0 - l / 2.0, l, l);
-            if let Some(gl) = a.glifo { t.caixa(q, 10.0, cor(0xFFFFFF, 0.12)); t.icone(gl, q, 18.0 * e, REALCE); } else { match self.icone_app(a) { Some(b) => t.imagem(&b, q), None => t.icone("\u{ECAA}", q, 26.0, SUAVE) } }
+            // O ícone não muda de tamanho com o clique: redimensionar a cada quadro o faria tremer.
+            let fixo = R::new(r.x + (r.w - 36.0) / 2.0, r.y + 10.0, 36.0, 36.0);
+            if let Some(gl) = a.glifo { t.caixa(q, 10.0, cor(0xFFFFFF, 0.12)); t.icone(gl, q, 18.0 * e, REALCE); } else { match self.icone_app(a) { Some(b) => t.icone_app(&b, fixo), None => t.icone("\u{ECAA}", q, 26.0, SUAVE) } }
             t.texto(&a.nome, R::new(r.x + 5.0, r.y + 54.0, r.w - 10.0, 22.0), Fonte::Normal, 11.5, Lado::Centro, BRANCO);
         }
         t.soltar();

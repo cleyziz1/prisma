@@ -15,6 +15,7 @@ mod letra;
 mod medir;
 mod midia;
 mod mosaico;
+mod nitidez;
 mod paineis;
 mod pessoal;
 mod ponteiro;
@@ -27,6 +28,7 @@ mod vidro;
 mod visor;
 mod widgets;
 
+use nitidez::Icone;
 use config::{Config, Op};
 use desenho::*;
 use ilha::{Aviso, Ilha};
@@ -105,7 +107,7 @@ struct App {
     barra: Superficie, sup: Superficie, painel: Option<Painel>, ilha: Ilha,
     v_barra: Option<Vidro>, papel: String, cfg: Config, inicia: bool,
     som: som::Som, som_lido: Arc<Mutex<som::Som>>, medidores: som::Medidores,
-    enumera: sistema::Janelas, fixados: Vec<sistema::Fixado>, grupos: Vec<Grupo>, icones: HashMap<String, Option<ID2D1Bitmap>>,
+    enumera: sistema::Janelas, fixados: Vec<sistema::Fixado>, grupos: Vec<Grupo>, icones: HashMap<String, Option<Icone>>,
     midia: Midia, m: Estado, capa: Option<(usize, ID2D1Bitmap)>,
     vol: (f32, bool), bat: Option<(u8, bool)>, rede: Arc<AtomicBool>,
     alvos: [Vec<(R, Acao)>; 5], // cliques possíveis: [barra, painel, ilha, launcher, alt+tab]
@@ -113,6 +115,8 @@ struct App {
     // Quadros: o que precisa ser redesenhado, o que ainda se anima e há quanto tempo foi o último.
     suja: Cell<[bool; 5]>, quente: [bool; 5], correndo: Cell<bool>, ultimo: Cell<Instant>, passo: f32, passos_mola: u32, resto_mola: f32, dt: f32,
     fundos: [Option<(String, ID2D1Bitmap)>; 5], sob: Option<(usize, Acao)>, carregador: apps::Icones,
+    // Capa da música já reduzida: de qual faixa, tamanho e imagem.
+    capinhas: Vec<(Arc<desenho::Imagem>, u32, ID2D1Bitmap)>,
     wd: widgets::Widgets, tom: temas::Tom, realce_antes: Option<u8>,
     papel_pronto: Arc<Mutex<Option<(String, (Imagem, f32), temas::Tom)>>>, vol_lido: Arc<Mutex<(f32, bool)>>, vol_meu: Instant,
     livre: bool, recolhida: bool, recolher_em: Instant, // livre: nada em tela cheia; recolhida: modo automático
@@ -201,7 +205,12 @@ impl App {
         let l_hora = t.medir(&hora, Fonte::Forte, 13.0, 90.0).0;
         let l_data = t.medir(&data, Fonte::Normal, 12.5, 90.0).0;
         let l_bat = bat.as_ref().map_or(0.0, |b| 34.0 + t.medir(b, Fonte::Forte, 12.5, 40.0).0);
-        let w_apps = self.suave("apps".into(), 8.0 + 34.0 * (botoes + self.grupos.len()) as f32 + 11.0);
+        // Botões dos apps em pixels inteiros: todos do mesmo tamanho, à mesma distância e com o ícone no centro.
+        let passo = (34.0 * eb).round() / eb;
+        let lado = passo - 2.0 / eb;
+        let topo = ((cy - lado / 2.0) * eb).round() / eb;
+        let l_icone = { let n = (22.0 * eb).round(); (if (n - lado * eb).round() as i32 % 2 == 0 { n } else { n + 1.0 }) / eb };
+        let w_apps = self.suave("apps".into(), 8.0 + passo * (botoes + self.grupos.len()) as f32 + 11.0);
         let l_tit = t.medir(&self.m.titulo, Fonte::Forte, 12.5, 130.0).0;
         let l_art = t.medir(&self.m.artista, Fonte::Normal, 12.0, 90.0).0;
         let w_mus = self.suave("musica".into(), if self.m.ativa && ver_musica { 74.0 + l_tit + l_art + if l_art > 0.0 { 6.0 } else { 0.0 } } else { 0.0 });
@@ -236,36 +245,36 @@ impl App {
                 // Cápsula 1: sistema e apps
                 pilula(x, w_apps);
                 t.recortar(R::new(x, 0.0, w_apps, ALTURA), PILULA / 2.0);
-                let mut bx = x + 4.0;
+                let mut bx = ((x + 4.0) * eb).round() / eb;
                 for (acao, g) in [(Acao::Iniciar, ""), (Acao::Busca, "\u{E721}"), (Acao::Tarefas, "\u{E7C4}")].into_iter().take(botoes) {
-                    let r = R::new(bx, cy - 16.0, 34.0, 32.0);
-                    let e = self.botao(0, r, 16.0, cor(0, 0.0), hover, acao);
+                    let r = R::new(bx + 1.0 / eb, topo, lado, lado);
+                    self.botao(0, r, 10.0, cor(0, 0.0), hover, acao);
                     if g.is_empty() {
-                        let (l, m) = (7.0 * e, 8.0 * e);
-                        for (dx, dy) in [(-m, -m), (0.6, -m), (-m, 0.6), (0.6, 0.6)] { t.caixa(R::new(bx + 17.0 + dx, cy + dy, l, l), 1.5, REALCE); }
-                    } else { t.icone(g, r, 15.0 * e, BRANCO); }
-                    bx += 34.0;
+                        let (mx, my, px) = (r.x + lado / 2.0, topo + lado / 2.0, |v: f32| (v * eb).round() / eb);
+                        let (l, m) = (px(7.0), px(8.0));
+                        for (dx, dy) in [(-m, -m), (m - l, -m), (-m, m - l), (m - l, m - l)] { t.caixa(R::new(mx + dx, my + dy, l, l), 1.5, REALCE); }
+                    } else { t.icone(g, r, 15.0, BRANCO); }
+                    bx += passo;
                 }
                 t.caixa(R::new(bx + 5.0, cy - 8.0, 1.0, 16.0), 0.0, LINHA);
-                bx += 11.0;
+                bx += (11.0 * eb).round() / eb;
                 let mut lugares = vec![];
                 for i in 0..self.grupos.len() {
-                    let r = R::new(bx, cy - 16.0, 34.0, 32.0);
-                    let (px, py) = (((bx + 17.0) * eb) as i32, self.sh - (ALTURA / 2.0 * eb) as i32);
+                    let r = R::new(bx + 1.0 / eb, topo, lado, lado);
+                    let meio = r.x + lado / 2.0;
+                    let (px, py) = ((meio * eb) as i32, self.sh - (ALTURA / 2.0 * eb) as i32);
                     lugares.extend(self.grupos[i].janelas.iter().map(|h| (h.0 as isize, px, py)));
-                    let e = self.botao(0, r, 11.0, cor(0, 0.0), hover, Acao::App(i));
+                    self.botao(0, r, 10.0, cor(0, 0.0), hover, Acao::App(i));
                     let chave = self.grupos[i].chave.clone();
                     let (n, ativo) = (self.grupos[i].janelas.len(), self.grupos[i].janelas.contains(&self.foco));
-                    let sobe = self.suave(format!("s{chave}"), if self.sobre(0, r) { 1.0 } else { 0.0 });
-                    let l = (22.0 + 3.0 * sobe) * e;
-                    let c = R::new(bx + 17.0 - l / 2.0, cy - 1.0 - sobe * 2.0 - l / 2.0, l, l);
+                    let c = R::new(meio - l_icone / 2.0, topo + (lado - l_icone) / 2.0, l_icone, l_icone);
                     match self.icone(&self.grupos[i].chave.clone(), &self.grupos[i].abrir.clone()) {
-                        Some(b) => t.imagem(&b, c),
+                        Some(b) => t.icone_app(&b, c),
                         None => t.icone("\u{ECAA}", c, 18.0, SUAVE),
                     }
                     let w = self.suave(format!("i{chave}"), if n == 0 { 0.0 } else if ativo { 12.0 } else { 4.0 });
-                    if w > 0.5 { t.caixa(R::new(bx + 17.0 - w / 2.0, cy + 13.0, w, 2.5), 1.25, if ativo { REALCE } else { SUAVE }); }
-                    bx += 34.0;
+                    if w > 0.5 { t.caixa(R::new(meio - w / 2.0, topo + lado - 3.5, w, 2.5), 1.25, if ativo { REALCE } else { SUAVE }); }
+                    bx += passo;
                 }
                 *animacao::ICONES.lock().unwrap() = lugares;
                 t.soltar();
@@ -344,7 +353,16 @@ impl App {
     }
 
     fn capa_em(&mut self, t: &Tela, r: R, raio: f32) {
-        match self.bitmap_capa() { Some(b) => t.imagem_redonda(&b, r, raio), None => t.caixa(r, raio, self.m.cor) }
+        // Reduzida antes, com o mesmo filtro dos ícones: encolher na hora serrilha.
+        let Some(i) = self.m.capa.clone() else { return t.caixa(r, raio, self.m.cor) };
+        let n = (r.w.max(r.h) * t.escala_atual()).round() as u32;
+        if n >= i.w.min(i.h) { if let Some(b) = self.bitmap_capa() { t.imagem_redonda(&b, r, raio); } return; }
+        self.capinhas.retain(|c| Arc::ptr_eq(&c.0, &i));
+        if !self.capinhas.iter().any(|c| c.1 == n) && let Some(b) = t.bitmap(&nitidez::reduzir(&nitidez::centro(&i), n as usize)) {
+            if self.capinhas.len() >= 4 { self.capinhas.remove(0); }
+            self.capinhas.push((i, n, b));
+        }
+        if let Some(c) = self.capinhas.iter().find(|c| c.1 == n) { t.imagem_redonda(&c.2, r, raio); }
     }
     /// Barrinhas que dançam enquanto toca.
     fn ondas(&self, t: &Tela, x: f32, cy: f32) {
@@ -359,7 +377,7 @@ impl App {
     fn icone_volume(&self) -> &'static str {
         match self.vol { (_, true) => "\u{E74F}", (v, _) if v < 0.01 => "\u{E992}", (v, _) if v < 0.34 => "\u{E993}", (v, _) if v < 0.67 => "\u{E994}", _ => "\u{E995}" }
     }
-    fn icone(&mut self, chave: &str, caminho: &str) -> Option<ID2D1Bitmap> {
+    fn icone(&mut self, chave: &str, caminho: &str) -> Option<Icone> {
         if let Some(i) = self.icones.get(chave) { return i.clone(); }
         self.icones.insert(chave.into(), None); // aparece assim que ficar pronto
         self.carregador.pedir(chave, caminho);
@@ -948,7 +966,7 @@ impl App {
             WM_APPS => {
                 let novos = std::mem::take(&mut *self.carregador.prontos.lock().unwrap());
                 if !novos.is_empty() { self.pedir_quadro(); }
-                for (k, i) in novos { let b = i.and_then(|i| self.tela.bitmap(&i)); self.icones.insert(k, b); }
+                for (k, i) in novos { self.icones.insert(k, i.map(Icone::novo)); }
                 if self.lanc.aberto { self.pedir(3); }
             }
             WM_PAPEL => {
@@ -1208,7 +1226,7 @@ fn main() -> Result<()> {
         enumera: Default::default(), fixados: sistema::fixados(), grupos: vec![], icones: Default::default(),
         midia, m: Estado::default(), capa: None, vol: sistema::volume(), bat: None, rede,
         suja: Cell::new([true; 5]), quente: [false; 5], correndo: Cell::new(false), ultimo: Cell::new(Instant::now()), passo: 0.26, passos_mola: 2, resto_mola: 0.0, dt: 0.0156, esp: espacos::Espacos::ler(), partes: vec![], pega_parte: None, parte_em: None,
-        fundos: Default::default(), sob: None, carregador, wd, tom: None, realce_antes: None, papel_pronto: Default::default(), vol_lido, vol_meu: Instant::now() - Duration::from_secs(1),
+        fundos: Default::default(), sob: None, carregador, capinhas: vec![], wd, tom: None, realce_antes: None, papel_pronto: Default::default(), vol_lido, vol_meu: Instant::now() - Duration::from_secs(1),
         lanc, apps, troca, anim_windows, livre: false, recolhida: false, recolher_em: Instant::now() + Duration::from_secs(2),
         alvos: Default::default(), mouse: None, apertado: None, arraste: 0.0, anim: Default::default(), animando: false,
         foco: HWND::default(), original_ate: None, visivel: false,

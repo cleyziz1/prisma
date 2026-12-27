@@ -36,7 +36,7 @@ impl App {
         let mut iy = y + 14.0;
         if let Some(ch) = &s.chamada {
             let i = R::new(x + 14.0, iy, 44.0, 44.0);
-            match self.icone(&ch.chave, &ch.caminho) { Some(b) => t.imagem(&b, i), None => t.icone("\u{E717}", i, 24.0, BRANCO) }
+            match self.icone(&ch.chave, &ch.caminho) { Some(b) => t.icone_app(&b, i), None => t.icone("\u{E717}", i, 24.0, BRANCO) }
             t.texto(&ch.nome, R::new(x + 70.0, iy, w - 84.0, 24.0), Fonte::Forte, 15.0, Lado::Esq, BRANCO);
             t.texto(&tempo(ch.desde.elapsed().as_secs_f64()), R::new(x + 70.0, iy + 22.0, 120.0, 20.0), Fonte::Forte, 13.0, Lado::Esq, VERDE);
             iy += 58.0;

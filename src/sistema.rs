@@ -269,11 +269,13 @@ fn alvo_do_atalho(lnk: &str) -> Result<String> {
     }
 }
 
-pub fn icone(caminho: &str) -> Option<Imagem> {
+/// O ícone do programa, sem margem e pronto para ser reduzido ao tamanho em que vai aparecer.
+pub fn icone(caminho: &str) -> Option<Imagem> { ler_icone(caminho, 64).map(crate::nitidez::aparar) }
+fn ler_icone(caminho: &str, lado: usize) -> Option<Imagem> {
     unsafe {
         let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(caminho), None).ok()?;
-        let bmp = f.GetImage(SIZE { cx: 64, cy: 64 }, SIIGBF_ICONONLY).ok()?;
-        let (w, h) = (64, 64);
+        let bmp = f.GetImage(SIZE { cx: lado as i32, cy: lado as i32 }, SIIGBF_ICONONLY).ok()?;
+        let (w, h) = (lado, lado);
         let mut px = vec![0u8; w * h * 4];
         let mut bi = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
@@ -287,8 +289,16 @@ pub fn icone(caminho: &str) -> Option<Imagem> {
         let _ = DeleteObject(bmp.into());
         if n == 0 { return None; }
         if px.iter().skip(3).step_by(4).all(|a| *a == 0) { px.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255); }
+        multiplicar(&mut px);
         Some(sem_moldura(Imagem { w: w as u32, h: h as u32, px }))
     }
+}
+/// O Windows quase sempre entrega a cor ainda não multiplicada pelo alfa. Usada assim, a borda suave
+/// do ícone acende e vira um contorno claro e serrilhado.
+fn multiplicar(px: &mut [u8]) {
+    // Cor maior que o alfa só existe quando falta multiplicar.
+    if !px.chunks(4).any(|p| p[..3].iter().any(|c| *c > p[3])) { return; }
+    for p in px.chunks_mut(4) { for c in 0..3 { p[c] = (p[c] as u32 * p[3] as u32).div_ceil(255).min(p[3] as u32) as u8; } }
 }
 /// Programas que só têm ícone pequeno chegam com ele no meio e um contorno claro em volta, desenhado
 /// pelo Windows. Aqui fica só o ícone.
@@ -377,6 +387,16 @@ pub fn conectado() -> bool {
 #[cfg(test)]
 mod testes {
     use super::*;
+    #[test]
+    fn borda() {
+        let mut px = vec![255, 255, 255, 51, 200, 100, 0, 255, 9, 9, 9, 0];
+        multiplicar(&mut px);
+        assert_eq!(px, [51, 51, 51, 51, 200, 100, 0, 255, 0, 0, 0, 0]);
+        // Quem já veio multiplicado não escurece de novo.
+        let antes = px.clone();
+        multiplicar(&mut px);
+        assert_eq!(px, antes);
+    }
     #[test]
     fn moldura() {
         // Um ícone de 32 no meio de 64, com o contorno que o Windows desenha em volta.

@@ -257,6 +257,17 @@ impl Tela {
         };
         unsafe { self.rt.CreateBitmap(D2D_SIZE_U { width: i.w, height: i.h }, Some(i.px.as_ptr() as _), i.w * 4, &p).ok() }
     }
+    pub fn escala_atual(&self) -> f32 { self.escala.get() }
+    /// Desenha na posição exata, em pixels da tela, sem redimensionar.
+    pub fn pixels(&self, b: &ID2D1Bitmap, x: f32, y: f32) {
+        let m = |e: f32| Matrix3x2 { m11: e, m12: 0.0, m21: 0.0, m22: e, m31: 0.0, m32: 0.0 };
+        unsafe {
+            self.rt.SetTransform(&m(1.0));
+            let t = b.GetSize();
+            let _ = self.rt.DrawBitmap(b, Some(&D2D_RECT_F { left: x, top: y, right: x + t.width, bottom: y + t.height }), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None);
+            self.rt.SetTransform(&m(self.escala.get()));
+        }
+    }
     pub fn imagem(&self, b: &ID2D1Bitmap, r: R) {
         unsafe { let _ = self.rt.DrawBitmap(b, Some(&r.d2d()), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None); }
     }

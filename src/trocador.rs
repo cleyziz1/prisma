@@ -153,7 +153,7 @@ impl App {
             self.alvos[4].push((r, Acao::TrocarPara(i)));
             let b = self.icone(&chave, &abrir);
             let q = if estilo == 4 { R::new(r.x + 12.0, r.y + 12.0, 32.0, 32.0) } else if icones { R::new(r.x + 20.0, r.y + 20.0, 44.0, 44.0) } else if lista { R::new(r.x + 14.0, r.y + 11.0, 24.0, 24.0) } else { R::new(r.x + 12.0, r.y + 11.0, 18.0, 18.0) };
-            match b { Some(b) => t.imagem(&b, q), None => t.icone("\u{ECAA}", q, q.w * 0.8, SUAVE) }
+            match b { Some(b) => t.icone_app(&b, q), None => t.icone("\u{ECAA}", q, q.w * 0.8, SUAVE) }
             if lista { t.texto(&titulo, R::new(r.x + 50.0, r.y, r.w - 66.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO); }
             else if !icones { t.texto(&titulo, R::new(r.x + 37.0, r.y + 8.0, r.w - 50.0, 24.0), Fonte::Forte, 12.0, Lado::Esq, BRANCO); }
         }

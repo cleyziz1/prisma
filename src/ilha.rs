@@ -9,7 +9,7 @@ const ESPERA_ABRIR: Duration = Duration::from_millis(250); // evita abrir só de
 const ESPERA_FECHAR: Duration = Duration::from_millis(700);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado, Curto }
+pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado, Curto, Codigo }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Modo { Nada, Fio, Aviso(Aviso), Aberta }
@@ -46,7 +46,9 @@ impl App {
     pub fn avisar(&mut self, a: Aviso) {
         // Nos primeiros segundos tudo é "novidade"; não avisa.
         if self.inicio.elapsed() < Duration::from_secs(2) { return; }
-        self.ilha.aviso = Some((a, Instant::now() + if a == Aviso::Recado { DURACAO_AVISO * 3 } else { DURACAO_AVISO }));
+        // Um código à espera do clique não dá lugar a avisos menores.
+        if a != Aviso::Codigo && self.wd.x.codigo.is_some() { return; }
+        self.ilha.aviso = Some((a, Instant::now() + match a { Aviso::Recado => DURACAO_AVISO * 3, Aviso::Codigo => DURACAO_AVISO * 6, _ => DURACAO_AVISO }));
         self.atualizar_ilha();
         self.pedir_quadro();
     }
@@ -72,10 +74,12 @@ impl App {
             if agora >= i.fecha_em { i.aberta = false; }
         }
         if i.aviso.is_some_and(|(_, ate)| agora >= ate) { i.aviso = None; }
+        let codigo = matches!(i.aviso, Some((Aviso::Codigo, _)));
+        if !codigo { self.wd.x.codigo = None; }
         // Alarmes e timers aparecem mesmo com a ilha desligada.
-        let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto, _)));
+        let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto | Aviso::Codigo, _)));
         let modo = if !(self.cfg.ilha || recado) || !self.livre { Modo::Nada }
-            else if i.aberta && self.m.ativa { Modo::Aberta }
+            else if i.aberta && self.m.ativa && !codigo { Modo::Aberta }
             else if let Some((a, _)) = i.aviso { Modo::Aviso(a) }
             else if self.m.tocando { Modo::Fio }
             else { Modo::Nada };
@@ -96,7 +100,7 @@ impl App {
             Modo::Nada => (60.0, 0.0, 0.0),
             Modo::Fio => (96.0, 5.0, 0.0),
             Modo::Aviso(Aviso::Faixa) => (300.0, 46.0, 7.0),
-            Modo::Aviso(Aviso::Recado | Aviso::Curto) => (280.0, 42.0, 7.0),
+            Modo::Aviso(Aviso::Recado | Aviso::Curto | Aviso::Codigo) => (280.0, 42.0, 7.0),
             Modo::Aviso(_) => (236.0, 38.0, 7.0),
             // Lives não informam duração: sem a linha do tempo, a ilha fica mais baixa.
             Modo::Aberta => (360.0, if self.m.dur > 0.0 { 142.0 } else { 122.0 }, 7.0),
@@ -167,6 +171,11 @@ impl App {
             Aviso::Recado | Aviso::Curto => {
                 t.icone(self.wd.recado.0, i, 16.0, REALCE);
                 t.texto(&self.wd.recado.1.clone(), meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+            }
+            Aviso::Codigo => {
+                t.icone("\u{E8D7}", i, 16.0, REALCE);
+                t.texto(&self.wd.x.codigo.clone().unwrap_or_default(), meio, Fonte::Forte, 15.0, Lado::Esq, BRANCO);
+                t.texto("clique para copiar", meio, Fonte::Normal, 12.0, Lado::Dir, SUAVE);
             }
             Aviso::Chamada => {
                 let nome = self.som.chamada.as_ref().map(|c| c.nome.clone()).unwrap_or_default();

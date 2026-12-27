@@ -142,6 +142,10 @@ impl Tela {
         let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: raio, radiusY: raio };
         unsafe { let _ = self.rt.FillRoundedRectangle(&rr, self.tinta(c)); }
     }
+    pub fn contorno(&self, r: R, raio: f32, esp: f32, c: Cor) {
+        let rr = D2D1_ROUNDED_RECT { rect: r.folga(-esp / 2.0).d2d(), radiusX: (raio - esp / 2.0).max(0.0), radiusY: (raio - esp / 2.0).max(0.0) };
+        unsafe { let _ = self.rt.DrawRoundedRectangle(&rr, self.tinta(c), esp, None); }
+    }
     pub fn sombra(&self, r: R, raio: f32) {
         let antes = self.cru.replace(true); // sombra é sempre escura
         for i in 1..=14 {

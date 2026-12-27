@@ -11,11 +11,15 @@ use windows::core::{HSTRING, Interface, Result};
 pub enum Op {
     Barra, Lado, Tamanho, MostraBusca, MostraMusica, MostraEstado, MostraRelogio, Tema, Realce,
     Iniciar, TeclaWin, LancLugar, Energia, Animacao, Minimizar, Maximizar, Fechar, Velocidade, AltTab, TabMinimizadas,
+    Contorno, Cantos, Acabamento, Ponteiro, Codigos,
 }
-const OPS: [(&str, u8, u8); 20] = [
+/// As partes da barra, na ordem de fábrica.
+const PARTES: [&str; 5] = ["apps", "musica", "widgets", "estado", "relogio"];
+const OPS: [(&str, u8, u8); 25] = [
     ("barra", 0, 4), ("lado", 0, 2), ("tamanho", 1, 3), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
     ("tema", 0, NOMES.len() as u8), ("realce", 0, 9), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 2), ("energia", 1, 2),
-    ("animacao", 0, 3), ("minimizar", 0, 3), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 4), ("tab_minimizadas", 1, 2),
+    ("animacao", 0, 3), ("minimizar", 0, 3), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 6), ("tab_minimizadas", 1, 2),
+    ("contorno", 0, 3), ("cantos", 0, 3), ("acabamento", 0, 4), ("ponteiro", 0, 4), ("codigos", 0, 2),
 ];
 
 #[derive(Clone, PartialEq, Debug)]
@@ -27,10 +31,12 @@ pub struct Config {
     pub ilha: bool,
     /// Widgets na barra, na ordem em que aparecem.
     pub widgets: Vec<&'static str>,
+    /// Posições de `PARTES`, da esquerda para a direita.
+    pub ordem: [u8; 5],
     ops: [u8; OPS.len()],
 }
 impl Default for Config {
-    fn default() -> Self { Config { transparencia: 0.5, desfoque: 0.35, tamanho_ilha: 0.4, ilha: true, widgets: crate::widgets::PADRAO.to_vec(), ops: OPS.map(|o| o.1) } }
+    fn default() -> Self { Config { transparencia: 0.5, desfoque: 0.35, tamanho_ilha: 0.4, ilha: true, widgets: crate::widgets::PADRAO.to_vec(), ordem: [0, 1, 2, 3, 4], ops: OPS.map(|o| o.1) } }
 }
 
 fn arquivo() -> Option<PathBuf> { Some(std::env::current_exe().ok()?.with_extension("cfg")) }
@@ -47,6 +53,11 @@ impl Config {
                 ("desfoque", Some(n)) => c.desfoque = n,
                 ("tamanho_ilha", Some(n)) => c.tamanho_ilha = n,
                 ("ilha", _) => c.ilha = v != "nao",
+                ("ordem", _) => {
+                    let mut o: Vec<u8> = vec![];
+                    for i in v.split(',').filter_map(|p| PARTES.iter().position(|x| *x == p.trim())).chain(0..5) { if !o.contains(&(i as u8)) { o.push(i as u8); } }
+                    if let Ok(o) = o.try_into() { c.ordem = o; }
+                }
                 ("widgets", _) => {
                     c.widgets.clear();
                     for id in v.split(',').filter_map(crate::widgets::existe) { if !c.widgets.contains(&id) { c.widgets.push(id); } }
@@ -57,8 +68,8 @@ impl Config {
         c
     }
     pub fn salvar(&self) {
-        let mut s = format!("transparencia={:.3}\ndesfoque={:.3}\ntamanho_ilha={:.3}\nilha={}\nwidgets={}\n",
-            self.transparencia, self.desfoque, self.tamanho_ilha, if self.ilha { "sim" } else { "nao" }, self.widgets.join(","));
+        let mut s = format!("transparencia={:.3}\ndesfoque={:.3}\ntamanho_ilha={:.3}\nilha={}\nwidgets={}\nordem={}\n",
+            self.transparencia, self.desfoque, self.tamanho_ilha, if self.ilha { "sim" } else { "nao" }, self.widgets.join(","), self.ordem.map(|i| PARTES[i as usize]).join(","));
         for (o, v) in OPS.iter().zip(self.ops) { s += &format!("{}={v}\n", o.0); }
         if let Some(a) = arquivo() { let _ = std::fs::write(a, s); }
     }

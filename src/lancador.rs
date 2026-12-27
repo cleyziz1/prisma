@@ -12,7 +12,7 @@ const LINHA_CFG: f32 = 54.0;
 const NADA: Cor = cor(0, 0.0);
 const LEVE: Cor = cor(0xFFFFFF, 0.10);
 pub const CORES: [u32; 8] = [0x4CC2FF, 0x3B82F6, 0x8B7CF6, 0xF472B6, 0xF87171, 0xFB923C, 0xFACC15, 0x34D399];
-pub const SECOES: [(&str, &str); 6] = [("\u{E90E}", "Barra de tarefas"), ("\u{E790}", "Tema"), ("\u{E8FC}", "Menu Iniciar"), ("\u{E768}", "Animações"), ("\u{E7C4}", "Alt + Tab"), ("\u{E713}", "Geral")];
+pub const SECOES: [(&str, &str); 7] = [("\u{E90E}", "Barra de tarefas"), ("\u{E790}", "Tema"), ("\u{E8FC}", "Menu Iniciar"), ("\u{E768}", "Animações"), ("\u{E7C4}", "Alt + Tab"), ("\u{E771}", "Painéis"), ("\u{E713}", "Geral")];
 
 pub struct Lancador {
     pub sup: Superficie, pub aberto: bool, mexia: bool, inicio: Instant, pub fechando: Option<Instant>, vidro: Option<Vidro>,
@@ -408,7 +408,7 @@ impl App {
         let mut y = c.y + 64.0;
         if s == 1 { return self.secao_tema(t, x, y, c.x + c.w - 20.0 - x); }
         let prisma = self.cfg.op(Op::Animacao) == 1;
-        let linhas = match s { 0 => 7, 2 => 4, 3 => if prisma { 5 } else { 1 }, 4 => 2, _ => 5 };
+        let linhas = match s { 0 => 7, 2 => 4, 3 => if prisma { 5 } else { 1 }, 4 => 2, 5 => 4, _ => 6 };
         t.caixa(R::new(x, y, c.x + c.w - 20.0 - x, LINHA_CFG * linhas as f32), 18.0, CARTAO);
         for i in 1..linhas { t.caixa(R::new(x + 16.0, y + LINHA_CFG * i as f32, c.x + c.w - 52.0 - x, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
         let y = &mut y;
@@ -442,15 +442,23 @@ impl App {
                 "As animações do Windows voltam ao normal quando o Prisma fecha."
             }
             4 => {
-                self.cfg_op(t, y, x, "Alternar janelas", "", Op::AltTab, &["Windows", "Miniaturas", "Ícones", "Lista"]);
+                self.cfg_op(t, y, x, "Estilo", "", Op::AltTab, &["Windows", "Miniaturas", "Ícones", "Lista", "Palco", "Painel"]);
                 self.cfg_mostra(t, y, x, "Janelas minimizadas", "Mostrar também na lista", Op::TabMinimizadas);
                 if self.cfg.op(Op::AltTab) == 0 { "" } else { "Alt + Tab avança, com Shift volta, Esc cancela." }
+            }
+            5 => {
+                self.cfg_op(t, y, x, "Acabamento", "Luz por cima do fundo", Op::Acabamento, &["Liso", "Brilho", "Aurora", "Brasa"]);
+                self.cfg_op(t, y, x, "Contorno", "Linha em volta", Op::Contorno, &["Nenhum", "Fino", "Destaque"]);
+                self.cfg_op(t, y, x, "Cantos", "", Op::Cantos, &["Redondos", "Discretos", "Retos"]);
+                self.cfg_op(t, y, x, "Ponteiro do mouse", "", Op::Ponteiro, &["Windows", "Claro", "Escuro", "Destaque"]);
+                "Vale para os painéis, o launcher e o Alt + Tab. O ponteiro do Windows volta ao sair."
             }
             _ => {
                 let (ilha, inicia, tam) = (self.cfg.ilha, self.inicia, self.cfg.tamanho_ilha);
                 self.cfg_chave(t, y, x, "Dynamic Island", "Música e avisos no topo da tela", ilha, Acao::LigarIlha);
                 self.cfg_desl(t, y, x, "Tamanho da ilha", 2, tam);
                 self.cfg_chave(t, y, x, "Abrir com o Windows", "", inicia, Acao::LigarInicio);
+                self.cfg_mostra(t, y, x, "Códigos de verificação", "Lê as notificações para achar o código", Op::Codigos);
                 self.cfg_botao(t, y, x, "Voltar ao padrão", "Desfaz os ajustes do Prisma", "Restaurar", Acao::Padroes);
                 self.cfg_botao(t, y, x, "Fechar o Prisma", "A barra original volta", "Sair", Acao::Sair);
                 ""
@@ -597,6 +605,7 @@ impl App {
         crate::teclado::BARRA_NATIVA.store(self.cfg.op(Op::Barra) == 3, std::sync::atomic::Ordering::Relaxed);
         self.ligar_teclado();
         animacao::configurar(&self.cfg, self.anim_windows);
+        avisos::LIGADO.store(self.cfg.op(Op::Codigos) == 1, Ordering::Relaxed);
         self.resumo.clear();
         self.ler_sistema();
         self.atualizar_ilha();
@@ -605,5 +614,6 @@ impl App {
         let mut p = temas::paleta(self.cfg.op(Op::Tema), self.tom, sistema::windows_claro());
         if let Some(h) = CORES.get(self.cfg.op(Op::Realce) as usize) { (p.realce, p.sobre) = (cor(*h, 1.0), temas::TINTA); }
         if self.tela.tema(p) { self.resumo.clear(); self.pedir_quadro(); }
+        ponteiro::aplicar(self.cfg.op(Op::Ponteiro), self.tela.tema_atual().realce);
     }
 }

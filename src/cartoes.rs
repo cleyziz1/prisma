@@ -7,27 +7,29 @@ use widgets::*;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Cartao {
     Central, Relogio, Mundo, Calendario, Ano, Sol, Lua, Clima, Ar, Tarefas, Timer, Pomodoro, Cronometro, Alarme, Expediente, Habitos, Nota, Agua, Contador, Pausa,
-    Sistema, Processos, Discos, Rede, Mercado, Conversor, Noticias(usize), Recentes, Baixados, Calculadora, Espacos,
+    Sistema, Processos, Discos, Rede, Mercado, Conversor, Noticias(usize), Recentes, Baixados, Calculadora, Espacos, Agenda, Cadernos, Letra,
 }
 use Cartao::*;
 impl Cartao {
     pub fn bits(self) -> u32 {
-        match self { Central | Clima | Ar | Sol => CLIMA, Sistema => CPU | GPU, Processos => PROCS, Discos => DISCOS, Rede => REDE | PING | LIGACAO, Recentes | Baixados => ARQUIVOS, _ => NADA }
+        match self { Central | Clima | Ar | Sol => CLIMA, Sistema => CPU | GPU, Processos => PROCS, Discos => DISCOS, Rede => REDE | PING | LIGACAO, Recentes => ARQUIVOS, Baixados => ARQUIVOS | BAIXANDO, _ => NADA }
     }
     /// Muda a cada segundo enquanto está aberto.
-    pub fn anda(self) -> bool { matches!(self, Central | Relogio | Mundo | Timer | Pomodoro | Cronometro | Alarme | Expediente | Pausa | Sistema) }
+    pub fn anda(self) -> bool { matches!(self, Central | Relogio | Mundo | Timer | Pomodoro | Cronometro | Alarme | Expediente | Pausa | Sistema | Letra) }
     pub fn tamanho(self) -> (f32, f32) {
         match self {
             Central => (880.0, 456.0), Relogio => (280.0, 300.0), Mundo => (300.0, 406.0), Calendario => (300.0, 306.0), Ano => (300.0, 232.0), Sol => (320.0, 236.0), Lua => (300.0, 250.0),
             Clima => (340.0, 444.0), Ar => (300.0, 200.0), Tarefas => (320.0, 392.0), Timer => (290.0, 310.0), Pomodoro => (290.0, 352.0), Cronometro => (290.0, 176.0),
             Alarme => (290.0, 216.0), Expediente => (290.0, 206.0), Habitos => (300.0, 356.0), Nota => (340.0, 330.0), Agua => (290.0, 280.0), Contador => (290.0, 182.0), Pausa => (290.0, 206.0),
             Sistema => (320.0, 296.0), Processos => (320.0, 326.0), Discos => (320.0, 240.0), Rede => (320.0, 290.0), Mercado => (360.0, 452.0), Conversor => (300.0, 316.0),
-            Noticias(_) => (440.0, 452.0), Recentes | Baixados => (380.0, 330.0), Calculadora => (300.0, 506.0), Espacos => (380.0, 496.0),
+            Noticias(_) => (440.0, 452.0), Recentes | Baixados => (380.0, 330.0), Calculadora => (300.0, 506.0), Espacos => (380.0, 496.0), Agenda => (320.0, 500.0), Cadernos => (700.0, 440.0), Letra => (380.0, 360.0),
         }
     }
-    fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora) }
+    fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos) }
 }
 
+/// Separa as páginas de um caderno no arquivo.
+const FOLHA: char = '\u{1f}';
 const AMBAR: Cor = cor(0xFFC94D, 1.0);
 const LEVE: Cor = cor(0xFFFFFF, 0.10);
 const NENHUMA: Cor = cor(0, 0.0);
@@ -138,16 +140,7 @@ impl App {
             Habitos => self.c_habitos(t, r),
             Nota => {
                 self.titulo(t, r, "Nota");
-                let a = R::new(r.x, r.y + 34.0, r.w, r.h - 34.0);
-                t.caixa(a, 12.0, cor(0xFFFFFF, 0.08));
-                let q = self.wd.campo.clone();
-                let d = a.folga(-12.0);
-                if q.is_empty() { t.texto("Escreva aqui. Salva sozinho.", R::new(d.x, d.y, d.w, 20.0), Fonte::Normal, 13.5, Lado::Esq, SUAVE); }
-                let s = format!("{q}▏");
-                let h = t.medir_bloco(&s, 13.5, d.w);
-                t.recortar(d, 0.0);
-                t.texto(&s, R::new(d.x, d.y - (h - d.h).max(0.0), d.w, h + 4.0), Fonte::Corrido, 13.5, Lado::Esq, BRANCO);
-                t.soltar();
+                self.escrita(t, R::new(r.x, r.y + 34.0, r.w, r.h - 34.0), "Escreva aqui. Salva sozinho.");
             }
             Agua => {
                 let (n, m) = (self.wd.p.hoje("agua"), self.wd.p.n("meta_agua", 8));
@@ -263,6 +256,9 @@ impl App {
                     self.faz(t, q, &c.to_string(), c == '=', "calc", c as i32);
                 }
             }
+            Agenda => self.c_agenda(t, r),
+            Cadernos => self.c_cadernos(t, r),
+            Letra => self.c_letra(t, r),
             Espacos => {
                 self.titulo(t, r, "Espaços");
                 t.texto("Win + Alt + número", R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
@@ -296,6 +292,10 @@ impl App {
             Recentes | Baixados => {
                 let l = if k == Recentes { self.wd.l.recentes.clone() } else { self.wd.l.baixados.clone() };
                 self.titulo(t, r, if k == Recentes { "Arquivos recentes" } else { "Últimos downloads" });
+                if k == Baixados && !self.wd.l.baixando.is_empty() {
+                    let s: f64 = self.wd.l.baixando.iter().map(|x| x.1 as f64).sum();
+                    t.texto(&format!("baixando {} · {}/s", tamanho(s), tamanho(self.wd.l.ritmo)), R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, REALCE);
+                }
                 if l.is_empty() { self.aviso(t, r, "Nada por aqui"); }
                 for (i, (nome, _)) in l.iter().enumerate() {
                     let q = R::new(r.x - 8.0, r.y + 32.0 + 32.0 * i as f32, r.w + 16.0, 32.0);
@@ -327,6 +327,101 @@ impl App {
         t.texto(&format!("{:02}:{:02}", h.wHour, h.wMinute), R::new(r.x, r.y + r.h - 50.0, r.w, 28.0), Fonte::Forte, 21.0, Lado::Centro, BRANCO);
         t.texto(&data_longa(), R::new(r.x, r.y + r.h - 20.0, r.w, 18.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE);
     }
+    fn c_agenda(&mut self, t: &Tela, r: R) {
+        self.c_calendario(t, R::new(r.x, r.y, r.w, 250.0));
+        let dia = Data::de_dias(self.wd.x.dia);
+        let mes = MESES[dia.m as usize - 1];
+        t.texto(&format!("{}, {} de {mes}", SEMANA[dia.semana()], dia.d), R::new(r.x, r.y + 258.0, r.w, 24.0), Fonte::Forte, 13.5, Lado::Esq, BRANCO);
+        self.campo(t, R::new(r.x, r.y + 286.0, r.w, 36.0), "Compromisso, com hora se quiser");
+        let mut l: Vec<_> = self.wd.p.tarefas().into_iter().enumerate().filter(|(_, x)| x.data == Some(dia)).map(|(i, x)| match x.texto.rsplit_once(" · ") {
+            Some((n, h)) => (i, n.to_string(), h.to_string(), x.feita), None => (i, x.texto, String::new(), x.feita) }).collect();
+        l.sort_by(|a, b| a.2.cmp(&b.2));
+        if l.is_empty() { t.texto("Nada marcado neste dia.", R::new(r.x, r.y + 332.0, r.w, 24.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE); }
+        let c = self.cor_h(330.0);
+        self.lista(t, R::new(r.x, r.y + 332.0, r.w, r.h - 348.0), &l, "tarefa", "tarefa_x", c);
+    }
+
+    // ---------- Cadernos: cada um tem páginas, e a primeira linha é o título ----------
+
+    fn cads(&self) -> Vec<(i64, String)> { self.wd.p.s("cadernos").lines().filter_map(|l| l.split_once('|')).filter_map(|(i, n)| Some((i.parse().ok()?, n.into()))).collect() }
+    fn por_cads(&mut self, v: &[(i64, String)]) { let s: Vec<_> = v.iter().map(|(i, n)| format!("{i}|{n}")).collect(); self.wd.p.por("cadernos", s.join("\n")); }
+    fn cad_atual(&self) -> Option<i64> { self.cads().get(self.wd.x.cad).map(|c| c.0) }
+    fn pags(&self) -> Vec<String> { self.cad_atual().map_or(vec![], |i| self.wd.p.s(&format!("caderno{i}")).split(FOLHA).map(|x| x.to_string()).collect()) }
+    fn por_pags(&mut self, v: &[String]) { if let Some(i) = self.cad_atual() { self.wd.p.por(&format!("caderno{i}"), v.join(&FOLHA.to_string())); } }
+    /// Põe no campo a página escolhida; sem nenhum caderno, pede o nome do primeiro.
+    fn abrir_pagina(&mut self) {
+        let n = self.cads().len();
+        self.wd.x.cad = self.wd.x.cad.min(n.saturating_sub(1));
+        let v = self.pags();
+        self.wd.x.pag = self.wd.x.pag.min(v.len().saturating_sub(1));
+        self.wd.x.nomeando = n == 0;
+        self.wd.x.apagar = None;
+        self.wd.campo = v.get(self.wd.x.pag).cloned().unwrap_or_default();
+    }
+    fn c_cadernos(&mut self, t: &Tela, r: R) {
+        let (cads, pags) = (self.cads(), self.pags());
+        self.titulo(t, r, "Cadernos");
+        let (a, b) = (R::new(r.x, r.y + 34.0, 160.0, r.h - 34.0), R::new(r.x + 172.0, r.y + 34.0, 160.0, r.h - 34.0));
+        let titulos: Vec<String> = pags.iter().map(|p| p.lines().find(|l| !l.trim().is_empty()).unwrap_or("Página vazia").to_string()).collect();
+        let nomes: Vec<String> = cads.into_iter().map(|c| c.1).collect();
+        let (cad, pag, nomeando) = (self.wd.x.cad, self.wd.x.pag, self.wd.x.nomeando);
+        let cabem = ((a.h - 42.0) / 36.0) as usize;
+        for (q, lista, sel, abre, tira, folha) in [(a, nomes, cad, "cad", "cad_x", false), (b, titulos, pag, "pag", "pag_x", true)] {
+            // Lista comprida: a escolhida fica sempre à vista.
+            let de = (sel + 1).saturating_sub(cabem);
+            for (i, nome) in lista.iter().enumerate().skip(de).take(cabem) {
+                let l = R::new(q.x, q.y + 36.0 * (i - de) as f32, q.w, 34.0);
+                self.botao(1, l, 10.0, if i == sel && !nomeando { cor(0xFFFFFF, 0.13) } else { NENHUMA }, LEVE, Acao::Faz(abre, i as i32));
+                if !folha { let c = self.cor_h(i as f32 * 47.0 + 210.0); t.caixa(R::new(l.x + 9.0, l.y + 9.0, 5.0, 16.0), 2.5, c); }
+                let dx = if folha { 10.0 } else { 22.0 };
+                t.texto(nome, R::new(l.x + dx, l.y, l.w - dx - 30.0, l.h), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
+                // Apagar só vale no segundo clique.
+                let certeza = self.wd.x.apagar == Some((folha, i as i32));
+                if self.sobre(1, l) || certeza { self.glifo(t, R::new(l.x + l.w - 29.0, l.y + 4.0, 26.0, 26.0), if certeza { "\u{E74D}" } else { "\u{E711}" }, if certeza { VERMELHO } else { SUAVE }, tira, i as i32); }
+            }
+        }
+        self.faz(t, R::new(a.x, a.y + a.h - 32.0, a.w, 32.0), "Novo caderno", false, "cad_novo", 0);
+        if !pags.is_empty() { self.faz(t, R::new(b.x, b.y + b.h - 32.0, b.w, 32.0), "Nova página", false, "pag_nova", 0); }
+        let e = R::new(r.x + 344.0, r.y + 34.0, r.w - 344.0, r.h - 34.0);
+        if nomeando {
+            self.campo(t, R::new(e.x, e.y, e.w, 40.0), "Nome do caderno e Enter");
+            t.texto("Por exemplo: Trabalho, Receitas, Ideias.", R::new(e.x, e.y + 46.0, e.w, 24.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        } else if self.wd.x.apagar.is_some() {
+            t.caixa(e, 12.0, cor(0xFFFFFF, 0.08));
+            self.aviso(t, e, "Clique na lixeira para apagar de vez.");
+        } else { self.escrita(t, e, "A primeira linha é o título. Salva sozinho."); }
+    }
+    /// Área de texto livre, com o fim sempre à vista.
+    fn escrita(&mut self, t: &Tela, a: R, dica: &str) {
+        t.caixa(a, 12.0, cor(0xFFFFFF, 0.08));
+        let d = a.folga(-12.0);
+        if self.wd.campo.is_empty() { t.texto(dica, R::new(d.x, d.y, d.w, 20.0), Fonte::Normal, 13.5, Lado::Esq, SUAVE); }
+        let s = format!("{}▏", self.wd.campo);
+        let h = t.medir_bloco(&s, 13.5, d.w);
+        t.recortar(d, 0.0);
+        t.texto(&s, R::new(d.x, d.y - (h - d.h).max(0.0), d.w, h + 4.0), Fonte::Corrido, 13.5, Lado::Esq, BRANCO);
+        t.soltar();
+    }
+    fn c_letra(&mut self, t: &Tela, r: R) {
+        let nome = if self.m.ativa { self.m.titulo.clone() } else { "Letra".into() };
+        self.titulo(t, r, &nome);
+        let a = R::new(r.x, r.y + 34.0, r.w, r.h - 34.0);
+        if self.wd.x.letra.is_empty() {
+            t.texto("Sem letra para esta faixa.\n\nGuarde um arquivo .lrc na pasta Músicas com o nome \"Artista - Título.lrc\". O Prisma não busca letras na internet.", R::new(a.x, a.y + 70.0, a.w, 140.0), Fonte::Corrido, 13.0, Lado::Centro, SUAVE);
+            return;
+        }
+        let atual = self.linha_da_letra();
+        let meio = self.suave("letra".into(), atual.map_or(0.0, |i| i as f32));
+        t.recortar(a, 0.0);
+        for i in 0..self.wd.x.letra.len() {
+            let d = i as f32 - meio;
+            if d.abs() > 5.0 { continue; }
+            let e = atual == Some(i);
+            let s = self.wd.x.letra[i].1.clone();
+            t.texto(&s, R::new(a.x, a.y + a.h / 2.0 - 17.0 + 38.0 * d, a.w, 34.0), Fonte::Forte, if e { 16.0 } else { 13.5 }, Lado::Centro, if e { BRANCO } else { com_alfa(SUAVE, (0.75 - d.abs() * 0.12).max(0.1)) });
+        }
+        t.soltar();
+    }
     fn c_mundo(&mut self, t: &Tela, r: R) {
         self.titulo(t, r, "Hora mundial");
         let d = agora().wDay;
@@ -354,13 +449,17 @@ impl App {
         let com_prazo: Vec<i32> = self.wd.p.tarefas().iter().filter(|t| !t.feita).filter_map(|t| t.data.map(|d| d.dias())).collect();
         let ini = p.dias() - p.semana() as i32;
         let c = self.cor_h(330.0);
+        let marca = (self.cartao_aberto() == Some(Agenda)).then_some(self.wd.x.dia);
         for i in 0..42 {
             let d = Data::de_dias(ini + i);
             let q = R::new(r.x + lx * (i % 7) as f32, r.y + 54.0 + ly * (i / 7) as f32, lx, ly);
             let e = d == hoje;
             let m = (q.x + lx / 2.0, q.y + ly / 2.0);
             let raio = (lx.min(ly) / 2.0 - 1.0).min(15.0);
-            if e { t.caixa(R::new(m.0 - raio, m.1 - raio, 2.0 * raio, 2.0 * raio), raio, c); }
+            let volta = R::new(m.0 - raio, m.1 - raio, 2.0 * raio, 2.0 * raio);
+            self.botao(1, volta, raio, NENHUMA, LEVE, Acao::Faz("dia", d.dias()));
+            if e { t.caixa(volta, raio, c); }
+            if marca == Some(d.dias()) { t.contorno(volta.folga(1.5), raio + 1.5, 1.5, REALCE); }
             let claro = self.tela.tema_atual().claro;
             t.cru(e);
             t.texto(&d.d.to_string(), q, if e { Fonte::Forte } else { Fonte::Normal }, 12.0, Lado::Centro, if e { if claro { BRANCO } else { ESCURO } } else if d.m == p.m { BRANCO } else { cor(0xFFFFFF, 0.30) });
@@ -616,16 +715,22 @@ impl App {
     pub fn preparar_cartao(&mut self, c: Cartao) {
         self.wd.campo = if c == Nota { self.wd.p.s("nota") } else { String::new() };
         (self.wd.mes, self.wd.erro) = (0, false);
+        if c == Agenda { self.wd.x.dia = Data::hoje().dias(); }
+        if c == Cadernos { self.abrir_pagina(); }
+        if c == Letra && self.wd.x.letra.is_empty() { self.buscar_letra(); }
         self.wd.editando = c == Clima && self.wd.p.lugar().is_none();
     }
     pub fn cartao_letra(&mut self, ch: char) {
         let Some(c) = self.cartao_aberto().filter(|c| c.tem_campo()) else { return };
         if c == Clima && !self.wd.editando { return; }
-        let max = if c == Nota { 4000 } else { 120 };
+        // Texto livre: Enter pula linha e tudo é salvo enquanto você escreve.
+        let livre = c == Nota || (c == Cadernos && !self.wd.x.nomeando);
+        if c == Cadernos { self.wd.x.apagar = None; }
+        let max = if livre { 4000 } else if c == Cadernos { 30 } else { 120 };
         if c == Calculadora && ch == '=' { return self.cartao_enter(c); }
-        let vale = |x: char| if c == Conversor { x.is_ascii_digit() || x == ',' } else if c == Calculadora { x.is_ascii_digit() || "+-*/xX×÷−()^%,. ".contains(x) } else { !x.is_control() || (c == Nota && x == '\n') };
+        let vale = |x: char| if c == Conversor { x.is_ascii_digit() || x == ',' } else if c == Calculadora { x.is_ascii_digit() || "+-*/xX×÷−()^%,. ".contains(x) } else { !x.is_control() || (livre && x == '\n') };
         match ch {
-            '\r' if c != Nota => return self.cartao_enter(c),
+            '\r' if !livre => return self.cartao_enter(c),
             '\r' => self.wd.campo.push('\n'),
             '\u{8}' => { self.wd.campo.pop(); }
             '\u{7f}' => { // Ctrl+Backspace apaga a última palavra
@@ -638,6 +743,7 @@ impl App {
             _ => return,
         }
         if c == Nota { let s = self.wd.campo.clone(); self.wd.p.por("nota", s); }
+        if c == Cadernos && livre { let mut v = self.pags(); if let Some(x) = v.get_mut(self.wd.x.pag) { *x = self.wd.campo.clone(); self.por_pags(&v); } }
         self.pedir(1);
     }
     fn cartao_enter(&mut self, c: Cartao) {
@@ -652,6 +758,26 @@ impl App {
                 return self.pedir_quadro();
             }
             Central | Tarefas => { let mut v = self.wd.p.tarefas(); v.push(nova_tarefa(&s)); self.wd.p.por_tarefas(&v); }
+            Agenda => {
+                // O dia já está escolhido no calendário; da frase sai só a hora.
+                let dia = Data::de_dias(self.wd.x.dia);
+                let mut x = nova_tarefa(&format!("{s} {}/{}", dia.d, dia.m));
+                x.data = Some(dia);
+                let mut v = self.wd.p.tarefas();
+                v.push(x);
+                self.wd.p.por_tarefas(&v);
+            }
+            Cadernos => {
+                let mut v = self.cads();
+                // O número nunca se repete, para um caderno novo não herdar páginas antigas.
+                let id = self.wd.p.n("caderno_n", 0) + 1;
+                self.wd.p.por("caderno_n", id);
+                v.push((id, s));
+                self.por_cads(&v);
+                (self.wd.x.cad, self.wd.x.pag) = (v.len() - 1, 0);
+                self.abrir_pagina();
+                return self.pedir_quadro();
+            }
             Habitos => { let mut v = self.wd.p.habitos(); v.push((s.replace('|', "/"), false)); self.wd.p.por_habitos(&v); }
             Clima => { self.wd.erro = false; self.wd.f.procurar_cidade(&s); return; }
             Mercado => {
@@ -686,6 +812,37 @@ impl App {
             "espaco_abre" => self.abrir_espaco(n as usize),
             "espaco_guarda" => self.guardar_espaco(n as usize),
             "espaco_x" => self.esquecer_espaco(n as usize),
+            "dia" => {
+                if self.cartao_aberto() != Some(Agenda) { let x = self.painel.as_ref().map_or(self.sw as f32 / self.esc / 2.0, |p| p.centro); let m = self.wd.mes; self.abrir_painel(Tipo::Cartao(Agenda), x); self.wd.mes = m; }
+                self.wd.x.dia = n;
+            }
+            "cad" => { (self.wd.x.cad, self.wd.x.pag) = (n as usize, 0); self.abrir_pagina(); }
+            "pag" => { self.wd.x.pag = n as usize; self.abrir_pagina(); }
+            "cad_novo" => { self.wd.x.nomeando = true; self.wd.x.apagar = None; self.wd.campo.clear(); }
+            "pag_nova" => {
+                let mut v = self.pags();
+                // Uma página vazia no fim já serve de nova.
+                if v.last().is_none_or(|x| !x.trim().is_empty()) { v.push(String::new()); self.por_pags(&v); }
+                self.wd.x.pag = v.len() - 1;
+                self.abrir_pagina();
+            }
+            "cad_x" | "pag_x" => {
+                let qual = Some((cmd == "pag_x", n));
+                if self.wd.x.apagar != qual { self.wd.x.apagar = qual; } else if cmd == "pag_x" {
+                    let mut v = self.pags();
+                    if (n as usize) < v.len() { v.remove(n as usize); }
+                    if v.is_empty() { v.push(String::new()); }
+                    self.por_pags(&v);
+                    if n < self.wd.x.pag as i32 { self.wd.x.pag -= 1; }
+                    self.abrir_pagina();
+                } else {
+                    let mut v = self.cads();
+                    if (n as usize) < v.len() { let (id, _) = v.remove(n as usize); self.wd.p.tirar(&format!("caderno{id}")); }
+                    self.por_cads(&v);
+                    if n < self.wd.x.cad as i32 { self.wd.x.cad -= 1; } else if n == self.wd.x.cad as i32 { self.wd.x.pag = 0; }
+                    self.abrir_pagina();
+                }
+            }
             "mes" => self.wd.mes += n,
             "timer" => t.timer.alternar(),
             "timer_zera" => { let m = p.n("timer", 10); t.timer.preparar(min(m)); }

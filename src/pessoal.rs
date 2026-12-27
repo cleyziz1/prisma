@@ -30,6 +30,7 @@ impl Pessoal {
     pub fn s(&self, k: &str) -> String { self.m.get(k).cloned().unwrap_or_default() }
     pub fn n(&self, k: &str, padrao: i64) -> i64 { self.m.get(k).and_then(|v| v.parse().ok()).unwrap_or(padrao) }
     pub fn por(&mut self, k: &str, v: impl ToString) { self.m.insert(k.into(), v.to_string()); self.sujo = true; }
+    pub fn tirar(&mut self, k: &str) { self.m.remove(k); self.sujo = true; }
     /// Contagens que recomeçam a cada dia.
     pub fn hoje(&self, k: &str) -> i64 { self.s(k).split_once(' ').filter(|x| x.0 == Data::hoje().iso()).and_then(|x| x.1.parse().ok()).unwrap_or(0) }
     pub fn por_hoje(&mut self, k: &str, v: i64) { self.por(k, format!("{} {v}", Data::hoje().iso())); }

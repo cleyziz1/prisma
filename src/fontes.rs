@@ -34,6 +34,7 @@ pub const LIXO: u32 = 128;
 pub const BRILHO: u32 = 256;
 pub const ARQUIVOS: u32 = 512;
 pub const CLIMA: u32 = 1024;
+pub const BAIXANDO: u32 = 2048;
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Pedido {
@@ -64,6 +65,8 @@ pub struct Leitura {
     pub rede: (f64, f64), pub hist_rede: Vec<f32>, pub ip: String, pub nome_rede: String, pub ping: Option<u32>,
     pub procs: Vec<(String, u64)>, pub n_procs: usize, pub lixo: u64, pub brilho: Option<u8>,
     pub recentes: Vec<(String, PathBuf)>, pub baixados: Vec<(String, PathBuf)>,
+    /// Downloads em andamento: nome e o que já chegou; a velocidade somada; e o último que terminou, numerado.
+    pub baixando: Vec<(String, u64)>, pub ritmo: f64, pub chegou: (u32, String),
     pub clima: Option<Clima>, pub cotas: HashMap<String, Cota>, pub noticias: HashMap<usize, Vec<(String, String)>>, pub falhou: bool,
 }
 
@@ -94,6 +97,7 @@ fn do_sistema(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn())
     }
     let (mut tempos, mut bytes, mut gpu) = (None, None, None);
     let mut antes = 0;
+    let mut parcial: (Vec<(String, u64)>, Instant) = (vec![], Instant::now());
     for n in 0u32.. {
         let bits = pedido.lock().unwrap().bits;
         // Um widget recém-ligado é lido na hora; depois cada fonte tem o seu ritmo.
@@ -115,6 +119,17 @@ fn do_sistema(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn())
         if vez(LIXO, 10) { let x = lixeira(); por(&mut |l| l.lixo = x); }
         if vez(BRILHO, 4) { let b = brilho(); por(&mut |l| l.brilho = b); }
         if vez(ARQUIVOS, 8) { let (r, b) = (recentes(), baixados()); por(&mut |l| (l.recentes, l.baixados) = (r.clone(), b.clone())); }
+        if vez(BAIXANDO, 2) {
+            let v = parciais();
+            if !(v.is_empty() && parcial.0.is_empty()) {
+                let s = parcial.1.elapsed().as_secs_f64().max(0.5);
+                let novos: u64 = v.iter().filter_map(|(k, b)| parcial.0.iter().find(|x| x.0 == *k).map(|x| b.saturating_sub(x.1))).sum();
+                // Cancelado também some da pasta: só conta se um arquivo acabou de aparecer.
+                let fim = if v.len() < parcial.0.len() { baixados().into_iter().next().filter(|x| recente(&x.1, 20)) } else { None };
+                por(&mut |l| { (l.baixando, l.ritmo) = (v.clone(), novos as f64 / s); if let Some(f) = &fim { l.chegou = (l.chegou.0 + 1, f.0.clone()); } });
+            }
+            parcial = (v, Instant::now());
+        }
         if bits & GPU == 0 && let Some((q, _)) = gpu.take() { unsafe { PdhCloseQuery(q); } }
         if bits & CPU == 0 { tempos = None; }
         if bits & REDE == 0 { bytes = None; }
@@ -283,11 +298,21 @@ fn recentes() -> Vec<(String, PathBuf)> {
     mais_novos(PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Recent"),
         |p| extensao(p) == "lnk" && p.file_stem().is_some_and(|n| (2..=5).contains(&extensao(std::path::Path::new(n)).len())))
 }
+fn recente(p: &std::path::Path, segundos: u64) -> bool { std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() < segundos)) }
+/// Os navegadores guardam o que ainda está chegando com uma extensão própria. O tamanho final não
+/// fica no arquivo, então não há como saber a porcentagem.
+fn parciais() -> Vec<(String, u64)> {
+    let Some(p) = pasta_baixados() else { return vec![] };
+    std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| matches!(extensao(p).as_str(), "crdownload" | "part" | "opdownload") && recente(p, 60))
+        .filter_map(|p| Some((p.file_stem()?.to_string_lossy().into_owned(), std::fs::metadata(&p).ok()?.len()))).collect()
+}
+fn pasta_baixados() -> Option<PathBuf> {
+    unsafe {
+        SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); PathBuf::from(s) }).ok()
+    }
+}
 fn baixados() -> Vec<(String, PathBuf)> {
-    let pasta = unsafe {
-        SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); s })
-    };
-    pasta.map(|p| mais_novos(p.into(), |p| !matches!(extensao(p).as_str(), "ini" | "tmp" | "crdownload" | "part"))).unwrap_or_default()
+    pasta_baixados().map(|p| mais_novos(p, |p| !matches!(extensao(p).as_str(), "ini" | "tmp" | "crdownload" | "part" | "opdownload"))).unwrap_or_default()
 }
 
 // ---------- Internet ----------

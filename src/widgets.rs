@@ -58,6 +58,9 @@ pub const TODOS: &[Info] = &[
     i("agua", 3, "\u{EB42}", "Água", "Botão do meio soma um copo", NADA, Some(Cartao::Agua)),
     i("contador", 3, "\u{E8EF}", "Contador", "Role para contar", NADA, Some(Cartao::Contador)),
 
+    i("agenda", 3, "\u{E787}", "Agenda", "O próximo compromisso", NADA, Some(Cartao::Agenda)),
+    i("cadernos", 3, "\u{E82D}", "Cadernos", "Notas separadas por assunto", NADA, Some(Cartao::Cadernos)),
+
     i("ram", 4, "\u{E950}", "Memória", "Quanto está em uso", CPU, Some(Cartao::Sistema)),
     i("cpu", 4, "\u{E9D9}", "Processador", "Quanto está em uso", CPU, Some(Cartao::Sistema)),
     i("gpu", 4, "\u{F211}", "Placa de vídeo", "Quanto está em uso", GPU, Some(Cartao::Sistema)),
@@ -95,6 +98,7 @@ pub const TODOS: &[Info] = &[
 
     i("recente", 7, "\u{E81C}", "Arquivo recente", "O último que você abriu", ARQUIVOS, Some(Cartao::Recentes)),
     i("baixado", 7, "\u{E896}", "Último download", "O arquivo que chegou por último", ARQUIVOS, Some(Cartao::Baixados)),
+    i("baixando", 7, "\u{E896}", "Baixando agora", "Aparece sozinho durante um download", BAIXANDO, Some(Cartao::Baixados)),
     i("janelas", 7, "\u{E737}", "Janelas abertas", "Quantas são", NADA, None),
     i("explorador", 7, "\u{E8B7}", "Arquivos", "Abre o Explorador", NADA, None),
     i("downloads", 7, "\u{E896}", "Downloads", "Abre a pasta", NADA, None),
@@ -111,6 +115,7 @@ pub const TODOS: &[Info] = &[
     i("brilho", 8, "\u{E706}", "Brilho", "Role para mudar", BRILHO, None),
     i("escuro", 8, "\u{E708}", "Modo escuro", "Alterna o tema do Windows", NADA, None),
     i("controles", 8, "\u{E768}", "Tocar e pausar", "Role para trocar de faixa", NADA, None),
+    i("letra", 8, "\u{E90B}", "Letra", "Dos seus arquivos .lrc", NADA, Some(Cartao::Letra)),
 
     i("ajustes", 9, "\u{E713}", "Configurações", "Abre as do Windows", NADA, None),
     i("avisos", 9, "\u{E91C}", "Notificações", "Abre a central do Windows", NADA, None),
@@ -136,7 +141,7 @@ pub const ATIVOS: [(&str, &str, &str); 7] = [("dolar", "USDBRL=X", "Dólar"), ("
 const EDITORIA: [&str; 7] = ["noticias", "n_mundo", "n_economia", "n_tecnologia", "n_esporte", "n_saude", "n_cultura"];
 
 #[derive(Clone, Default, PartialEq, Debug)]
-pub enum Peca { #[default] Icone, Nenhuma, Anel(f32), Ponteiros(u16, u16), Folhas, Binario(u16, u16), Barras([f32; 4]), Grafico(Vec<f32>), Horas(Vec<(String, u32, i32)>), Folhinha, Lua(f32), Linha, Espaco, Emoji(&'static str), Central }
+pub enum Peca { #[default] Icone, Nenhuma, Anel(f32), Ponteiros(u16, u16), Folhas, Binario(u16, u16), Barras([f32; 4]), Grafico(Vec<f32>), Horas(Vec<(String, u32, i32)>), Folhinha, Lua(f32), Linha, Espaco, Emoji(&'static str), Central, Gira(f32) }
 
 /// O que um widget mostra na barra agora.
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -159,7 +164,12 @@ impl Contagem {
     fn acabou(&self) -> bool { self.fim.is_some_and(|f| Instant::now() >= f) }
 }
 
+/// O que os cartões de cadernos, agenda e letra e o código recebido precisam lembrar.
+#[derive(Default)]
+pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apagar: Option<(bool, i32)>, pub dia: i32, pub codigo: Option<String>, pub letra: Vec<(f64, String)> }
+
 pub struct Widgets {
+    pub x: Extra,
     pub p: Pessoal, pub f: Fontes, pub l: Leitura, pub t: Tempos, pub sorte: HashMap<&'static str, String>, pub copiado: String, copia_n: u32,
     pub campo: String, pub editando: bool, pub erro: bool, pub mes: i32, pub noticia: usize, resumo: String, pub cabem: usize, pub recado: (&'static str, String), pub grupo: usize,
 }
@@ -169,7 +179,7 @@ impl Widgets {
         let mut t = Tempos::default();
         t.timer.preparar(Duration::from_secs(60 * p.n("timer", 10) as u64));
         t.pomo.preparar(Duration::from_secs(60 * p.n("foco", 25) as u64));
-        Widgets { p, f, l: Default::default(), t, sorte: Default::default(), copiado: String::new(), copia_n: 0, campo: String::new(), editando: false, erro: false, mes: 0, noticia: 0, resumo: String::new(), cabem: 0, recado: ("", String::new()), grupo: 0 }
+        Widgets { x: Extra::default(), p, f, l: Default::default(), t, sorte: Default::default(), copiado: String::new(), copia_n: 0, campo: String::new(), editando: false, erro: false, mes: 0, noticia: 0, resumo: String::new(), cabem: 0, recado: ("", String::new()), grupo: 0 }
     }
 }
 
@@ -399,6 +409,15 @@ impl App {
             _ if w.grupo == 5 => self.preco(id).map_or_else(espera, |c| Bloco { sobe: Some(c.variacao() >= 0.0), ..so(format!("{} {}", w.nome, Self::preco_txt(id, c.preco)), &format!("{}%", br(c.variacao(), 2))) }),
             _ if w.grupo == 6 => { let k = EDITORIA.iter().position(|e| *e == id).unwrap_or(0); l.noticias.get(&k).filter(|v| !v.is_empty()).map_or_else(espera, |v| ic(cortar(&v[self.wd.noticia % v.len()].0, 38), "")) }
 
+            "agenda" => match p.tarefas().into_iter().filter(|t| !t.feita && t.data.is_some_and(|d| d.dias() >= hoje.dias())).min_by_key(|t| (t.data.map(|d| d.dias()), t.texto.rsplit_once(" · ").map_or(String::new(), |x| x.1.into()))) {
+                Some(t) => { let d = t.data.unwrap_or(hoje); Bloco { alerta: d.dias() == hoje.dias(), ..ic(cortar(&t.texto, 26), &d.quando()) } }
+                None => ic("Agenda livre".into(), ""),
+            },
+            "cadernos" => botao,
+            "letra" => ic(self.linha_da_letra().map(|i| cortar(&self.wd.x.letra[i].1, 34)).filter(|s| !s.is_empty()).unwrap_or("♪".into()), ""),
+            "baixando" => if l.baixando.is_empty() { ic("Nada baixando".into(), "") } else {
+                Bloco { peca: Peca::Gira(t.wSecond as f32 * 0.15), minimo: "000 MB", ..ic(tamanho(l.baixando.iter().map(|x| x.1 as f64).sum()), &format!("{}/s", tamanho(l.ritmo))) }
+            },
             "recente" => ic(l.recentes.first().map_or("Nenhum".into(), |x| cortar(&x.0, 22)), ""),
             "baixado" => ic(l.baixados.first().map_or("Nenhum".into(), |x| cortar(&x.0, 22)), ""),
             "janelas" => ic(self.grupos.iter().map(|g| g.janelas.len()).sum::<usize>().to_string(), ""),
@@ -430,6 +449,7 @@ impl App {
     fn na_barra(&self) -> Vec<&'static str> {
         let mut v = self.cfg.widgets.clone();
         if self.wd.t.timer.anda() && !self.tem("timer") { v.insert(0, "timer"); }
+        if !self.wd.l.baixando.is_empty() && !self.tem("baixando") { v.insert(0, "baixando"); }
         v
     }
     /// Os widgets que cabem no espaço dado, com a largura de cada um.
@@ -471,6 +491,7 @@ impl App {
                     if *v > 0.01 { t.arco(m, 7.5, 3.0, 0.0, v.min(1.0), if b.ligado { cor(0x3DDC6A, 1.0) } else { c }); }
                     px += 27.0;
                 }
+                Peca::Gira(v) => { t.arco((px + 10.0, cy), 7.5, 3.0, 0.0, 1.0, LINHA); t.arco((px + 10.0, cy), 7.5, 3.0, *v, v + 0.3, c); px += 27.0; }
                 Peca::Emoji(g) => { t.texto(g, R::new(px - 4.0, cy - 14.0, 30.0, 28.0), Fonte::Emoji, 16.0, Lado::Centro, BRANCO); px += 29.0; }
                 Peca::Lua(f) => { cartoes::desenhar_lua(t, (px + 10.0, cy), 8.5, *f); px += 29.0; }
                 Peca::Ponteiros(h, m) => cartoes::ponteiros(t, (px + 13.0, cy), 12.0, *h, *m, None, c),
@@ -522,6 +543,12 @@ impl App {
     // ---------- Relógio dos widgets ----------
 
     pub fn copiar(&mut self, s: &str) { let ok = copia::texto(s); self.recado_curto("\u{E8C8}", if ok { "Resultado copiado" } else { "Não deu para copiar" }); }
+    /// O código sai marcado como segredo: não vai para o histórico nem para a nuvem.
+    pub fn copiar_codigo(&mut self) {
+        let Some(c) = self.wd.x.codigo.take() else { return };
+        let ok = copia::segredo(&c);
+        self.recado_curto("\u{E8C8}", if ok { "Código copiado" } else { "Não deu para copiar" });
+    }
     /// Aviso rápido, para o que acabou de ser feito.
     pub fn recado_curto(&mut self, glifo: &'static str, texto: &str) {
         self.wd.recado = (glifo, texto.into());
@@ -535,7 +562,7 @@ impl App {
             unsafe { let _ = PlaySoundW(w!("Notification.Looping.Alarm"), None, SND_ALIAS | SND_ASYNC | SND_NODEFAULT); }
         }
     }
-    fn tem(&self, id: &str) -> bool { self.cfg.widgets.contains(&id) }
+    pub fn tem(&self, id: &str) -> bool { self.cfg.widgets.contains(&id) }
 
     /// Diz às fontes o que está à vista; o resto nem é lido.
     pub fn pedir_fontes(&self) {
@@ -550,6 +577,7 @@ impl App {
             if *id == "acao" { p.cotas.push(self.simbolo_acao()); }
             if let Some(k) = EDITORIA.iter().position(|e| e == id) { p.noticias.push(k); }
         }
+        if a_vista { p.bits |= BAIXANDO; }
         match cartao {
             Some(Cartao::Mercado | Cartao::Conversor) => { p.cotas.extend(ATIVOS.iter().map(|a| a.1.to_string())); p.cotas.push(self.simbolo_acao()); }
             Some(Cartao::Noticias(k)) => p.noticias.push(k),
@@ -619,7 +647,9 @@ impl App {
     }
     /// Chegaram números novos das fontes.
     pub fn receber_fontes(&mut self) {
+        let antes = self.wd.l.chegou.0;
         self.wd.l = self.wd.f.leitura.lock().unwrap().clone();
+        if self.wd.l.chegou.0 != antes { let s = format!("Baixado: {}", self.wd.l.chegou.1); self.recado_curto("\u{E896}", &s); }
         let achada = self.wd.f.achada.lock().unwrap().take();
         if let Some(r) = achada {
             self.wd.erro = r.is_none();

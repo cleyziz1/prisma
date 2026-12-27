@@ -1,0 +1,381 @@
+//! Desenho com Direct2D em janelas com transparência por pixel.
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Direct2D::Common::*;
+use windows::Win32::Graphics::Direct2D::*;
+use windows::Win32::Graphics::DirectWrite::*;
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{HSTRING, Result, w};
+use crate::temas::{Paleta, TINTA, paleta};
+use crate::vidro::Vidro;
+use windows_numerics::{Matrix3x2, Vector2};
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct R { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
+impl R {
+    pub fn new(x: f32, y: f32, w: f32, h: f32) -> R { R { x, y, w, h } }
+    pub fn contem(&self, (px, py): (f32, f32)) -> bool {
+        px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h
+    }
+    /// Cresce (ou encolhe, se negativo) para todos os lados.
+    pub fn folga(&self, d: f32) -> R { R::new(self.x - d, self.y - d, self.w + 2.0 * d, self.h + 2.0 * d) }
+    fn d2d(&self) -> D2D_RECT_F {
+        D2D_RECT_F { left: self.x, top: self.y, right: self.x + self.w, bottom: self.y + self.h }
+    }
+}
+
+pub type Cor = [f32; 4];
+pub const fn cor(hex: u32, a: f32) -> Cor {
+    [((hex >> 16) & 255) as f32 / 255.0, ((hex >> 8) & 255) as f32 / 255.0, (hex & 255) as f32 / 255.0, a]
+}
+/// Cor de destaque padrão; no desenho ela vira a cor escolhida nas configurações.
+pub const REALCE: Cor = cor(0x4CC2FF, 1.0);
+/// Fundo padrão, trocado pelo fundo do tema na hora de desenhar, e um branco menos duro.
+const GRAFITE: Cor = cor(0x222327, 1.0);
+const GIZ: Cor = cor(0xE6E6EA, 1.0);
+fn d2(c: Cor) -> D2D1_COLOR_F { D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: c[3] } }
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Fonte { Normal, Forte, Titulo, Icone, Emoji, Corrido }
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Lado { Esq, Centro, Dir }
+
+/// Pixels BGRA já multiplicados pelo alfa.
+pub struct Imagem { pub w: u32, pub h: u32, pub px: Vec<u8> }
+
+pub struct Tela {
+    fab: ID2D1Factory,
+    dw: IDWriteFactory,
+    rt: ID2D1DCRenderTarget,
+    pincel: ID2D1SolidColorBrush,
+    ponta: ID2D1StrokeStyle, // linhas com pontas e curvas redondas
+    tema: Cell<Paleta>,
+    cru: Cell<bool>,
+    escala: Cell<f32>,
+    cortes: RefCell<Vec<bool>>, // cada recorte aberto: camada (true) ou corte simples
+    formatos: RefCell<HashMap<(Fonte, u32, Lado), IDWriteTextFormat>>,
+}
+
+impl Tela {
+    pub fn nova() -> Result<Tela> {
+        unsafe {
+            let fab: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+            let dw: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+            // Por software: a área é pequena e assim não carrega o driver de vídeo na memória.
+            let props = D2D1_RENDER_TARGET_PROPERTIES {
+                r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+                dpiX: 96.0,
+                dpiY: 96.0,
+                ..Default::default()
+            };
+            let rt = fab.CreateDCRenderTarget(&props)?;
+            rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            let pincel = rt.CreateSolidColorBrush(&d2([1.0; 4]), None)?;
+            let redonda = D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 1.0, ..Default::default() };
+            let ponta = fab.CreateStrokeStyle(&redonda, None)?;
+            Ok(Tela { fab, dw, rt, pincel, ponta, tema: Cell::new(paleta(0, None, false)), cru: Cell::new(false), escala: Cell::new(1.0), cortes: Default::default(), formatos: Default::default() })
+        }
+    }
+
+    pub fn comecar(&self, s: &Superficie, escala: f32) {
+        self.escala.set(escala);
+        unsafe {
+            let _ = self.rt.BindDC(s.dc, &RECT { left: 0, top: 0, right: s.w, bottom: s.h });
+            let _ = self.rt.BeginDraw();
+            let _ = self.rt.Clear(Some(&d2([0.0; 4])));
+            self.rt.SetTransform(&Matrix3x2 { m11: escala, m12: 0.0, m21: 0.0, m22: escala, m31: 0.0, m32: 0.0 });
+        }
+    }
+    /// Copia o que já foi desenhado, para reaproveitar nos próximos quadros.
+    pub fn guardar(&self, s: &Superficie) -> Option<ID2D1Bitmap> {
+        let p = D2D1_BITMAP_PROPERTIES {
+            pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED }, dpiX: 96.0, dpiY: 96.0,
+        };
+        let (width, height) = (s.w as u32, s.h as u32);
+        unsafe {
+            let b = self.rt.CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &p).ok()?;
+            b.CopyFromRenderTarget(None, &self.rt, Some(&D2D_RECT_U { left: 0, top: 0, right: width, bottom: height })).ok()?;
+            Some(b)
+        }
+    }
+    /// Devolve à janela o que `guardar` copiou, pixel por pixel.
+    pub fn colar(&self, b: &ID2D1Bitmap) {
+        let m = |e: f32| Matrix3x2 { m11: e, m12: 0.0, m21: 0.0, m22: e, m31: 0.0, m32: 0.0 };
+        unsafe {
+            let t = b.GetSize();
+            self.rt.SetTransform(&m(1.0));
+            let _ = self.rt.DrawBitmap(b, Some(&D2D_RECT_F { left: 0.0, top: 0.0, right: t.width, bottom: t.height }), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None);
+            self.rt.SetTransform(&m(self.escala.get()));
+        }
+    }
+    pub fn tema_atual(&self) -> Paleta { self.tema.get() }
+    pub fn terminar(&self) { unsafe { let _ = self.rt.EndDraw(None, None); } }
+
+    /// Define o tema; devolve se algo mudou.
+    pub fn tema(&self, p: Paleta) -> bool { self.tema.replace(p) != p }
+    /// Enquanto ligado, as cores saem exatamente como pedidas, sem passar pelo tema.
+    pub fn cru(&self, sim: bool) { self.cru.set(sim); }
+    /// Todo o visual é escrito para o tema escuro; aqui os tons neutros se invertem no claro.
+    fn tom(&self, c: Cor) -> Cor {
+        if self.cru.get() { return c; }
+        let Paleta { claro, realce, sobre, painel, .. } = self.tema.get();
+        for (de, para) in [(REALCE, realce), (TINTA, sobre), (GRAFITE, painel)] { if c[..3] == de[..3] { return [para[0], para[1], para[2], c[3]]; } }
+        if !claro && c == cor(0xFFFFFF, 1.0) { return GIZ; }
+        let (max, min) = (c[0].max(c[1]).max(c[2]), c[0].min(c[1]).min(c[2]));
+        if !claro || max - min > 0.05 { return c; }
+        let v = 0.07 + 0.92 * (1.0 - (max + min) / 2.0);
+        [v, v, v, c[3]]
+    }
+
+    fn tinta(&self, c: Cor) -> &ID2D1SolidColorBrush {
+        unsafe { self.pincel.SetColor(&d2(self.tom(c))) };
+        &self.pincel
+    }
+
+    pub fn caixa(&self, r: R, raio: f32, c: Cor) {
+        let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: raio, radiusY: raio };
+        unsafe { let _ = self.rt.FillRoundedRectangle(&rr, self.tinta(c)); }
+    }
+    pub fn sombra(&self, r: R, raio: f32) {
+        let antes = self.cru.replace(true); // sombra é sempre escura
+        for i in 1..=14 {
+            let d = i as f32;
+            let mut s = r.folga(d);
+            s.y += 3.0;
+            self.caixa(s, raio + d, cor(0, 0.022));
+        }
+        self.cru.set(antes);
+    }
+
+    fn formato(&self, f: Fonte, tam: f32, lado: Lado) -> IDWriteTextFormat {
+        let chave = (f, (tam * 10.0) as u32, lado);
+        if let Some(x) = self.formatos.borrow().get(&chave) { return x.clone(); }
+        let (familia, peso) = match f {
+            Fonte::Normal | Fonte::Corrido => (w!("Segoe UI Variable Text"), DWRITE_FONT_WEIGHT_NORMAL),
+            Fonte::Forte => (w!("Segoe UI Variable Text"), DWRITE_FONT_WEIGHT_SEMI_BOLD),
+            Fonte::Titulo => (w!("Segoe UI Variable Display"), DWRITE_FONT_WEIGHT_BOLD),
+            Fonte::Icone => (w!("Segoe Fluent Icons"), DWRITE_FONT_WEIGHT_NORMAL),
+            Fonte::Emoji => (w!("Segoe UI Emoji"), DWRITE_FONT_WEIGHT_NORMAL),
+        };
+        unsafe {
+            let x = self.dw
+                .CreateTextFormat(familia, None, peso, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, tam, w!("pt-BR"))
+                .expect("fonte do sistema");
+            let _ = x.SetTextAlignment(match lado {
+                Lado::Esq => DWRITE_TEXT_ALIGNMENT_LEADING,
+                Lado::Centro => DWRITE_TEXT_ALIGNMENT_CENTER,
+                Lado::Dir => DWRITE_TEXT_ALIGNMENT_TRAILING,
+            });
+            if matches!(f, Fonte::Titulo | Fonte::Corrido) {
+                let _ = x.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+            } else {
+                let _ = x.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+                let _ = x.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            }
+            if let Ok(sinal) = self.dw.CreateEllipsisTrimmingSign(&x) {
+                let t = DWRITE_TRIMMING { granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER, delimiter: 0, delimiterCount: 0 };
+                let _ = x.SetTrimming(&t, &sinal);
+            }
+            self.formatos.borrow_mut().insert(chave, x.clone());
+            x
+        }
+    }
+
+    pub fn texto(&self, s: &str, r: R, f: Fonte, tam: f32, lado: Lado, c: Cor) {
+        let u: Vec<u16> = s.encode_utf16().collect();
+        let modo = if f == Fonte::Emoji { D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT } else { D2D1_DRAW_TEXT_OPTIONS_CLIP };
+        unsafe {
+            let _ = self.rt.DrawText(&u, &self.formato(f, tam, lado), &r.d2d(), self.tinta(c), modo, DWRITE_MEASURING_MODE_NATURAL);
+        }
+    }
+    pub fn icone(&self, g: &str, r: R, tam: f32, c: Cor) { self.texto(g, r, Fonte::Icone, tam, Lado::Centro, c); }
+
+    fn caminho(&self, p: &[(f32, f32)], cheio: bool) -> Option<ID2D1PathGeometry> {
+        let v: Vec<Vector2> = p.iter().map(|p| Vector2 { x: p.0, y: p.1 }).collect();
+        if v.len() < 2 { return None; }
+        unsafe {
+            let g = self.fab.CreatePathGeometry().ok()?;
+            let s = g.Open().ok()?;
+            s.BeginFigure(v[0], if cheio { D2D1_FIGURE_BEGIN_FILLED } else { D2D1_FIGURE_BEGIN_HOLLOW });
+            s.AddLines(&v[1..]);
+            s.EndFigure(if cheio { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
+            s.Close().ok()?;
+            Some(g)
+        }
+    }
+    /// Linha que passa pelos pontos, com pontas redondas.
+    pub fn traco(&self, p: &[(f32, f32)], esp: f32, c: Cor) {
+        if let Some(g) = self.caminho(p, false) { unsafe { let _ = self.rt.DrawGeometry(&g, self.tinta(c), esp, &self.ponta); } }
+    }
+    pub fn forma(&self, p: &[(f32, f32)], c: Cor) {
+        if let Some(g) = self.caminho(p, true) { unsafe { let _ = self.rt.FillGeometry(&g, self.tinta(c), None); } }
+    }
+    /// Parte de um círculo: 0 é o topo e 1 é a volta inteira, no sentido horário.
+    pub fn arco(&self, (x, y): (f32, f32), raio: f32, esp: f32, de: f32, ate: f32, c: Cor) {
+        let n = ((ate - de).abs() * 48.0).ceil().max(2.0) as usize;
+        let p: Vec<_> = (0..=n).map(|i| { let a = (de + (ate - de) * i as f32 / n as f32) * std::f32::consts::TAU; (x + raio * a.sin(), y - raio * a.cos()) }).collect();
+        self.traco(&p, esp, c);
+    }
+
+    /// Largura e altura que o texto ocupa dentro de `max`.
+    pub fn medir(&self, s: &str, f: Fonte, tam: f32, max: f32) -> (f32, f32) {
+        let u: Vec<u16> = s.encode_utf16().collect();
+        unsafe {
+            let mut m = DWRITE_TEXT_METRICS::default();
+            if let Ok(l) = self.dw.CreateTextLayout(&u, &self.formato(f, tam, Lado::Esq), max, 1000.0) {
+                let _ = l.GetMetrics(&mut m);
+            }
+            (m.widthIncludingTrailingWhitespace.ceil().min(max), m.height)
+        }
+    }
+
+    /// Altura de um texto de várias linhas.
+    pub fn medir_bloco(&self, s: &str, tam: f32, w: f32) -> f32 {
+        let u: Vec<u16> = s.encode_utf16().collect();
+        unsafe {
+            let mut m = DWRITE_TEXT_METRICS::default();
+            if let Ok(l) = self.dw.CreateTextLayout(&u, &self.formato(Fonte::Corrido, tam, Lado::Esq), w, 100_000.0) { let _ = l.GetMetrics(&mut m); }
+            m.height
+        }
+    }
+
+    pub fn bitmap(&self, i: &Imagem) -> Option<ID2D1Bitmap> {
+        let p = D2D1_BITMAP_PROPERTIES {
+            pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+            dpiX: 96.0,
+            dpiY: 96.0,
+        };
+        unsafe { self.rt.CreateBitmap(D2D_SIZE_U { width: i.w, height: i.h }, Some(i.px.as_ptr() as _), i.w * 4, &p).ok() }
+    }
+    pub fn imagem(&self, b: &ID2D1Bitmap, r: R) {
+        unsafe { let _ = self.rt.DrawBitmap(b, Some(&r.d2d()), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None); }
+    }
+    /// Imagem cobrindo toda a área, com cantos redondos; o que sobra é cortado.
+    pub fn imagem_redonda(&self, b: &ID2D1Bitmap, r: R, raio: f32) {
+        unsafe {
+            let t = b.GetSize();
+            let k = (r.w / t.width).max(r.h / t.height);
+            let m = Matrix3x2 { m11: k, m12: 0.0, m21: 0.0, m22: k, m31: r.x + (r.w - t.width * k) / 2.0, m32: r.y + (r.h - t.height * k) / 2.0 };
+            let Ok(p) = self.rt.CreateBitmapBrush(b, None, None) else { return };
+            p.SetTransform(&m);
+            let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: raio, radiusY: raio };
+            let _ = self.rt.FillRoundedRectangle(&rr, &p);
+        }
+    }
+    /// Pincel que muda de cor de cima para baixo.
+    fn degrade(&self, r: R, paradas: &[(f32, Cor)]) -> Option<ID2D1LinearGradientBrush> {
+        let p: Vec<_> = paradas.iter().map(|(x, c)| D2D1_GRADIENT_STOP { position: *x, color: d2(*c) }).collect();
+        let eixo = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { x: r.x, y: r.y }, endPoint: Vector2 { x: r.x, y: r.y + r.h } };
+        unsafe {
+            let c = self.rt.CreateGradientStopCollection(&p, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP).ok()?;
+            self.rt.CreateLinearGradientBrush(&eixo, None, &c).ok()
+        }
+    }
+
+    /// Retângulo que passa de uma cor a outra, de cima para baixo.
+    pub fn fundir(&self, r: R, de: Cor, para: Cor) {
+        if let Some(b) = self.degrade(r, &[(0.0, de), (1.0, para)]) { unsafe { let _ = self.rt.FillRectangle(&r.d2d(), &b); } }
+    }
+
+    /// Placa de vidro: fundo desfocado e película de cor, sem contorno.
+    pub fn vidro(&self, r: R, raio: f32, v: Option<&Vidro>, pelicula: Cor) {
+        let rr = |r: R, raio: f32| D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: raio, radiusY: raio };
+        let mut cor_final = pelicula;
+        if !self.cru.get() { cor_final[..3].copy_from_slice(&self.tema.get().painel[..3]); }
+        match v {
+            None => cor_final[3] = 0.96,
+            Some(v) => unsafe {
+                cor_final[3] = {
+                    // Quanto mais o fundo briga com a cor do texto, mais fechada a película.
+                    let luz = if self.tema.get().claro && !self.cru.get() { 1.0 - v.luz } else { v.luz };
+                    (pelicula[3] + 0.38 * luz).min(pelicula[3].max(0.92))
+                };
+                if let Ok(b) = self.rt.CreateBitmapBrush(&v.bmp, None, None) {
+                    b.SetTransform(&Matrix3x2 { m11: v.k, m12: 0.0, m21: 0.0, m22: v.k, m31: v.origem.0, m32: v.origem.1 });
+                    let _ = self.rt.FillRoundedRectangle(&rr(r, raio), &b);
+                }
+            },
+        }
+        // A cor do painel já é a do tema: converter de novo a inverteria nos temas claros.
+        let antes = self.cru.replace(true);
+        self.caixa(r, raio, cor_final);
+        self.cru.set(antes);
+    }
+
+    /// Limita o desenho ao retângulo arredondado até chamar `soltar`.
+    pub fn recortar(&self, r: R, raio: f32) { self.recortar_suave(r, raio, 1.0); }
+    /// Igual a `recortar`, com transparência no conjunto.
+    pub fn recortar_suave(&self, r: R, raio: f32, opacidade: f32) {
+        // Sem canto redondo nem transparência basta um corte reto, bem mais rápido que uma camada.
+        let camada = raio > 0.0 || opacidade < 1.0;
+        self.cortes.borrow_mut().push(camada);
+        unsafe {
+            if !camada { let _ = self.rt.PushAxisAlignedClip(&r.d2d(), D2D1_ANTIALIAS_MODE_ALIASED); return; }
+            let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: raio, radiusY: raio };
+            let geo: Option<ID2D1Geometry> = self.fab.CreateRoundedRectangleGeometry(&rr).ok().map(|g| g.into());
+            let p = D2D1_LAYER_PARAMETERS {
+                contentBounds: r.d2d(),
+                geometricMask: std::mem::ManuallyDrop::new(geo),
+                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskTransform: Matrix3x2::identity(),
+                opacity: opacidade,
+                ..Default::default()
+            };
+            let _ = self.rt.PushLayer(&p, None);
+            drop(std::mem::ManuallyDrop::into_inner(p.geometricMask));
+        }
+    }
+    pub fn soltar(&self) {
+        let camada = self.cortes.borrow_mut().pop().unwrap_or(true);
+        unsafe { if camada { let _ = self.rt.PopLayer(); } else { let _ = self.rt.PopAxisAlignedClip(); } }
+    }
+}
+
+/// Janela sem moldura cujo conteúdo vem de um bitmap com transparência.
+pub struct Superficie { pub hwnd: HWND, pub w: i32, pub h: i32, dc: HDC, bmp: HBITMAP, antigo: HGDIOBJ }
+
+impl Superficie {
+    pub fn nova(classe: &str, ativavel: bool, w: i32, h: i32) -> Result<Superficie> {
+        let mut ex = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+        if !ativavel { ex |= WS_EX_NOACTIVATE; }
+        Self::com(classe, "Prisma", ex, WS_POPUP, None, w, h)
+    }
+    pub fn com(classe: &str, titulo: &str, ex: WINDOW_EX_STYLE, estilo: WINDOW_STYLE, dona: Option<HWND>, w: i32, h: i32) -> Result<Superficie> {
+        unsafe {
+            let hwnd = CreateWindowExW(ex, &HSTRING::from(classe), &HSTRING::from(titulo), estilo, 0, 0, w, h, dona, None, None, None)?;
+            let mut s = Superficie { hwnd, w: 0, h: 0, dc: CreateCompatibleDC(None), bmp: HBITMAP::default(), antigo: HGDIOBJ::default() };
+            s.redimensionar(w, h)?;
+            Ok(s)
+        }
+    }
+    pub fn redimensionar(&mut self, w: i32, h: i32) -> Result<()> {
+        if (w, h) == (self.w, self.h) { return Ok(()); }
+        unsafe {
+            let bi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut bits = std::ptr::null_mut();
+            let novo = CreateDIBSection(None, &bi, DIB_RGB_COLORS, &mut bits, None, 0)?;
+            let velho = SelectObject(self.dc, novo.into());
+            if self.antigo.is_invalid() { self.antigo = velho } else { let _ = DeleteObject(self.bmp.into()); }
+            self.bmp = novo;
+            (self.w, self.h) = (w, h);
+        }
+        Ok(())
+    }
+    pub fn mostrar(&self, x: i32, y: i32, alfa: f32) {
+        unsafe {
+            let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (alfa.clamp(0.0, 1.0) * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
+            let _ = UpdateLayeredWindow(self.hwnd, None, Some(&POINT { x, y }), Some(&SIZE { cx: self.w, cy: self.h }), Some(self.dc), Some(&POINT::default()), COLORREF(0), Some(&b), ULW_ALPHA);
+        }
+    }
+}

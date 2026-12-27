@@ -1,0 +1,361 @@
+//! Conversa com o Windows: janelas, ícones, barra original, volume, bateria e rede.
+use crate::desenho::Imagem;
+use std::collections::HashMap;
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
+use windows::Win32::Media::Audio::*;
+use windows::Win32::Networking::NetworkListManager::*;
+use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+use windows::Win32::System::Com::*;
+use windows::Win32::System::Power::*;
+use windows::Win32::System::Registry::*;
+use windows::Win32::System::Shutdown::LockWorkStation;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, Result, w};
+
+fn texto(b: &[u16]) -> String { String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]) }
+
+pub fn classe(h: HWND) -> String {
+    let mut b = [0u16; 128];
+    unsafe { GetClassNameW(h, &mut b) };
+    texto(&b)
+}
+
+// ---------- Barra original: só é escondida, nunca alterada ----------
+
+fn barras_originais() -> Vec<HWND> {
+    let mut v = vec![];
+    for c in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
+        let mut ant = None;
+        while let Ok(h) = unsafe { FindWindowExW(None, ant, c, None) } {
+            v.push(h);
+            ant = Some(h);
+        }
+    }
+    v
+}
+pub fn esconder_original() {
+    for h in barras_originais() {
+        unsafe { if IsWindowVisible(h).as_bool() { let _ = ShowWindow(h, SW_HIDE); } }
+    }
+}
+pub fn mostrar_original() {
+    for h in barras_originais() { unsafe { if !IsWindowVisible(h).as_bool() { let _ = ShowWindow(h, SW_SHOWNA); } } }
+}
+
+pub fn tela() -> (i32, i32) { unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) } }
+
+/// Área que as janelas maximizadas ocupam.
+pub fn area_util() -> RECT {
+    let mut r = RECT::default();
+    unsafe { let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut r as *mut _ as _), Default::default()); }
+    r
+}
+/// Topo da barra original, se ela fica embaixo e não se oculta sozinha.
+fn topo_original() -> Option<i32> {
+    unsafe {
+        let mut a = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, ..Default::default() };
+        if SHAppBarMessage(ABM_GETSTATE, &mut a) as u32 & ABS_AUTOHIDE != 0 { return None; }
+        let mut r = RECT::default();
+        GetWindowRect(FindWindowW(w!("Shell_TrayWnd"), None).ok()?, &mut r).ok()?;
+        (r.top > tela().1 / 2).then_some(r.top)
+    }
+}
+/// Muda até onde as janelas maximizadas descem. Vale só nesta sessão; nada é gravado.
+pub fn definir_area(baixo: i32) {
+    let (mut r, sw) = (area_util(), tela().0);
+    // Se outro programa reservou espaço nas bordas, não mexe.
+    if r.bottom == baixo || (r.left, r.top, r.right) != (0, 0, sw) || topo_original().is_none() { return; }
+    let antes = r.bottom;
+    r.bottom = baixo;
+    unsafe {
+        // Sem aviso geral: avisado, o Explorer desfaz a mudança na hora e os dois ficam brigando.
+        if SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), Default::default()).is_err() { return; }
+        // Por isso as janelas já maximizadas são esticadas (ou encolhidas) aqui.
+        let mut todas: Vec<HWND> = vec![];
+        let _ = EnumWindows(Some(coletar), LPARAM(&mut todas as *mut _ as isize));
+        for h in todas.into_iter().filter(|h| IsZoomed(*h).as_bool() && !IsIconic(*h).as_bool() && do_usuario(*h)) {
+            let mut j = RECT::default();
+            if GetWindowRect(h, &mut j).is_err() || !(antes..=antes + 16).contains(&j.bottom) { continue; }
+            let _ = SetWindowPos(h, None, j.left, j.top, j.right - j.left, j.bottom - j.top + baixo - antes, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+        }
+    }
+}
+pub fn area_original() { if let Some(t) = topo_original() { definir_area(t); } }
+
+// ---------- Tema do Windows e energia ----------
+
+const PERSONALIZAR: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+pub fn windows_claro() -> bool {
+    let (mut v, mut n) = (0u32, 4u32);
+    unsafe { let _ = RegGetValueW(HKEY_CURRENT_USER, PERSONALIZAR, w!("AppsUseLightTheme"), RRF_RT_REG_DWORD, None, Some(&mut v as *mut _ as _), Some(&mut n)); }
+    v != 0
+}
+pub fn tema_windows(claro: bool) {
+    let v = claro as u32;
+    unsafe { for nome in [w!("AppsUseLightTheme"), w!("SystemUsesLightTheme")] { let _ = RegSetKeyValueW(HKEY_CURRENT_USER, PERSONALIZAR, nome, REG_DWORD.0, Some(&v as *const _ as _), 4); } }
+    // Avisa os programas abertos, sem travar a barra se algum demorar.
+    std::thread::spawn(|| unsafe {
+        let nome = w!("ImmersiveColorSet");
+        SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(nome.0 as isize), SMTO_ABORTIFHUNG, 300, None);
+    });
+}
+pub fn energia(k: u8) {
+    use std::os::windows::process::CommandExt;
+    unsafe {
+        match k {
+            0 => { let _ = LockWorkStation(); }
+            1 => { std::thread::spawn(|| SetSuspendState(0, 0, 0)); }
+            _ => { let _ = std::process::Command::new("shutdown").args([if k == 2 { "/r" } else { "/s" }, "/t", "0"]).creation_flags(0x0800_0000).spawn(); }
+        }
+    }
+}
+
+// ---------- Janelas abertas ----------
+
+#[derive(Clone, Default)]
+pub struct Programa { pub chave: String, pub exe: String, pub pacote: bool }
+
+#[derive(Default)]
+pub struct Janelas { cache: HashMap<u32, Programa> }
+
+unsafe extern "system" fn coletar(h: HWND, l: LPARAM) -> BOOL {
+    unsafe { (*(l.0 as *mut Vec<HWND>)).push(h) };
+    true.into()
+}
+
+impl Janelas {
+    pub fn listar(&mut self) -> Vec<(HWND, Programa)> {
+        let mut todas: Vec<HWND> = vec![];
+        unsafe { let _ = EnumWindows(Some(coletar), LPARAM(&mut todas as *mut _ as isize)); }
+        let meu = std::process::id();
+        let (mut r, mut vivos) = (vec![], vec![]);
+        for h in todas {
+            if !do_usuario(h) { continue; }
+            let pid = pid_real(h);
+            if pid == 0 || pid == meu { continue; }
+            vivos.push(pid);
+            let p = self.cache.entry(pid).or_insert_with(|| identificar(pid)).clone();
+            if !p.chave.is_empty() { r.push((h, p)); }
+        }
+        self.cache.retain(|k, _| vivos.contains(k));
+        r
+    }
+}
+
+pub fn do_usuario(h: HWND) -> bool {
+    unsafe {
+        if !IsWindowVisible(h).as_bool() { return false; }
+        let ex = WINDOW_EX_STYLE(GetWindowLongPtrW(h, GWL_EXSTYLE) as u32);
+        if !ex.contains(WS_EX_APPWINDOW)
+            && (ex.contains(WS_EX_TOOLWINDOW) || ex.contains(WS_EX_NOACTIVATE) || GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid()))
+        {
+            return false;
+        }
+        let mut oculta = 0u32;
+        if DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut oculta as *mut _ as _, 4).is_ok() && oculta != 0 { return false; }
+        if GetWindowTextLengthW(h) == 0 { return false; }
+    }
+    !matches!(classe(h).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd")
+}
+
+/// Apps da Store ficam dentro de uma moldura que pertence a outro processo.
+fn pid_real(h: HWND) -> u32 {
+    let pid_de = |h: HWND| { let mut p = 0; unsafe { GetWindowThreadProcessId(h, Some(&mut p)) }; p };
+    let moldura = pid_de(h);
+    if classe(h) != "ApplicationFrameWindow" { return moldura; }
+    let mut filhas: Vec<HWND> = vec![];
+    unsafe { let _ = EnumChildWindows(Some(h), Some(coletar), LPARAM(&mut filhas as *mut _ as isize)); }
+    filhas.into_iter().map(pid_de).find(|p| *p != moldura).unwrap_or(moldura)
+}
+
+pub fn identificar(pid: u32) -> Programa {
+    let mut r = Programa::default();
+    unsafe {
+        let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return r };
+        let mut b = [0u16; 1024];
+        let mut n = b.len() as u32;
+        if QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n).is_ok() {
+            r.exe = texto(&b);
+            r.chave = r.exe.to_lowercase();
+        }
+        let mut b = [0u16; 512];
+        let mut n = b.len() as u32;
+        if GetApplicationUserModelId(p, &mut n, Some(PWSTR(b.as_mut_ptr()))) == ERROR_SUCCESS {
+            r.chave = texto(&b);
+            r.pacote = true;
+        }
+        let _ = CloseHandle(p);
+    }
+    r
+}
+
+pub fn ativar(h: HWND) {
+    unsafe {
+        if IsIconic(h).as_bool() {
+            if crate::animacao::restaurar(h) { return; }
+            let _ = ShowWindowAsync(h, SW_RESTORE);
+        }
+    }
+    frente(h);
+}
+/// Traz a janela para a frente, mesmo quando o Windows não daria essa permissão de primeira.
+pub fn frente(h: HWND) {
+    unsafe {
+        if SetForegroundWindow(h).as_bool() && GetForegroundWindow() == h { return; }
+        // Uma tecla sem função conta como uso recente e costuma bastar para o Windows permitir.
+        crate::teclado::neutra();
+        if SetForegroundWindow(h).as_bool() && GetForegroundWindow() == h { return; }
+        let atual = GetForegroundWindow();
+        let (eu, outro) = (GetCurrentThreadId(), GetWindowThreadProcessId(atual, None));
+        if outro == 0 || outro == eu || IsHungAppWindow(atual).as_bool() { return; }
+        let _ = AttachThreadInput(eu, outro, true);
+        let _ = BringWindowToTop(h);
+        let _ = SetForegroundWindow(h);
+        let _ = AttachThreadInput(eu, outro, false);
+    }
+}
+
+/// Jogo ou vídeo em tela cheia na frente: a barra deve sumir.
+pub fn tela_cheia(sw: i32, sh: i32) -> bool {
+    unsafe {
+        let h = GetForegroundWindow();
+        if h.is_invalid() || IsZoomed(h).as_bool() { return false; }
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if pid == std::process::id() { return false; }
+        if matches!(classe(h).as_str(), "Progman" | "WorkerW" | "XamlExplorerHostIslandWindow" | "Windows.UI.Core.CoreWindow") { return false; }
+        let mut r = RECT::default();
+        let _ = GetWindowRect(h, &mut r);
+        r.left <= 0 && r.top <= 0 && r.right >= sw && r.bottom >= sh
+    }
+}
+
+// ---------- Apps fixados e ícones ----------
+
+pub struct Fixado { pub chave: String, pub alvo: String, pub nome: String }
+
+/// Lê os atalhos que o usuário já fixou na barra do Windows.
+pub fn fixados() -> Vec<Fixado> {
+    let pasta = format!(r"{}\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar", std::env::var("APPDATA").unwrap_or_default());
+    let mut v = vec![];
+    for e in std::fs::read_dir(pasta).into_iter().flatten().flatten() {
+        let lnk = e.path();
+        if lnk.extension().is_none_or(|x| !x.eq_ignore_ascii_case("lnk")) { continue; }
+        let nome = lnk.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let mut alvo = alvo_do_atalho(&lnk.to_string_lossy()).unwrap_or_default();
+        if alvo.is_empty() && nome == "File Explorer" {
+            alvo = format!(r"{}\explorer.exe", std::env::var("WINDIR").unwrap_or_default());
+        }
+        if !std::path::Path::new(&alvo).exists() { alvo = lnk.to_string_lossy().into_owned(); }
+        let nome = if nome == "File Explorer" { "Explorador de Arquivos".into() } else { nome };
+        v.push(Fixado { chave: alvo.to_lowercase(), alvo, nome });
+    }
+    v
+}
+
+fn alvo_do_atalho(lnk: &str) -> Result<String> {
+    unsafe {
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        l.cast::<IPersistFile>()?.Load(&HSTRING::from(lnk), STGM_READ)?;
+        let mut b = [0u16; 1024];
+        l.GetPath(&mut b, std::ptr::null_mut(), 0)?;
+        Ok(texto(&b))
+    }
+}
+
+pub fn icone(caminho: &str) -> Option<Imagem> {
+    unsafe {
+        let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(caminho), None).ok()?;
+        let bmp = f.GetImage(SIZE { cx: 64, cy: 64 }, SIIGBF_ICONONLY).ok()?;
+        let (w, h) = (64, 64);
+        let mut px = vec![0u8; w * h * 4];
+        let mut bi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w as i32, biHeight: -(h as i32), biPlanes: 1, biBitCount: 32, ..Default::default()
+            },
+            ..Default::default()
+        };
+        let dc = CreateCompatibleDC(None);
+        let n = GetDIBits(dc, bmp, 0, h as u32, Some(px.as_mut_ptr() as _), &mut bi, DIB_RGB_COLORS);
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bmp.into());
+        if n == 0 { return None; }
+        if px.iter().skip(3).step_by(4).all(|a| *a == 0) { px.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255); }
+        Some(Imagem { w: w as u32, h: h as u32, px })
+    }
+}
+
+pub fn abrir(alvo: &str) {
+    // Abrir um programa pode levar meio segundo; a barra não espera.
+    let alvo = HSTRING::from(alvo);
+    std::thread::spawn(move || unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOASYNC, lpVerb: w!("open"), lpFile: PCWSTR(alvo.as_ptr()), nShow: SW_SHOWNORMAL.0, ..Default::default() };
+        let _ = ShellExecuteExW(&mut i);
+        CoUninitialize();
+    });
+}
+
+/// Aperta um atalho do Windows (Win, Win+S, Win+Tab...).
+pub fn tecla_win(extra: Option<VIRTUAL_KEY>) {
+    crate::teclado::permitir_nativo();
+    let mut v = vec![(VK_LWIN, false)];
+    if let Some(k) = extra { v.push((k, false)); v.push((k, true)); }
+    v.push((VK_LWIN, true));
+    crate::teclado::enviar(&v);
+}
+
+// ---------- Volume, bateria e rede ----------
+
+/// Pega a saída padrão a cada uso, para acompanhar a troca de fone e caixa.
+pub fn saida() -> Result<IAudioEndpointVolume> {
+    unsafe {
+        let e: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER)?;
+        e.GetDefaultAudioEndpoint(eRender, eMultimedia)?.Activate(CLSCTX_INPROC_SERVER, None)
+    }
+}
+/// Avisa quando o volume muda, sem ocupar a barra com a leitura.
+pub fn vigiar_volume(mudou: impl Fn((f32, bool))) {
+    let mut antes = (-1.0, false);
+    loop {
+        // A saída padrão pode mudar (fone, caixa): pega de novo a cada 2 segundos.
+        let s = saida();
+        for _ in 0..5 {
+            let v = match &s { Ok(s) => unsafe { (s.GetMasterVolumeLevelScalar().unwrap_or(0.0), s.GetMute().is_ok_and(|m| m.as_bool())) }, Err(_) => (0.0, true) };
+            if v != antes { antes = v; mudou(v); }
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }
+    }
+}
+pub fn volume() -> (f32, bool) {
+    unsafe {
+        saida().map(|s| (s.GetMasterVolumeLevelScalar().unwrap_or(0.0), s.GetMute().is_ok_and(|m| m.as_bool()))).unwrap_or((0.0, true))
+    }
+}
+pub fn mudar_volume(v: f32) {
+    unsafe { if let Ok(s) = saida() { let _ = s.SetMasterVolumeLevelScalar(v.clamp(0.0, 1.0), std::ptr::null()); } }
+}
+pub fn alternar_mudo() {
+    unsafe { if let Ok(s) = saida() { let mudo = s.GetMute().is_ok_and(|m| m.as_bool()); let _ = s.SetMute(!mudo, std::ptr::null()); } }
+}
+
+/// Porcentagem e se está na tomada; `None` em PC sem bateria.
+pub fn bateria() -> Option<(u8, bool)> {
+    let mut s = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut s).ok()? };
+    if s.BatteryFlag & 128 != 0 || s.BatteryLifePercent > 100 { return None; }
+    Some((s.BatteryLifePercent, s.ACLineStatus == 1))
+}
+
+pub fn conectado() -> bool {
+    unsafe {
+        let r: Result<INetworkListManager> = CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL);
+        r.and_then(|n| n.IsConnectedToInternet()).is_ok_and(|v| v.as_bool())
+    }
+}

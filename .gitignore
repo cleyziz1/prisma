@@ -1,0 +1,5 @@
+/target
+# Executável e arquivos pessoais, criados ao lado dele
+/prisma.exe
+/prisma.cfg
+/prisma-dados.txt

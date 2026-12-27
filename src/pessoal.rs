@@ -1,0 +1,138 @@
+//! O que você escreve nos widgets (tarefas, nota, hábitos...), salvo em `prisma-dados.txt` ao lado do
+//! programa, e as contas de calendário.
+use std::collections::BTreeMap;
+use windows::Win32::Foundation::SYSTEMTIME;
+use windows::Win32::System::SystemInformation::GetLocalTime;
+
+#[derive(Default)]
+pub struct Pessoal { m: BTreeMap<String, String>, pub sujo: bool }
+
+#[derive(Clone, PartialEq)]
+pub struct Tarefa { pub feita: bool, pub data: Option<Data>, pub texto: String }
+
+fn arquivo() -> Option<std::path::PathBuf> { Some(std::env::current_exe().ok()?.with_file_name("prisma-dados.txt")) }
+
+impl Pessoal {
+    pub fn ler() -> Pessoal {
+        let t = arquivo().and_then(|a| std::fs::read_to_string(a).ok()).unwrap_or_default();
+        let m = t.lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.to_string(), v.replace("\\n", "\n").replace("\\b", "\\"))).collect();
+        Pessoal { m, sujo: false }
+    }
+    pub fn salvar(&mut self) {
+        if !std::mem::take(&mut self.sujo) { return; }
+        let t: String = self.m.iter().map(|(k, v)| format!("{k}={}\n", v.replace('\\', "\\b").replace('\r', "").replace('\n', "\\n"))).collect();
+        // Escreve ao lado e troca de uma vez: uma queda no meio não perde as notas.
+        if let Some(a) = arquivo() {
+            let novo = a.with_extension("novo");
+            if std::fs::write(&novo, t).is_err() || std::fs::rename(&novo, &a).is_err() { self.sujo = true; }
+        }
+    }
+    pub fn s(&self, k: &str) -> String { self.m.get(k).cloned().unwrap_or_default() }
+    pub fn n(&self, k: &str, padrao: i64) -> i64 { self.m.get(k).and_then(|v| v.parse().ok()).unwrap_or(padrao) }
+    pub fn por(&mut self, k: &str, v: impl ToString) { self.m.insert(k.into(), v.to_string()); self.sujo = true; }
+    /// Contagens que recomeçam a cada dia.
+    pub fn hoje(&self, k: &str) -> i64 { self.s(k).split_once(' ').filter(|x| x.0 == Data::hoje().iso()).and_then(|x| x.1.parse().ok()).unwrap_or(0) }
+    pub fn por_hoje(&mut self, k: &str, v: i64) { self.por(k, format!("{} {v}", Data::hoje().iso())); }
+
+    pub fn tarefas(&self) -> Vec<Tarefa> {
+        self.s("tarefas").lines().filter_map(|l| {
+            let mut p = l.splitn(3, '|');
+            Some(Tarefa { feita: p.next()? == "1", data: Data::de_iso(p.next()?), texto: p.next()?.into() })
+        }).collect()
+    }
+    pub fn por_tarefas(&mut self, v: &[Tarefa]) {
+        let t: Vec<_> = v.iter().map(|t| format!("{}|{}|{}", t.feita as u8, t.data.map(|d| d.iso()).unwrap_or_default(), t.texto)).collect();
+        self.por("tarefas", t.join("\n"));
+    }
+    /// Cada hábito e se já foi feito hoje.
+    pub fn habitos(&self) -> Vec<(String, bool)> {
+        let h = Data::hoje().iso();
+        self.s("habitos").lines().filter_map(|l| l.split_once('|')).map(|(d, n)| (n.to_string(), d == h)).collect()
+    }
+    pub fn por_habitos(&mut self, v: &[(String, bool)]) {
+        let h = Data::hoje().iso();
+        let t: Vec<_> = v.iter().map(|(n, f)| format!("{}|{n}", if *f { h.as_str() } else { "" })).collect();
+        self.por("habitos", t.join("\n"));
+    }
+    pub fn lugar(&self) -> Option<(f64, f64)> { let s = self.s("lugar"); let (a, b) = s.split_once(' ')?; Some((a.parse().ok()?, b.parse().ok()?)) }
+}
+
+/// "Pagar conta 05/01" ou "Ligar amanhã": a data no fim da frase vira o prazo.
+pub fn nova_tarefa(s: &str) -> Tarefa {
+    let s = s.trim().replace('|', "/");
+    let hoje = Data::hoje();
+    if let Some((frase, fim)) = s.rsplit_once(' ') {
+        let data = match crate::apps::simples(fim).as_str() {
+            "hoje" => Some(hoje),
+            "amanha" => Some(Data::de_dias(hoje.dias() + 1)),
+            f => f.split_once('/').and_then(|(d, m)| {
+                let mut x = Data { a: hoje.a, m: m.parse().ok()?, d: d.parse().ok()? };
+                if !(1..=12).contains(&x.m) || !(1..=dias_do_mes(x.a, x.m)).contains(&x.d) { return None; }
+                if x.dias() < hoje.dias() { x.a += 1; }
+                Some(x)
+            }),
+        };
+        if data.is_some() { return Tarefa { feita: false, data, texto: frase.trim().into() }; }
+    }
+    Tarefa { feita: false, data: None, texto: s }
+}
+
+// ---------- Datas ----------
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Data { pub a: i32, pub m: i32, pub d: i32 }
+pub const MESES: [&str; 12] = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+pub const SEMANA: [&str; 7] = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+pub fn agora() -> SYSTEMTIME { unsafe { GetLocalTime() } }
+pub fn dias_do_mes(a: i32, m: i32) -> i32 { match m { 2 => if a % 4 == 0 && (a % 100 != 0 || a % 400 == 0) { 29 } else { 28 }, 4 | 6 | 9 | 11 => 30, _ => 31 } }
+
+impl Data {
+    pub fn hoje() -> Data { let t = agora(); Data { a: t.wYear as i32, m: t.wMonth as i32, d: t.wDay as i32 } }
+    /// Dias desde 1/1/1970.
+    pub fn dias(self) -> i32 {
+        let a = if self.m <= 2 { self.a - 1 } else { self.a };
+        let (era, m) = (a.div_euclid(400), (self.m + 9) % 12);
+        let ano = a - era * 400;
+        era * 146097 + ano * 365 + ano / 4 - ano / 100 + (153 * m + 2) / 5 + self.d - 1 - 719468
+    }
+    pub fn de_dias(n: i32) -> Data {
+        // Parte de uma estimativa e anda até o dia certo.
+        let mut x = Data { a: 1970 + n.div_euclid(366), m: 1, d: 1 };
+        while (Data { a: x.a + 1, m: 1, d: 1 }).dias() <= n { x.a += 1; }
+        while x.m < 12 && (Data { m: x.m + 1, ..x }).dias() <= n { x.m += 1; }
+        x.d = n - x.dias() + 1;
+        x
+    }
+    /// 0 é domingo.
+    pub fn semana(self) -> usize { (self.dias() + 4).rem_euclid(7) as usize }
+    pub fn iso(self) -> String { format!("{:04}-{:02}-{:02}", self.a, self.m, self.d) }
+    pub fn de_iso(s: &str) -> Option<Data> {
+        let mut p = s.split('-').map(|x| x.parse::<i32>().ok());
+        Some(Data { a: p.next()??, m: p.next()??.clamp(1, 12), d: p.next()??.clamp(1, 31) })
+    }
+    pub fn do_ano(self) -> i32 { self.dias() - Data { a: self.a, m: 1, d: 1 }.dias() + 1 }
+    pub fn total_do_ano(self) -> i32 { if dias_do_mes(self.a, 2) == 29 { 366 } else { 365 } }
+    /// Semana do ano, contada como no resto do mundo: a primeira é a que tem a primeira quinta-feira.
+    pub fn numero_semana(self) -> i32 {
+        let quinta = Data::de_dias(self.dias() - (self.semana() as i32 + 6) % 7 + 3);
+        (quinta.do_ano() - 1) / 7 + 1
+    }
+    pub fn quando(self) -> String {
+        match self.dias() - Data::hoje().dias() { 0 => "hoje".into(), 1 => "amanhã".into(), -1 => "ontem".into(), n if n < 0 => format!("há {} dias", -n), n if n < 7 => SEMANA[self.semana()].into(), _ => format!("{:02}/{:02}", self.d, self.m) }
+    }
+}
+
+/// Fase da lua, de 0 (nova) a 1, passando por 0,5 (cheia).
+pub fn lua(dias: f64) -> f64 { ((dias - 10962.7597) / 29.530588853).rem_euclid(1.0) }
+pub fn nome_lua(f: f64) -> &'static str {
+    ["Lua nova", "Crescente", "Quarto crescente", "Gibosa crescente", "Lua cheia", "Gibosa minguante", "Quarto minguante", "Minguante"][((f * 8.0).round() as usize) % 8]
+}
+
+pub fn por_extenso(h: u16, m: u16) -> String {
+    const N: [&str; 20] = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
+    let num = |n: u16| if n < 20 { N[n as usize].to_string() } else { let d = ["vinte", "trinta", "quarenta", "cinquenta"][(n / 10 - 2) as usize]; if n % 10 == 0 { d.into() } else { format!("{d} e {}", N[(n % 10) as usize]) } };
+    let hora = match h { 0 => "meia-noite".into(), 12 => "meio-dia".into(), 1 => "uma".into(), 2 => "duas".into(), 21 => "vinte e uma".into(), 22 => "vinte e duas".into(), _ => num(h) };
+    match m { 0 => if matches!(h, 0 | 12) { hora } else { format!("{hora} em ponto") }, 30 => format!("{hora} e meia"), _ => format!("{hora} e {}", num(m)) }
+}
+pub fn saudacao(h: u16) -> &'static str { match h { 5..=11 => "Bom dia", 12..=17 => "Boa tarde", _ => "Boa noite" } }

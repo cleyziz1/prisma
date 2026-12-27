@@ -1,0 +1,508 @@
+//! Launcher: aplicativos com busca e a aba de configurações do Prisma.
+use super::*;
+use apps::simples;
+
+const W: f32 = 760.0;
+const H: f32 = 548.0;
+const COL: usize = 7;
+const CEL: (f32, f32) = (103.0, 88.0);
+const TOPO: f32 = 116.0; // onde começa a grade
+const GRADE: f32 = 372.0; // altura visível dela
+const LINHA_CFG: f32 = 54.0;
+const NADA: Cor = cor(0, 0.0);
+const LEVE: Cor = cor(0xFFFFFF, 0.10);
+pub const CORES: [u32; 8] = [0x4CC2FF, 0x3B82F6, 0x8B7CF6, 0xF472B6, 0xF87171, 0xFB923C, 0xFACC15, 0x34D399];
+pub const SECOES: [(&str, &str); 6] = [("\u{E90E}", "Barra de tarefas"), ("\u{E790}", "Tema"), ("\u{E8FC}", "Menu Iniciar"), ("\u{E768}", "Animações"), ("\u{E7C4}", "Alt + Tab"), ("\u{E713}", "Geral")];
+
+pub struct Lancador {
+    pub sup: Superficie, pub aberto: bool, mexia: bool, inicio: Instant, pub fechando: Option<Instant>, vidro: Option<Vidro>,
+    aba: usize, pub secao: usize, busca: String, sel: usize, rol: f32, confirmar: Option<(u8, Instant)>,
+}
+impl Lancador {
+    pub fn novo(sup: Superficie) -> Lancador {
+        Lancador { sup, aberto: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: 0, busca: String::new(), sel: 0, rol: 0.0, confirmar: None }
+    }
+}
+
+struct Achado { nome: String, caminho: String, chave: Option<String> }
+
+impl App {
+    fn lanc_lugar(&self) -> (f32, f32) {
+        let (lw, lh) = (self.sw as f32 / self.esc, self.sh as f32 / self.esc);
+        let x = if self.cfg.op(Op::Lado) == 1 && self.cfg.op(Op::LancLugar) == 0 { 8.0 } else { (lw - W) / 2.0 };
+        let y = if self.cfg.op(Op::LancLugar) == 1 { (lh - H) / 2.0 } else { lh - self.altura_barra() - 6.0 - H };
+        (x - SOMBRA, y.max(4.0) - SOMBRA)
+    }
+
+    pub fn abrir_lancador(&mut self, aba: usize) {
+        if self.lanc.aberto && self.lanc.fechando.is_none() {
+            if self.lanc.aba == aba { return self.fechar_lancador(); }
+            self.lanc.aba = aba;
+            return self.pedir_quadro();
+        }
+        // Só espera a tela atualizar se havia algo do Prisma para sumir da foto do fundo.
+        let limpar = self.painel.is_some() || self.lanc.aberto;
+        if self.painel.is_some() {
+            self.painel = None;
+            unsafe { let _ = ShowWindow(self.sup.hwnd, SW_HIDE); }
+        }
+        let _m = medir("abrir launcher");
+        if limpar { unsafe { let _ = ShowWindow(self.lanc.sup.hwnd, SW_HIDE); let _ = DwmFlush(); } }
+        let e = self.esc;
+        let px = |v: f32| ((v + 2.0 * SOMBRA) * e).ceil() as i32;
+        let (x, y) = self.lanc_lugar();
+        let _ = self.lanc.sup.redimensionar(px(W), px(H));
+        let vidro = vidro::capturar((x * e) as i32, (y * e) as i32, px(W), px(H)).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
+        let l = &mut self.lanc;
+        (l.aberto, l.inicio, l.fechando, l.vidro) = (true, Instant::now(), None, vidro);
+        (l.aba, l.sel, l.rol, l.confirmar) = (aba, 0, 0.0, None);
+        l.busca.clear();
+        self.anim.retain(|k, _| !(k.starts_with("h3") || k.starts_with("p3") || k == "l_rol"));
+        self.apps.atualizar();
+        self.fundos[3] = None;
+        self.desenhar_lancador();
+        self.mover_lancador(true);
+        unsafe { let _ = SetWindowPos(self.lanc.sup.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW); }
+        sistema::frente(self.lanc.sup.hwnd);
+        self.pedir(3);
+    }
+    pub fn fechar_lancador(&mut self) {
+        if self.lanc.aberto && self.lanc.fechando.is_none() { self.lanc.fechando = Some(Instant::now()); self.pedir_quadro(); }
+    }
+
+    // ---------- Aplicativos ----------
+
+    fn achados(&self) -> (Vec<Achado>, usize) {
+        let lista = self.apps.lista.lock().unwrap();
+        let q = simples(self.lanc.busca.trim());
+        let novo = |a: &apps::AppInst| Achado { nome: a.nome.clone(), caminho: a.caminho.clone(), chave: None };
+        if q.is_empty() {
+            let mut v: Vec<_> = self.fixados.iter().map(|f| Achado { nome: f.nome.clone(), caminho: f.alvo.clone(), chave: Some(f.chave.clone()) }).collect();
+            let n = v.len();
+            v.extend(lista.iter().map(novo));
+            return (v, n);
+        }
+        // Primeiro o que começa com o texto, depois início de palavra, depois qualquer lugar.
+        let mut v: Vec<_> = lista.iter().filter_map(|a| {
+            let nota = if a.busca.starts_with(&q) { 0 } else if a.busca.contains(&format!(" {q}")) { 1 } else if a.busca.contains(&q) { 2 } else { return None };
+            Some((nota, novo(a)))
+        }).collect();
+        v.sort_by_key(|x| x.0);
+        (v.into_iter().map(|x| x.1).collect(), 0)
+    }
+    /// Posição do item na grade, sem a rolagem.
+    fn celula(i: usize, fixos: usize) -> (f32, f32) {
+        let bloco = if fixos > 0 { 26.0 } else { 0.0 };
+        let (k, y0) = if i < fixos { (i, bloco) } else { (i - fixos, if fixos > 0 { 2.0 * bloco + CEL.1 * fixos.div_ceil(COL) as f32 } else { 0.0 }) };
+        (CEL.0 * (k % COL) as f32, y0 + CEL.1 * (k / COL) as f32)
+    }
+    fn rolar(&mut self, d: f32) {
+        let (v, n) = self.achados();
+        let fim = if v.is_empty() { 0.0 } else { Self::celula(v.len() - 1, n).1 + CEL.1 };
+        self.lanc.rol = (self.lanc.rol + d).clamp(0.0, (fim - GRADE).max(0.0));
+        self.pedir_quadro();
+    }
+
+    pub fn lanc_letra(&mut self, c: char) {
+        if self.lanc.aba != 0 { return; }
+        match c {
+            '\u{8}' => { self.lanc.busca.pop(); }
+            '\u{7f}' => self.lanc.busca.clear(), // Ctrl+Backspace
+            c if !c.is_control() && self.lanc.busca.chars().count() < 60 => self.lanc.busca.push(c),
+            _ => return,
+        }
+        (self.lanc.sel, self.lanc.rol) = (0, 0.0);
+        self.pedir_quadro();
+    }
+    pub fn lanc_tecla(&mut self, k: VIRTUAL_KEY) {
+        if k == VK_ESCAPE {
+            if self.lanc.aba == 0 && !self.lanc.busca.is_empty() { self.lanc.busca.clear(); self.lanc.sel = 0; return self.pedir_quadro(); }
+            return self.fechar_lancador();
+        }
+        if k == VK_TAB { self.lanc.aba = (self.lanc.aba + 1) % 3; return self.pedir_quadro(); }
+        if self.lanc.aba == 2 {
+            let n = widgets::GRUPOS.len();
+            match k { VK_RIGHT => self.wd.grupo = (self.wd.grupo + 1) % n, VK_LEFT => self.wd.grupo = (self.wd.grupo + n - 1) % n, _ => {} }
+            return self.pedir_quadro();
+        }
+        if self.lanc.aba == 1 {
+            let n = SECOES.len();
+            match k { VK_DOWN => self.lanc.secao = (self.lanc.secao + 1) % n, VK_UP => self.lanc.secao = (self.lanc.secao + n - 1) % n, _ => {} }
+            return self.pedir_quadro();
+        }
+        let (v, fixos) = self.achados();
+        if v.is_empty() { return; }
+        let s = self.lanc.sel.min(v.len() - 1);
+        let novo = match k {
+            VK_RETURN => { let c = v[s].caminho.clone(); return self.executar(Acao::Abrir(c)); }
+            VK_RIGHT => s + 1,
+            VK_LEFT => s.saturating_sub(1),
+            // Dos fixados para a lista (e de volta), mantém a coluna.
+            VK_DOWN if s < fixos && s + COL >= fixos.div_ceil(COL) * COL => fixos + s % COL,
+            VK_DOWN if s < fixos => (s + COL).min(fixos - 1),
+            VK_DOWN => s + COL,
+            VK_UP if s >= fixos && s < fixos + COL && fixos > 0 => ((fixos - 1) / COL * COL + (s - fixos)).min(fixos - 1),
+            VK_UP if s >= COL => s - COL,
+            _ => return,
+        }.min(v.len() - 1);
+        self.lanc.sel = novo;
+        let y = Self::celula(novo, fixos).1;
+        if y < self.lanc.rol + 26.0 { self.lanc.rol = (y - 26.0).max(0.0); }
+        if y + CEL.1 > self.lanc.rol + GRADE { self.lanc.rol = y + CEL.1 - GRADE; }
+        self.pedir_quadro();
+    }
+    pub fn lanc_roda(&mut self, passos: f32) {
+        match self.lanc.aba {
+            0 => self.rolar(-passos * CEL.1),
+            2 => { self.wd.grupo = (self.wd.grupo as i32 - passos.signum() as i32).clamp(0, widgets::GRUPOS.len() as i32 - 1) as usize; self.pedir_quadro(); }
+            _ => {}
+        }
+    }
+
+    fn icone_app(&mut self, a: &Achado) -> Option<ID2D1Bitmap> {
+        if let Some(k) = &a.chave { return self.icone(k, &a.caminho); }
+        if let Some(i) = self.icones.get(&a.caminho) { return i.clone(); }
+        let i = self.apps.icones.lock().unwrap().remove(&a.caminho)?;
+        let b = i.and_then(|i| self.tela.bitmap(&i));
+        self.icones.insert(a.caminho.clone(), b.clone());
+        b
+    }
+
+    fn aba_apps(&mut self, t: &Tela, c: R) {
+        let b = R::new(c.x + 20.0, c.y + 62.0, c.w - 40.0, 42.0);
+        t.caixa(b, 21.0, CARTAO);
+        t.icone("\u{E721}", R::new(b.x + 8.0, b.y, 32.0, b.h), 15.0, SUAVE);
+        let area = R::new(b.x + 46.0, b.y, b.w - 66.0, b.h);
+        let q = self.lanc.busca.clone();
+        t.texto(if q.is_empty() { "Digite para buscar um aplicativo" } else { &q }, area, Fonte::Normal, 14.0, Lado::Esq, if q.is_empty() { SUAVE } else { BRANCO });
+        let lq = if q.is_empty() { -3.0 } else { t.medir(&q, Fonte::Normal, 14.0, area.w).0 };
+        t.caixa(R::new(area.x + lq + 1.0, b.y + 13.0, 1.5, 16.0), 0.0, REALCE);
+
+        let (v, fixos) = self.achados();
+        let g = R::new(c.x + 19.0, c.y + TOPO, c.w - 38.0, GRADE);
+        let alvo = self.lanc.rol;
+        let rol = self.suave("l_rol".into(), alvo);
+        t.recortar(g, 0.0);
+        if v.is_empty() {
+            let aviso = if self.apps.lista.lock().unwrap().is_empty() { "Lendo os aplicativos..." } else { "Nenhum aplicativo encontrado" };
+            t.texto(aviso, g, Fonte::Forte, 14.0, Lado::Centro, SUAVE);
+        }
+        if fixos > 0 {
+            t.texto("Fixados", R::new(g.x + 6.0, g.y - rol, 200.0, 26.0), Fonte::Forte, 12.5, Lado::Esq, SUAVE);
+            let y = Self::celula(fixos, fixos).1 - 26.0;
+            t.texto("Todos os aplicativos", R::new(g.x + 6.0, g.y + y - rol, 300.0, 26.0), Fonte::Forte, 12.5, Lado::Esq, SUAVE);
+        }
+        for (i, a) in v.iter().enumerate() {
+            let (x, y) = Self::celula(i, fixos);
+            let r = R::new(g.x + x + 2.0, g.y + y - rol + 2.0, CEL.0 - 4.0, CEL.1 - 4.0);
+            if r.y + r.h < g.y || r.y > g.y + g.h { continue; }
+            let e = self.botao(3, r, 14.0, if i == self.lanc.sel && !(q.is_empty() && i == 0) { cor(0xFFFFFF, 0.13) } else { NADA }, LEVE, Acao::Abrir(a.caminho.clone()));
+            // O clique não vale na parte escondida pela rolagem.
+            if let Some((z, _)) = self.alvos[3].last_mut() {
+                let (y0, y1) = (z.y.max(g.y), (z.y + z.h).min(g.y + g.h));
+                (z.y, z.h) = (y0, y1 - y0);
+            }
+            let l = 36.0 * e;
+            let q = R::new(r.x + (r.w - l) / 2.0, r.y + 28.0 - l / 2.0, l, l);
+            match self.icone_app(a) { Some(b) => t.imagem(&b, q), None => t.icone("\u{ECAA}", q, 26.0, SUAVE) }
+            t.texto(&a.nome, R::new(r.x + 5.0, r.y + 54.0, r.w - 10.0, 22.0), Fonte::Normal, 11.5, Lado::Centro, BRANCO);
+        }
+        t.soltar();
+
+        // Rodapé
+        let y = c.y + c.h - 50.0;
+        t.caixa(R::new(c.x + 20.0, y, c.w - 40.0, 1.0), 0.0, LINHA);
+        let n = v.len() - fixos;
+        t.texto(&format!("{n} {}", if n == 1 { "aplicativo" } else { "aplicativos" }), R::new(c.x + 26.0, y + 2.0, 220.0, 46.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        if self.cfg.op(Op::Energia) == 1 {
+            if self.lanc.confirmar.is_some_and(|x| x.1.elapsed() > Duration::from_secs(4)) { self.lanc.confirmar = None; }
+            let mut x = c.x + c.w - 20.0;
+            for (k, g, nome) in [(3u8, "\u{E7E8}", "Desligar"), (2, "\u{E777}", "Reiniciar"), (1, "\u{E708}", "Suspender"), (0, "\u{E72E}", "Bloquear")] {
+                let conf = self.lanc.confirmar.is_some_and(|x| x.0 == k);
+                let w = if conf { 130.0 } else { 38.0 };
+                x -= w;
+                let r = R::new(x, y + 7.0, w, 36.0);
+                let e = self.botao(3, r, 18.0, if conf { cor(0xE5484D, 0.9) } else { NADA }, LEVE, Acao::Energia(k));
+                if conf { t.texto(&format!("{nome}?"), r, Fonte::Forte, 12.5, Lado::Centro, BRANCO); } else { t.icone(g, r, 15.0 * e, BRANCO); }
+                x -= 4.0;
+            }
+        }
+    }
+    /// Suspender, reiniciar e desligar só valem no segundo clique.
+    pub fn energia(&mut self, k: u8) {
+        if k > 0 && self.lanc.confirmar.is_none_or(|x| x.0 != k) { self.lanc.confirmar = Some((k, Instant::now())); return; }
+        self.lanc.confirmar = None;
+        self.fechar_lancador();
+        sistema::energia(k);
+    }
+
+    // ---------- Configurações ----------
+
+    fn cfg_linha(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &str, desc: &str) -> R {
+        let r = R::new(x, *y, SOMBRA + W - 20.0 - x, LINHA_CFG);
+        *y += LINHA_CFG;
+        if desc.is_empty() {
+            t.texto(nome, R::new(r.x + 16.0, r.y, 250.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+        } else {
+            t.texto(nome, R::new(r.x + 16.0, r.y + 8.0, 250.0, 20.0), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+            t.texto(desc, R::new(r.x + 16.0, r.y + 27.0, 250.0, 17.0), Fonte::Normal, 11.5, Lado::Esq, SUAVE);
+        }
+        r
+    }
+    fn cfg_seg(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &str, desc: &str, ops: &[&str], atual: u8, acao: impl Fn(u8) -> Acao) {
+        let r = self.cfg_linha(t, y, x, nome, desc);
+        let l = if ops.len() > 3 { 72.0 } else { 80.0 };
+        let c = R::new(r.x + r.w - 14.0 - l * ops.len() as f32, r.y + 11.0, l * ops.len() as f32, 32.0);
+        t.caixa(c, 16.0, cor(0xFFFFFF, 0.09));
+        let p = self.suave(format!("seg{nome}"), atual as f32);
+        t.caixa(R::new(c.x + l * p + 2.0, c.y + 2.0, l - 4.0, 28.0), 14.0, REALCE);
+        for (i, o) in ops.iter().enumerate() {
+            let q = R::new(c.x + l * i as f32, c.y, l, 32.0);
+            let sel = i as u8 == atual;
+            self.botao(3, q, 16.0, NADA, if sel { NADA } else { LEVE }, acao(i as u8));
+            t.texto(o, q, Fonte::Forte, 12.0, Lado::Centro, if sel { ESCURO } else { BRANCO });
+        }
+    }
+    fn cfg_op(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &str, desc: &str, op: Op, ops: &[&str]) {
+        let v = self.cfg.op(op);
+        self.cfg_seg(t, y, x, nome, desc, ops, v, |i| Acao::Opcao(op, i));
+    }
+    fn cfg_chave(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &str, desc: &str, ligado: bool, acao: Acao) {
+        let r = self.cfg_linha(t, y, x, nome, desc);
+        self.botao(3, r.folga(-4.0), 14.0, NADA, cor(0xFFFFFF, 0.05), acao);
+        let p = self.suave(format!("chave{nome}"), if ligado { 1.0 } else { 0.0 });
+        let b = R::new(r.x + r.w - 56.0, r.y + 16.0, 40.0, 22.0);
+        t.caixa(b, 11.0, cor(0xFFFFFF, 0.20));
+        t.caixa(b, 11.0, com_alfa(REALCE, p));
+        t.caixa(R::new(b.x + 3.0 + 18.0 * p, b.y + 3.0, 16.0, 16.0), 8.0, BRANCO);
+    }
+    fn cfg_mostra(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &str, desc: &str, op: Op) {
+        let v = self.cfg.op(op);
+        self.cfg_chave(t, y, x, nome, desc, v == 1, Acao::Opcao(op, 1 - v));
+    }
+    fn cfg_desl(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &str, k: usize, v: f32) {
+        let r = self.cfg_linha(t, y, x, nome, "");
+        let n = self.deslizante(3, t, R::new(r.x + r.w - 270.0, r.y + 24.0, 200.0, 6.0), v, REALCE, Acao::Ajuste(k));
+        t.texto(&format!("{}", (n * 100.0).round()), R::new(r.x + r.w - 56.0, r.y, 40.0, r.h), Fonte::Forte, 12.5, Lado::Dir, SUAVE);
+    }
+    fn cfg_botao(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &str, desc: &str, rotulo: &str, acao: Acao) {
+        let r = self.cfg_linha(t, y, x, nome, desc);
+        let b = R::new(r.x + r.w - 134.0, r.y + 11.0, 120.0, 32.0);
+        self.botao(3, b, 16.0, cor(0xFFFFFF, 0.12), LEVE, acao);
+        t.texto(rotulo, b, Fonte::Forte, 12.5, Lado::Centro, BRANCO);
+    }
+
+    fn aba_config(&mut self, t: &Tela, c: R) {
+        let s = self.lanc.secao;
+        let py = self.suave("l_sec".into(), s as f32);
+        t.caixa(R::new(c.x + 20.0, c.y + 64.0 + 44.0 * py, 172.0, 40.0), 14.0, cor(0xFFFFFF, 0.12));
+        t.caixa(R::new(c.x + 23.0, c.y + 76.0 + 44.0 * py, 3.0, 16.0), 1.5, REALCE);
+        for (i, (g, nome)) in SECOES.into_iter().enumerate() {
+            let r = R::new(c.x + 20.0, c.y + 64.0 + 44.0 * i as f32, 172.0, 40.0);
+            self.botao(3, r, 14.0, NADA, cor(0xFFFFFF, 0.06), Acao::Secao(i));
+            t.icone(g, R::new(r.x + 10.0, r.y, 28.0, r.h), 15.0, if i == s { REALCE } else { BRANCO });
+            t.texto(nome, R::new(r.x + 44.0, r.y, r.w - 50.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+        }
+        let x = c.x + 206.0;
+        let mut y = c.y + 64.0;
+        if s == 1 { return self.secao_tema(t, x, y, c.x + c.w - 20.0 - x); }
+        let prisma = self.cfg.op(Op::Animacao) == 1;
+        let linhas = match s { 0 => 7, 2 => 4, 3 => if prisma { 5 } else { 1 }, 4 => 2, _ => 5 };
+        t.caixa(R::new(x, y, c.x + c.w - 20.0 - x, LINHA_CFG * linhas as f32), 18.0, CARTAO);
+        for i in 1..linhas { t.caixa(R::new(x + 16.0, y + LINHA_CFG * i as f32, c.x + c.w - 52.0 - x, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
+        let y = &mut y;
+        let nota = match s {
+            0 => {
+                self.cfg_op(t, y, x, "Exibição", ["Sempre na tela", "Aparece no rodapé da tela", "Some por completo", "A barra original volta"][self.cfg.op(Op::Barra) as usize & 3], Op::Barra, &["Visível", "Auto", "Oculta", "Windows"]);
+                self.cfg_op(t, y, x, "Posição", "", Op::Lado, &["Centro", "Esquerda"]);
+                self.cfg_op(t, y, x, "Tamanho", "", Op::Tamanho, &["Pequena", "Média", "Grande"]);
+                self.cfg_mostra(t, y, x, "Pesquisa e tarefas", "Botões ao lado do Iniciar", Op::MostraBusca);
+                self.cfg_mostra(t, y, x, "Música", "Cápsula com o que está tocando", Op::MostraMusica);
+                self.cfg_mostra(t, y, x, "Estado do PC", "Rede, volume e bateria", Op::MostraEstado);
+                self.cfg_mostra(t, y, x, "Relógio", "", Op::MostraRelogio);
+                if self.cfg.op(Op::Barra) == 2 { "Para voltar aqui com a barra oculta, use Ctrl + Alt + Espaço." } else { "" }
+            }
+
+            2 => {
+                self.cfg_op(t, y, x, "Botão Iniciar", "O que ele abre", Op::Iniciar, &["Launcher", "Windows"]);
+                self.cfg_op(t, y, x, "Tecla Windows", "O que ela abre", Op::TeclaWin, &["Windows", "Launcher"]);
+                self.cfg_op(t, y, x, "Lugar do launcher", "", Op::LancLugar, &["Embaixo", "Centro"]);
+                self.cfg_mostra(t, y, x, "Botões de energia", "Bloquear, suspender, reiniciar e desligar", Op::Energia);
+                "Ctrl + Alt + Espaço abre o launcher em qualquer caso."
+            }
+            3 => {
+                self.cfg_op(t, y, x, "Animações de janelas", "", Op::Animacao, &["Windows", "Prisma", "Nenhuma"]);
+                if prisma {
+                    self.cfg_op(t, y, x, "Minimizar e restaurar", "", Op::Minimizar, &["Voar", "Encolher", "Sumir"]);
+                    self.cfg_op(t, y, x, "Maximizar", "", Op::Maximizar, &["Crescer", "Nenhuma"]);
+                    self.cfg_op(t, y, x, "Fechar", "", Op::Fechar, &["Encolher", "Cair", "Sumir", "Nenhuma"]);
+                    self.cfg_op(t, y, x, "Velocidade", "", Op::Velocidade, &["Rápida", "Normal", "Lenta"]);
+                }
+                "As animações do Windows voltam ao normal quando o Prisma fecha."
+            }
+            4 => {
+                self.cfg_op(t, y, x, "Alternar janelas", "", Op::AltTab, &["Windows", "Miniaturas", "Ícones"]);
+                self.cfg_mostra(t, y, x, "Janelas minimizadas", "Mostrar também na lista", Op::TabMinimizadas);
+                if self.cfg.op(Op::AltTab) == 0 { "" } else { "Alt + Tab avança, com Shift volta, Esc cancela." }
+            }
+            _ => {
+                let (ilha, inicia, tam) = (self.cfg.ilha, self.inicia, self.cfg.tamanho_ilha);
+                self.cfg_chave(t, y, x, "Dynamic Island", "Música e avisos no topo da tela", ilha, Acao::LigarIlha);
+                self.cfg_desl(t, y, x, "Tamanho da ilha", 2, tam);
+                self.cfg_chave(t, y, x, "Abrir com o Windows", "", inicia, Acao::LigarInicio);
+                self.cfg_botao(t, y, x, "Voltar ao padrão", "Desfaz os ajustes do Prisma", "Restaurar", Acao::Padroes);
+                self.cfg_botao(t, y, x, "Fechar o Prisma", "A barra original volta", "Sair", Acao::Sair);
+                ""
+            }
+        };
+        t.texto(nota, R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+    }
+
+    /// Galeria de temas, com uma barrinha de exemplo em cada um, e os ajustes de aparência.
+    fn secao_tema(&mut self, t: &Tela, x: f32, y0: f32, w: f32) {
+        let (atual, claro) = (self.cfg.op(Op::Tema), sistema::windows_claro());
+        let l = (w - 4.0 * 6.0) / 5.0;
+        for (i, nome) in temas::NOMES.into_iter().enumerate() {
+            let p = temas::paleta(i as u8, self.tom, claro);
+            let r = R::new(x + (l + 6.0) * (i % 5) as f32, y0 + 47.0 * (i / 5) as f32, l, 42.0);
+            if i as u8 == atual { t.caixa(r.folga(2.0), 13.0, REALCE); }
+            t.cru(true);
+            t.caixa(r, 11.0, p.base);
+            if p.corpo == temas::Corpo::Vidro { t.recortar(r, 11.0); t.fundir(r, if p.claro { cor(0xFFFFFF, 0.9) } else { cor(0xFFFFFF, 0.30) }, com_alfa(p.base, 0.0)); t.soltar(); }
+            let letra = if p.claro { cor(0x1A1B20, 1.0) } else { cor(0xF2F3F7, 1.0) };
+            t.texto(nome, R::new(r.x + 9.0, r.y + 4.0, r.w - 12.0, 18.0), Fonte::Forte, 11.0, Lado::Esq, letra);
+            let b = R::new(r.x + 8.0, r.y + 24.0, r.w - 16.0, 12.0);
+            t.caixa(b, 6.0, p.painel);
+            t.caixa(R::new(b.x + 3.0, b.y + 3.0, 16.0, 6.0), 3.0, p.realce);
+            for k in 0..3 { t.caixa(R::new(b.x + 28.0 + 9.0 * k as f32, b.y + 3.0, 6.0, 6.0), 2.0, com_alfa(letra, 0.4)); }
+            t.caixa(R::new(b.x + b.w - 19.0, b.y + 3.0, 16.0, 6.0), 3.0, com_alfa(letra, 0.65));
+            t.cru(false);
+            self.botao(3, r, 11.0, NADA, cor(0xFFFFFF, 0.05), Acao::EscolherTema(i as u8));
+        }
+        let mut y = y0 + 47.0 * 5.0 + 6.0;
+        t.caixa(R::new(x, y, w, LINHA_CFG * 4.0), 18.0, CARTAO);
+        for i in 1..4 { t.caixa(R::new(x + 16.0, y + LINHA_CFG * i as f32, w - 32.0, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
+        let y = &mut y;
+        let r = self.cfg_linha(t, y, x, "Cor de destaque", "A primeira é a do tema");
+        let propria = temas::paleta(atual, self.tom, claro).realce;
+        // A cor 8 é a do próprio tema e aparece primeiro.
+        for (k, i) in [8u8, 0, 1, 2, 3, 4, 5, 6, 7].into_iter().enumerate() {
+            let b = R::new(r.x + r.w - 14.0 - 34.0 * (9 - k) as f32, r.y + 11.0, 32.0, 32.0);
+            let e = self.botao(3, b, 16.0, NADA, LEVE, Acao::Opcao(Op::Realce, i));
+            if self.cfg.op(Op::Realce) == i { t.caixa(b.folga(-1.0), 15.0, BRANCO); }
+            // Desenho cru: a amostra não pode virar a cor de destaque atual.
+            t.cru(true);
+            t.caixa(b.folga(-4.0 - 10.0 * (1.0 - e)), 12.0, CORES.get(i as usize).map_or(propria, |h| cor(*h, 1.0)));
+            t.cru(false);
+        }
+        self.cfg_seg(t, y, x, "Tema do Windows", "Muda o Windows e os aplicativos", &["Escuro", "Claro"], claro as u8, |i| Acao::TemaWindows(i == 1));
+        let (a, b) = (self.cfg.transparencia, self.cfg.desfoque);
+        self.cfg_desl(t, y, x, "Transparência", 0, a);
+        self.cfg_desl(t, y, x, "Desfoque", 1, b);
+    }
+
+    // ---------- Widgets ----------
+
+    fn aba_widgets(&mut self, t: &Tela, c: R) {
+        let g = self.wd.grupo;
+        let mut x = c.x + 20.0;
+        for (i, (glifo, nome)) in widgets::GRUPOS.into_iter().enumerate() {
+            let sel = i == g;
+            let alvo = if sel { 46.0 + t.medir(nome, Fonte::Forte, 12.5, 140.0).0 } else { 38.0 };
+            let w = self.suave(format!("l_g{i}"), alvo);
+            let r = R::new(x, c.y + 64.0, w, 36.0);
+            self.botao(3, r, 18.0, if sel { REALCE } else { CARTAO }, LEVE, Acao::Grupo(i));
+            t.icone(glifo, R::new(r.x + 6.0, r.y, 26.0, r.h), 15.0, if sel { ESCURO } else { BRANCO });
+            if sel { t.recortar(r, 0.0); t.texto(nome, R::new(r.x + 34.0, r.y, 140.0, r.h), Fonte::Forte, 12.5, Lado::Esq, ESCURO); t.soltar(); }
+            x += w + 6.0;
+        }
+        let l = (c.w - 40.0 - 16.0) / 3.0;
+        for (k, w) in widgets::TODOS.iter().filter(|w| w.grupo == g).enumerate() {
+            let r = R::new(c.x + 20.0 + (l + 8.0) * (k % 3) as f32, c.y + 112.0 + 62.0 * (k / 3) as f32, l, 56.0);
+            let ligado = self.cfg.widgets.contains(&w.id);
+            let m = self.matiz(w.id);
+            self.botao(3, r, 14.0, if ligado { com_alfa(m, 0.24) } else { CARTAO }, cor(0xFFFFFF, 0.07), Acao::LigarWidget(w.id));
+            let q = R::new(r.x + 10.0, r.y + 10.0, 36.0, 36.0);
+            t.caixa(q, 11.0, com_alfa(m, 0.20));
+            t.icone(w.glifo, q, 16.0, m);
+            t.texto(w.nome, R::new(r.x + 56.0, r.y + 9.0, r.w - 82.0, 19.0), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
+            t.texto(w.desc, R::new(r.x + 56.0, r.y + 28.0, r.w - 64.0, 17.0), Fonte::Normal, 11.0, Lado::Esq, SUAVE);
+            if ligado { t.icone("\u{E73E}", R::new(r.x + r.w - 28.0, r.y + 8.0, 20.0, 20.0), 12.0, m); }
+        }
+        let y = c.y + c.h - 50.0;
+        t.caixa(R::new(c.x + 20.0, y, c.w - 40.0, 1.0), 0.0, LINHA);
+        let (n, cabem) = (self.cfg.widgets.len(), self.wd.cabem);
+        let s = if self.cfg.op(Op::Barra) >= 2 { "A barra do Prisma está oculta; os widgets ficam nela.".to_string() }
+            else if n == 0 { "Clique em um widget para pôr na barra.".into() }
+            else if cabem < n { format!("{n} escolhidos, {cabem} cabem na barra agora. Tire algum ou diminua a barra.") }
+            else { format!("{n} na barra. Botão direito em um deles para mover ou tirar.") };
+        t.texto(&s, R::new(c.x + 26.0, y + 2.0, 520.0, 46.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+    }
+
+    pub fn desenhar_lancador(&mut self) {
+        if !self.lanc.aberto { return; }
+        let _m = medir("desenho launcher");
+        self.alvos[3].clear();
+        let t = self.tela.clone();
+        let c = R::new(SOMBRA, SOMBRA, W, H);
+        let v = self.lanc.vidro.clone();
+        t.comecar(&self.lanc.sup, self.esc);
+        self.fundo_vidro(3, &t, c, 28.0, v.as_ref());
+        // Abas
+        let base = R::new(c.x + 20.0, c.y + 14.0, 433.0, 38.0);
+        t.caixa(base, 19.0, CARTAO);
+        let alvo = self.lanc.aba as f32;
+        let p = self.suave("l_aba".into(), alvo);
+        t.caixa(R::new(base.x + 3.0 + 143.0 * p, base.y + 3.0, 141.0, 32.0), 16.0, cor(0xFFFFFF, 0.16));
+        for (i, (g, nome)) in [("\u{E71D}", "Aplicativos"), ("\u{E713}", "Configurações"), ("\u{F246}", "Widgets")].into_iter().enumerate() {
+            let r = R::new(base.x + 3.0 + 143.0 * i as f32, base.y + 3.0, 141.0, 32.0);
+            self.botao(3, r, 16.0, NADA, cor(0xFFFFFF, 0.05), Acao::Aba(i));
+            t.icone(g, R::new(r.x + 10.0, r.y, 22.0, r.h), 13.0, BRANCO);
+            t.texto(nome, R::new(r.x + 36.0, r.y, r.w - 40.0, r.h), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
+        }
+        let f = R::new(c.x + c.w - 54.0, c.y + 16.0, 34.0, 34.0);
+        let e = self.botao(3, f, 17.0, NADA, LEVE, Acao::FecharLauncher);
+        t.icone("\u{E8BB}", f, 11.0 * e, SUAVE);
+        match self.lanc.aba { 0 => self.aba_apps(&t, c), 1 => self.aba_config(&t, c), _ => self.aba_widgets(&t, c) }
+        t.terminar();
+    }
+    /// Entrada e saída só movem a janela pronta, sem redesenhar; devolve se ainda está em movimento.
+    pub fn mover_lancador(&mut self, desenhou: bool) -> bool {
+        if !self.lanc.aberto { return false; }
+        let (alfa, dy) = match self.lanc.fechando {
+            Some(i) => { let k = (i.elapsed().as_secs_f32() / 0.13).min(1.0); (1.0 - k, 24.0 * k * k) }
+            None => { let k = (self.lanc.inicio.elapsed().as_secs_f32() / 0.32).min(1.0); ((k * 2.6).min(1.0), 46.0 * (1.0 - mola(k))) }
+        };
+        if self.lanc.fechando.is_some() && alfa <= 0.0 {
+            (self.lanc.aberto, self.lanc.vidro, self.fundos[3]) = (false, None, None);
+            self.alvos[3].clear();
+            unsafe { let _ = ShowWindow(self.lanc.sup.hwnd, SW_HIDE); }
+            return false;
+        }
+        let mexe = self.lanc.fechando.is_some() || self.lanc.inicio.elapsed() < Duration::from_millis(320);
+        if mexe || self.lanc.mexia || desenhou {
+            let (x, y) = self.lanc_lugar();
+            self.lanc.sup.mostrar((x * self.esc) as i32, ((y + dy) * self.esc) as i32, alfa);
+        }
+        self.lanc.mexia = mexe;
+        mexe
+    }
+    pub fn ir_para_aba(&mut self, i: usize) { self.lanc.aba = i; self.lanc.confirmar = None; }
+
+    /// Aplica na hora o que mudou nas configurações.
+    pub fn aplicar_opcoes(&mut self) {
+        self.cfg.salvar();
+        self.aplicar_tema();
+        crate::teclado::BARRA_NATIVA.store(self.cfg.op(Op::Barra) == 3, std::sync::atomic::Ordering::Relaxed);
+        teclado::configurar(self.cfg.op(Op::AltTab) > 0, self.cfg.op(Op::TeclaWin) == 1);
+        animacao::configurar(&self.cfg, self.anim_windows);
+        self.resumo.clear();
+        self.ler_sistema();
+        self.atualizar_ilha();
+    }
+    pub fn aplicar_tema(&mut self) {
+        let mut p = temas::paleta(self.cfg.op(Op::Tema), self.tom, sistema::windows_claro());
+        if let Some(h) = CORES.get(self.cfg.op(Op::Realce) as usize) { (p.realce, p.sobre) = (cor(*h, 1.0), temas::TINTA); }
+        if self.tela.tema(p) { self.resumo.clear(); self.pedir_quadro(); }
+    }
+}

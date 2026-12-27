@@ -1,0 +1,105 @@
+//! Preferências salvas em `prisma.cfg`, ao lado do programa, e o início com o Windows.
+use crate::desenho::{Cor, cor};
+use crate::temas::{Corpo, NOMES, corpo};
+use std::path::PathBuf;
+use windows::Win32::System::Com::*;
+use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+use windows::core::{HSTRING, Interface, Result};
+
+/// Opções de escolha: nome no arquivo, valor padrão e quantidade de escolhas.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Op {
+    Barra, Lado, Tamanho, MostraBusca, MostraMusica, MostraEstado, MostraRelogio, Tema, Realce,
+    Iniciar, TeclaWin, LancLugar, Energia, Animacao, Minimizar, Maximizar, Fechar, Velocidade, AltTab, TabMinimizadas,
+}
+const OPS: [(&str, u8, u8); 20] = [
+    ("barra", 0, 4), ("lado", 0, 2), ("tamanho", 1, 3), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
+    ("tema", 0, NOMES.len() as u8), ("realce", 0, 9), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 2), ("energia", 1, 2),
+    ("animacao", 0, 3), ("minimizar", 0, 3), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 3), ("tab_minimizadas", 1, 2),
+];
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Config {
+    /// Os três ajustes vão de 0 a 1.
+    pub transparencia: f32,
+    pub desfoque: f32,
+    pub tamanho_ilha: f32,
+    pub ilha: bool,
+    /// Widgets na barra, na ordem em que aparecem.
+    pub widgets: Vec<&'static str>,
+    ops: [u8; OPS.len()],
+}
+impl Default for Config {
+    fn default() -> Self { Config { transparencia: 0.5, desfoque: 0.35, tamanho_ilha: 0.4, ilha: true, widgets: crate::widgets::PADRAO.to_vec(), ops: OPS.map(|o| o.1) } }
+}
+
+fn arquivo() -> Option<PathBuf> { Some(std::env::current_exe().ok()?.with_extension("cfg")) }
+
+impl Config {
+    pub fn ler() -> Config {
+        let mut c = Config::default();
+        let texto = arquivo().and_then(|a| std::fs::read_to_string(a).ok()).unwrap_or_default();
+        for (k, v) in texto.lines().filter_map(|l| l.split_once('=')) {
+            let v = v.trim();
+            let n = v.parse::<f32>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(0.0, 1.0));
+            match (k.trim(), n) {
+                ("transparencia", Some(n)) => c.transparencia = n,
+                ("desfoque", Some(n)) => c.desfoque = n,
+                ("tamanho_ilha", Some(n)) => c.tamanho_ilha = n,
+                ("ilha", _) => c.ilha = v != "nao",
+                ("widgets", _) => {
+                    c.widgets.clear();
+                    for id in v.split(',').filter_map(crate::widgets::existe) { if !c.widgets.contains(&id) { c.widgets.push(id); } }
+                }
+                (k, _) => if let (Some(i), Ok(n)) = (OPS.iter().position(|o| o.0 == k), v.parse::<u8>()) && n < OPS[i].2 { c.ops[i] = n; },
+            }
+        }
+        c
+    }
+    pub fn salvar(&self) {
+        let mut s = format!("transparencia={:.3}\ndesfoque={:.3}\ntamanho_ilha={:.3}\nilha={}\nwidgets={}\n",
+            self.transparencia, self.desfoque, self.tamanho_ilha, if self.ilha { "sim" } else { "nao" }, self.widgets.join(","));
+        for (o, v) in OPS.iter().zip(self.ops) { s += &format!("{}={v}\n", o.0); }
+        if let Some(a) = arquivo() { let _ = std::fs::write(a, s); }
+    }
+    pub fn op(&self, o: Op) -> u8 { self.ops[o as usize] }
+    pub fn mudar(&mut self, o: Op, v: u8) { self.ops[o as usize] = v.min(OPS[o as usize].2 - 1); }
+    pub fn escala_barra(&self) -> f32 { [0.86, 1.0, 1.16][self.op(Op::Tamanho) as usize % 3] }
+    /// Película escura da barra; os painéis usam uma mais fechada, para leitura.
+    pub fn fundo(&self) -> Cor {
+        let t = self.transparencia;
+        cor(0x0B0B0C, match corpo(self.op(Op::Tema)) { Corpo::Prisma => 0.72 * (1.0 - t), Corpo::Cheio => 0.97 - 0.5 * t, Corpo::Vidro => 0.34 - 0.2 * t })
+    }
+    pub fn pelicula(&self) -> Cor {
+        let t = self.transparencia;
+        cor(0x0B0B0C, match corpo(self.op(Op::Tema)) { Corpo::Prisma => 0.26 + 0.52 * (1.0 - t), Corpo::Cheio => 0.98 - 0.42 * t, Corpo::Vidro => 0.50 - 0.2 * t })
+    }
+    pub fn raio(&self) -> usize {
+        let r = 1 + (self.desfoque * 6.0).round() as usize;
+        // Os temas de vidro deixam ver muito do fundo: sem desfoque não daria para ler o texto.
+        if corpo(self.op(Op::Tema)) == Corpo::Vidro { r.max(5) } else { r }
+    }
+    pub fn escala_ilha(&self) -> f32 { 0.8 + 0.5 * self.tamanho_ilha }
+}
+
+// ---------- Abrir com o Windows: um atalho na pasta Inicializar ----------
+
+fn atalho() -> PathBuf {
+    PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Start Menu\Programs\Startup\Prisma.lnk")
+}
+pub fn inicia_com_windows() -> bool { atalho().exists() }
+
+pub fn alternar_inicio() -> Result<()> {
+    let a = atalho();
+    if a.exists() {
+        let _ = std::fs::remove_file(a);
+        return Ok(());
+    }
+    let Ok(exe) = std::env::current_exe() else { return Ok(()) };
+    unsafe {
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        l.SetPath(&HSTRING::from(exe.as_os_str()))?;
+        if let Some(p) = exe.parent() { l.SetWorkingDirectory(&HSTRING::from(p.as_os_str()))?; }
+        l.cast::<IPersistFile>()?.Save(&HSTRING::from(a.as_os_str()), true)
+    }
+}

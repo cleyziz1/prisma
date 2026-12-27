@@ -1,0 +1,35 @@
+# Prisma
+
+Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
+
+- Barra em cápsulas, com música, estado do PC e relógio; pode se esconder sozinha
+- 103 widgets (relógios, clima, tarefas, timer, sistema, mercado, notícias...) e uma central que junta os principais
+- 21 temas, inclusive com as cores do papel de parede
+- Launcher na tecla Windows, com configurações e galeria de widgets
+- Alt+Tab, painel rápido, ilha dinâmica e organização de janelas
+
+## Compilar
+
+Precisa do Rust com a ferramenta `stable-x86_64-pc-windows-gnu`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\compilar.ps1
+```
+
+O `prisma.exe` aparece nesta pasta. Se o Prisma estiver aberto, feche antes com `.\prisma.exe --sair`.
+
+## Comandos
+
+Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`, `--config`, `--widgets`, `--central`, `--widget=clima` e `--sair`, entre outros.
+
+## Arquivos pessoais
+
+`prisma.cfg` (ajustes) e `prisma-dados.txt` (tarefas, notas, cidade) ficam ao lado do executável e não entram no repositório.
+
+## Internet
+
+Só os widgets em uso consultam a internet: Open-Meteo (clima), Yahoo Finanças (cotações), g1 e ge (notícias).
+
+## Créditos
+
+As cores de 18 temas e a ideia dos widgets vêm do [Solis](https://github.com/canraenn9/solis) (GPL-3.0). O código do Prisma é próprio. O visual foi inspirado no projeto Refract.

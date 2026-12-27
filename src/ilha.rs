@@ -1,0 +1,223 @@
+//! Dynamic Island: cápsula no topo que cresce com música, volume, energia e rede.
+//! Sem nada acontecendo ela some; com música tocando vira um fio fino, para não cobrir as abas.
+use super::*;
+
+pub const LARG: f32 = 400.0; // área máxima da janela
+pub const ALT: f32 = 170.0;
+const DURACAO_AVISO: Duration = Duration::from_millis(3200);
+const ESPERA_ABRIR: Duration = Duration::from_millis(250); // evita abrir só de passar o mouse
+const ESPERA_FECHAR: Duration = Duration::from_millis(700);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado }
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Modo { Nada, Fio, Aviso(Aviso), Aberta }
+
+/// Valor que chega ao alvo como uma mola, passando um pouco do ponto.
+#[derive(Default)]
+struct Mola { x: f32, v: f32 }
+impl Mola {
+    fn passo(&mut self, alvo: f32, vezes: u32) -> bool {
+        for _ in 0..vezes {
+            self.v += ((alvo - self.x) * 300.0 - self.v * 24.0) * 0.008;
+            self.x += self.v * 0.008;
+        }
+        let parou = (self.x - alvo).abs() < 0.2 && self.v.abs() < 2.0;
+        if parou { (self.x, self.v) = (alvo, 0.0); }
+        !parou
+    }
+}
+
+pub struct Ilha {
+    pub sup: Superficie, pub modo: Modo,
+    aberta: bool, aviso: Option<(Aviso, Instant)>, dentro: Option<Instant>, fecha_em: Instant,
+    w: Mola, h: Mola, y: Mola, vidro: Option<Vidro>, na_tela: bool,
+}
+
+impl Ilha {
+    pub fn nova(sup: Superficie) -> Ilha {
+        Ilha { sup, modo: Modo::Nada, aberta: false, aviso: None, dentro: None, fecha_em: Instant::now(),
+            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false }
+    }
+}
+
+impl App {
+    pub fn avisar(&mut self, a: Aviso) {
+        // Nos primeiros segundos tudo é "novidade"; não avisa.
+        if self.inicio.elapsed() < Duration::from_secs(2) { return; }
+        self.ilha.aviso = Some((a, Instant::now() + if a == Aviso::Recado { DURACAO_AVISO * 3 } else { DURACAO_AVISO }));
+        self.atualizar_ilha();
+        self.pedir_quadro();
+    }
+    pub fn abrir_ilha(&mut self, por: Duration) {
+        self.ilha.aberta = true;
+        self.ilha.fecha_em = Instant::now() + por;
+        self.atualizar_ilha();
+        self.pedir_quadro();
+    }
+
+    /// Decide o que mostrar. Chamado pelo relógio de ritmo e quando algo acontece.
+    pub fn atualizar_ilha(&mut self) {
+        let agora = Instant::now();
+        let dentro = self.mouse.is_some_and(|m| m.0 == 2);
+        let e = self.esc_ilha();
+        let i = &mut self.ilha;
+        if dentro {
+            let desde = *i.dentro.get_or_insert(agora);
+            if agora - desde >= ESPERA_ABRIR { i.aberta = true; }
+            if i.aberta { i.fecha_em = agora + ESPERA_FECHAR; }
+        } else {
+            i.dentro = None;
+            if agora >= i.fecha_em { i.aberta = false; }
+        }
+        if i.aviso.is_some_and(|(_, ate)| agora >= ate) { i.aviso = None; }
+        // Alarmes e timers aparecem mesmo com a ilha desligada.
+        let recado = matches!(i.aviso, Some((Aviso::Recado, _)));
+        let modo = if !(self.cfg.ilha || recado) || !self.livre { Modo::Nada }
+            else if i.aberta && self.m.ativa { Modo::Aberta }
+            else if let Some((a, _)) = i.aviso { Modo::Aviso(a) }
+            else if self.m.tocando { Modo::Fio }
+            else { Modo::Nada };
+        if modo == i.modo { return; }
+        // Saindo do repouso, fotografa o que está atrás para fazer o vidro.
+        if matches!(i.modo, Modo::Nada | Modo::Fio) && !matches!(modo, Modo::Nada | Modo::Fio) {
+            let x = (self.sw - i.sup.w) / 2;
+            i.vidro = vidro::capturar(x, 0, i.sup.w, i.sup.h).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
+        }
+        i.modo = modo;
+        self.anim.insert("ilha".into(), 0.0);
+        self.pedir_quadro();
+    }
+
+    pub fn desenhar_ilha(&mut self) {
+        let modo = self.ilha.modo;
+        let (w, h, y) = match modo {
+            Modo::Nada => (60.0, 0.0, 0.0),
+            Modo::Fio => (96.0, 5.0, 0.0),
+            Modo::Aviso(Aviso::Faixa) => (300.0, 46.0, 7.0),
+            Modo::Aviso(Aviso::Recado) => (280.0, 42.0, 7.0),
+            Modo::Aviso(_) => (236.0, 38.0, 7.0),
+            // Lives não informam duração: sem a linha do tempo, a ilha fica mais baixa.
+            Modo::Aberta => (360.0, if self.m.dur > 0.0 { 142.0 } else { 122.0 }, 7.0),
+        };
+        let n = self.passos_mola;
+        let i = &mut self.ilha;
+        if modo == Modo::Nada && !i.na_tela { return; }
+        let _m = medir("desenho ilha");
+        let mexe = i.w.passo(w, n) | i.h.passo(h, n) | i.y.passo(y, n);
+        let r = R::new((LARG - i.w.x) / 2.0, i.y.x.max(0.0), i.w.x, i.h.x.max(0.0));
+        self.animando |= mexe;
+        self.alvos[2].clear();
+        if modo == Modo::Nada && r.h < 1.0 {
+            self.ilha.na_tela = false;
+            unsafe { let _ = ShowWindow(self.ilha.sup.hwnd, SW_HIDE); }
+            return;
+        }
+        let t = self.tela.clone();
+        let v = self.ilha.vidro.clone();
+        t.comecar(&self.ilha.sup, self.esc_ilha());
+        let raio = (r.h / 2.0).min(32.0);
+        if modo == Modo::Fio && r.h < 12.0 {
+            t.caixa(r, raio, cor(0x222327, 0.9));
+            t.caixa(r.folga(-1.5), raio, self.m.cor);
+        } else {
+            t.vidro(r, raio, v.as_ref(), cor(0x050506, 0.80));
+        }
+        self.alvos[2].push((r, Acao::Ilha));
+        let a = self.suave("ilha".into(), 1.0);
+        if !matches!(modo, Modo::Nada | Modo::Fio) {
+            t.recortar_suave(r, raio, a);
+            match modo {
+                Modo::Aviso(Aviso::Faixa) => self.ilha_faixa(&t, r),
+                Modo::Aviso(x) => self.ilha_aviso(&t, r, x),
+                _ => self.ilha_aberta(&t, r),
+            }
+            t.soltar();
+        }
+        t.terminar();
+        self.ilha.sup.mostrar((self.sw - self.ilha.sup.w) / 2, 0, 1.0);
+        if !self.ilha.na_tela {
+            self.ilha.na_tela = true;
+            unsafe { let _ = ShowWindow(self.ilha.sup.hwnd, SW_SHOWNA); }
+        }
+    }
+
+    fn ilha_aviso(&mut self, t: &Tela, r: R, a: Aviso) {
+        let verde = cor(0x3DDC6A, 1.0);
+        let i = R::new(r.x + 10.0, r.y, 26.0, r.h);
+        let meio = R::new(r.x + 42.0, r.y, r.w - 58.0, r.h);
+        match a {
+            Aviso::Volume => {
+                t.icone(self.icone_volume(), i, 16.0, BRANCO);
+                let alvo = if self.vol.1 { 0.0 } else { self.vol.0 };
+                let n = self.suave("ilha_vol".into(), alvo);
+                let tr = R::new(meio.x, r.y + r.h / 2.0 - 3.0, meio.w - 34.0, 6.0);
+                t.caixa(tr, 3.0, cor(0xFFFFFF, 0.22));
+                if n > 0.01 { t.caixa(R::new(tr.x, tr.y, (tr.w * n).max(6.0), 6.0), 3.0, BRANCO); }
+                t.texto(&format!("{}", (alvo * 100.0).round()), meio, Fonte::Forte, 12.5, Lado::Dir, BRANCO);
+            }
+            Aviso::Energia => {
+                let (pct, tomada) = self.bat.unwrap_or((0, true));
+                let c = if tomada { verde } else if pct <= 20 { cor(0xFF5A52, 1.0) } else { BRANCO };
+                t.icone(if tomada { "\u{E945}" } else { "\u{E83F}" }, i, 15.0, c);
+                t.texto(if tomada { "Na tomada" } else { "Usando a bateria" }, meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+                t.texto(&format!("{pct}%"), meio, Fonte::Forte, 12.5, Lado::Dir, c);
+            }
+            Aviso::Recado => {
+                t.icone(self.wd.recado.0, i, 16.0, REALCE);
+                t.texto(&self.wd.recado.1.clone(), meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+            }
+            Aviso::Chamada => {
+                let nome = self.som.chamada.as_ref().map(|c| c.nome.clone()).unwrap_or_default();
+                t.icone("\u{E720}", i, 16.0, verde);
+                t.texto(&nome, meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+                t.texto("no microfone", meio, Fonte::Normal, 12.0, Lado::Dir, SUAVE);
+            }
+            _ => {
+                let ok = self.rede.load(Ordering::Relaxed);
+                t.icone(if ok { "\u{E701}" } else { "\u{EB55}" }, i, 16.0, if ok { verde } else { cor(0xFF5A52, 1.0) });
+                t.texto(if ok { "Conectado à internet" } else { "Sem internet" }, meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+            }
+        }
+    }
+
+    fn ilha_faixa(&mut self, t: &Tela, r: R) {
+        let c = R::new(r.x + 7.0, r.y + r.h / 2.0 - 16.0, 32.0, 32.0);
+        self.capa_em(t, c, 16.0);
+        let x = R::new(r.x + 48.0, r.y, r.w - 92.0, r.h);
+        if self.m.artista.is_empty() {
+            t.texto(&self.m.titulo, x, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+        } else {
+            t.texto(&self.m.titulo, R::new(x.x, r.y + 5.0, x.w, 19.0), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+            t.texto(&self.m.artista, R::new(x.x, r.y + 22.0, x.w, 17.0), Fonte::Normal, 11.5, Lado::Esq, SUAVE);
+        }
+        self.ondas(t, r.x + r.w - 34.0, r.y + r.h / 2.0);
+    }
+
+    fn ilha_aberta(&mut self, t: &Tela, r: R) {
+        let m = self.m.clone();
+        self.capa_em(t, R::new(r.x + 16.0, r.y + 16.0, 52.0, 52.0), 14.0);
+        let x = R::new(r.x + 80.0, r.y, r.w - 80.0 - 60.0, r.h);
+        t.texto(&m.titulo, R::new(x.x, r.y + 20.0, x.w, 22.0), Fonte::Forte, 14.5, Lado::Esq, BRANCO);
+        t.texto(&m.artista, R::new(x.x, r.y + 42.0, x.w, 18.0), Fonte::Normal, 12.5, Lado::Esq, SUAVE);
+        self.ondas(t, r.x + r.w - 42.0, r.y + 42.0);
+        if m.dur > 0.0 {
+            let tr = R::new(r.x + 60.0, r.y + 84.0, r.w - 120.0, 5.0);
+            let f = if self.apertando(2, &Acao::Posicao) { self.arraste } else { (m.agora() / m.dur) as f32 };
+            t.caixa(tr, 2.5, cor(0xFFFFFF, 0.22));
+            if f > 0.0 { t.caixa(R::new(tr.x, tr.y, (tr.w * f).max(5.0), 5.0), 2.5, BRANCO); }
+            self.alvos[2].push((R::new(tr.x, tr.y - 8.0, tr.w, 21.0), Acao::Posicao));
+            let pos = f as f64 * m.dur;
+            let l = R::new(r.x + 16.0, r.y + 77.0, r.w - 32.0, 18.0);
+            t.texto(&tempo(pos), l, Fonte::Forte, 11.0, Lado::Esq, SUAVE);
+            t.texto(&format!("-{}", tempo(m.dur - pos)), l, Fonte::Forte, 11.0, Lado::Dir, SUAVE);
+        }
+        let toca = if m.tocando { "\u{F8AE}" } else { "\u{F5B0}" };
+        for (k, (a, g, tam)) in [(Acao::Anterior, "\u{F8AC}", 15.0), (Acao::PlayPause, toca, 21.0), (Acao::Proxima, "\u{F8AD}", 15.0)].into_iter().enumerate() {
+            let b = R::new(r.x + r.w / 2.0 - 19.0 + 54.0 * (k as f32 - 1.0), r.y + r.h - 44.0, 38.0, 38.0);
+            let e = self.botao(2, b, 19.0, cor(0, 0.0), cor(0xFFFFFF, 0.14), a);
+            t.icone(g, b, tam * e, BRANCO);
+        }
+    }
+}

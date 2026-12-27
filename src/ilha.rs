@@ -228,5 +228,9 @@ impl App {
             let e = self.botao(2, b, 19.0, cor(0, 0.0), cor(0xFFFFFF, 0.14), a);
             t.icone(g, b, tam * e, BRANCO);
         }
+        // Som do computador: fica vermelho enquanto está desligado.
+        let b = R::new(r.x + r.w - 54.0, r.y + r.h - 44.0, 38.0, 38.0);
+        let e = self.botao(2, b, 19.0, cor(0, 0.0), cor(0xFFFFFF, 0.14), Acao::Mudo);
+        t.icone(self.icone_volume(), b, 16.0 * e, if self.vol.1 { cor(0xFF5A52, 1.0) } else { BRANCO });
     }
 }

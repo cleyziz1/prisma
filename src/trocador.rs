@@ -1,4 +1,4 @@
-//! Alt+Tab do Prisma: miniaturas vivas das janelas ou só os ícones.
+//! Alt+Tab do Prisma: miniaturas vivas das janelas, só os ícones ou uma lista.
 use super::*;
 use windows::Win32::Graphics::Dwm::*;
 
@@ -15,8 +15,7 @@ impl Trocador {
 impl App {
     /// Tamanho de cada cartão e quantas colunas cabem.
     fn troca_medidas(&self) -> (f32, f32, usize) {
-        let icones = self.cfg.op(Op::AltTab) == 2;
-        let (w, h) = if icones { (84.0, 84.0) } else { (214.0, 164.0) };
+        let (w, h) = match self.cfg.op(Op::AltTab) { 2 => (84.0, 84.0), 3 => return (460.0, 46.0, 1), _ => (214.0, 164.0) };
         let cabem = ((self.sw as f32 / self.esc - 80.0) / w).max(1.0) as usize;
         (w, h, cabem.min(self.troca.cartoes.len()).max(1))
     }
@@ -44,7 +43,8 @@ impl App {
         self.fechar_painel();
         self.fechar_lancador();
         let com_min = self.cfg.op(Op::TabMinimizadas) == 1;
-        let max = if self.cfg.op(Op::AltTab) == 2 { 30 } else { ((self.sh as f32 / self.esc - 80.0) / 164.0) as usize * 6 };
+        let alto = self.sh as f32 / self.esc - 80.0;
+        let max = match self.cfg.op(Op::AltTab) { 2 => 30, 3 => (alto / 46.0) as usize, _ => (alto / 164.0) as usize * 6 };
         // A lista já vem na ordem de uso, da mais recente para a mais antiga.
         self.troca.cartoes = self.enumera.listar().into_iter().filter(|(h, _)| com_min || unsafe { !IsIconic(*h).as_bool() }).take(max).map(|(h, p)| {
             let mut b = [0u16; 200];
@@ -67,7 +67,7 @@ impl App {
         self.desenhar_troca();
         unsafe {
             let _ = SetWindowPos(self.troca.sup.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-            if self.cfg.op(Op::AltTab) == 2 { return; }
+            if self.cfg.op(Op::AltTab) >= 2 { return; }
             for i in 0..self.troca.cartoes.len() {
                 let r = self.troca_lugar(i);
                 let area = R::new(r.x + 10.0, r.y + 36.0, r.w - 20.0, r.h - 46.0);
@@ -102,7 +102,7 @@ impl App {
     pub fn desenhar_troca(&mut self) {
         if !self.troca.aberto { return; }
         let t = self.tela.clone();
-        let icones = self.cfg.op(Op::AltTab) == 2;
+        let (icones, lista) = (self.cfg.op(Op::AltTab) == 2, self.cfg.op(Op::AltTab) == 3);
         let (w, h) = self.troca_tamanho();
         let c = R::new(SOMBRA, SOMBRA, w, h);
         let v = self.troca.vidro.clone();
@@ -121,9 +121,10 @@ impl App {
             let (chave, abrir, titulo) = { let x = &self.troca.cartoes[i]; (x.chave.clone(), x.abrir.clone(), x.titulo.clone()) };
             self.alvos[4].push((r, Acao::TrocarPara(i)));
             let b = self.icone(&chave, &abrir);
-            let q = if icones { R::new(r.x + 20.0, r.y + 20.0, 44.0, 44.0) } else { R::new(r.x + 12.0, r.y + 11.0, 18.0, 18.0) };
+            let q = if icones { R::new(r.x + 20.0, r.y + 20.0, 44.0, 44.0) } else if lista { R::new(r.x + 14.0, r.y + 11.0, 24.0, 24.0) } else { R::new(r.x + 12.0, r.y + 11.0, 18.0, 18.0) };
             match b { Some(b) => t.imagem(&b, q), None => t.icone("\u{ECAA}", q, q.w * 0.8, SUAVE) }
-            if !icones { t.texto(&titulo, R::new(r.x + 37.0, r.y + 8.0, r.w - 50.0, 24.0), Fonte::Forte, 12.0, Lado::Esq, BRANCO); }
+            if lista { t.texto(&titulo, R::new(r.x + 50.0, r.y, r.w - 66.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO); }
+            else if !icones { t.texto(&titulo, R::new(r.x + 37.0, r.y + 8.0, r.w - 50.0, 24.0), Fonte::Forte, 12.0, Lado::Esq, BRANCO); }
         }
         if icones {
             let titulo = self.troca.cartoes[self.troca.sel].titulo.clone();

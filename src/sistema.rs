@@ -287,8 +287,23 @@ pub fn icone(caminho: &str) -> Option<Imagem> {
         let _ = DeleteObject(bmp.into());
         if n == 0 { return None; }
         if px.iter().skip(3).step_by(4).all(|a| *a == 0) { px.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255); }
-        Some(Imagem { w: w as u32, h: h as u32, px })
+        Some(sem_moldura(Imagem { w: w as u32, h: h as u32, px }))
     }
+}
+/// Programas que só têm ícone pequeno chegam com ele no meio e um contorno claro em volta, desenhado
+/// pelo Windows. Aqui fica só o ícone.
+fn sem_moldura(i: Imagem) -> Imagem {
+    let l = i.w as usize;
+    let p = |x: usize, y: usize| &i.px[(y * l + x) * 4..][..4];
+    // O contorno tem dois pixels, cada volta de uma cor só e translúcida; depois dele vem o vazio.
+    let volta = |d: usize| { let c = p(l / 2, d); (d + 1..l - d - 1).all(|k| p(k, d) == c && p(k, l - 1 - d) == c && p(d, k) == c && p(l - 1 - d, k) == c).then(|| c[3]) };
+    if !volta(0).is_some_and(|a| (1..200).contains(&a)) || !volta(1).is_some_and(|a| (1..200).contains(&a)) || volta(2) != Some(0) { return i; }
+    let vazio = |d: usize| (d..l - d).all(|k| [p(k, d), p(k, l - 1 - d), p(d, k), p(l - 1 - d, k)].iter().all(|c| c[3] == 0));
+    let Some(d) = (2..l / 2).find(|d| !vazio(*d)) else { return i };
+    // Corta em um tamanho comum de ícone, para ele manter a margem própria.
+    let lado = [16, 24, 32, 40, 48, 60].into_iter().find(|t| *t >= l - 2 * d).unwrap_or(60);
+    let m = (l - lado) / 2;
+    Imagem { w: lado as u32, h: lado as u32, px: (m..m + lado).flat_map(|y| i.px[(y * l + m) * 4..][..lado * 4].iter().copied()).collect() }
 }
 
 pub fn abrir(alvo: &str) {
@@ -357,5 +372,24 @@ pub fn conectado() -> bool {
     unsafe {
         let r: Result<INetworkListManager> = CoCreateInstance(&NetworkListManager, None, CLSCTX_ALL);
         r.and_then(|n| n.IsConnectedToInternet()).is_ok_and(|v| v.as_bool())
+    }
+}
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn moldura() {
+        // Um ícone de 32 no meio de 64, com o contorno que o Windows desenha em volta.
+        let mut px = vec![0u8; 64 * 64 * 4];
+        for y in 0..64usize { for x in 0..64usize {
+            let d = x.min(y).min(63 - x).min(63 - y);
+            let c = match d { 0 => [0xa0, 0xa0, 0xa0, 0x33], 1 => [0xff, 0xff, 0xff, 0x07], 16.. => [x as u8, y as u8, 9, 255], _ => [0; 4] };
+            px[(y * 64 + x) * 4..][..4].copy_from_slice(&c);
+        } }
+        let i = sem_moldura(Imagem { w: 64, h: 64, px: px.clone() });
+        assert_eq!((i.w, i.h, &i.px[..4]), (32, 32, &[16, 16, 9, 255][..]));
+        // Ícone que ocupa tudo fica como está.
+        px.iter_mut().for_each(|p| *p = 255);
+        assert_eq!(sem_moldura(Imagem { w: 64, h: 64, px }).w, 64);
     }
 }

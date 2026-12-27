@@ -7,7 +7,7 @@ use widgets::*;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Cartao {
     Central, Relogio, Mundo, Calendario, Ano, Sol, Lua, Clima, Ar, Tarefas, Timer, Pomodoro, Cronometro, Alarme, Expediente, Habitos, Nota, Agua, Contador, Pausa,
-    Sistema, Processos, Discos, Rede, Mercado, Conversor, Noticias(usize), Recentes, Baixados,
+    Sistema, Processos, Discos, Rede, Mercado, Conversor, Noticias(usize), Recentes, Baixados, Calculadora, Espacos,
 }
 use Cartao::*;
 impl Cartao {
@@ -22,10 +22,10 @@ impl Cartao {
             Clima => (340.0, 444.0), Ar => (300.0, 200.0), Tarefas => (320.0, 392.0), Timer => (290.0, 310.0), Pomodoro => (290.0, 352.0), Cronometro => (290.0, 176.0),
             Alarme => (290.0, 216.0), Expediente => (290.0, 206.0), Habitos => (300.0, 356.0), Nota => (340.0, 330.0), Agua => (290.0, 280.0), Contador => (290.0, 182.0), Pausa => (290.0, 206.0),
             Sistema => (320.0, 296.0), Processos => (320.0, 326.0), Discos => (320.0, 240.0), Rede => (320.0, 290.0), Mercado => (360.0, 452.0), Conversor => (300.0, 316.0),
-            Noticias(_) => (440.0, 452.0), Recentes | Baixados => (380.0, 330.0),
+            Noticias(_) => (440.0, 452.0), Recentes | Baixados => (380.0, 330.0), Calculadora => (300.0, 506.0), Espacos => (380.0, 496.0),
         }
     }
-    fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima) }
+    fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora) }
 }
 
 const AMBAR: Cor = cor(0xFFC94D, 1.0);
@@ -242,6 +242,57 @@ impl App {
                     t.texto(&tit, d, Fonte::Corrido, 13.0, Lado::Esq, BRANCO);
                 }
             }
+            Calculadora => {
+                self.titulo(t, r, "Calculadora");
+                self.campo(t, R::new(r.x, r.y + 34.0, r.w, 42.0), "Digite uma conta");
+                let v = calc::conta(&self.wd.campo).map(calc::escrever);
+                t.texto(&v.map_or(String::new(), |v| format!("= {v}")), R::new(r.x, r.y + 80.0, r.w - 4.0, 30.0), Fonte::Forte, 19.0, Lado::Dir, REALCE);
+                // A fita: a mais nova embaixo, perto das teclas.
+                let fita = self.wd.p.s("fita");
+                let l: Vec<&str> = fita.lines().collect();
+                let n = l.len().min(4);
+                for (i, x) in l[l.len() - n..].iter().enumerate() {
+                    let q = R::new(r.x, r.y + 114.0 + 28.0 * (4 - n + i) as f32, r.w, 27.0);
+                    self.botao(1, q, 9.0, NENHUMA, LEVE, Acao::Faz("calc_usa", (l.len() - n + i) as i32));
+                    t.texto(x, q.folga(-4.0), Fonte::Normal, 12.5, Lado::Dir, SUAVE);
+                }
+                if n == 0 { t.texto("As últimas contas ficam aqui", R::new(r.x, r.y + 160.0, r.w, 24.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE); }
+                let (w, y) = ((r.w - 18.0) / 4.0, r.y + 234.0);
+                for (i, c) in "C()÷789×456−123+0,%=".chars().enumerate() {
+                    let q = R::new(r.x + (w + 6.0) * (i % 4) as f32, y + 47.0 * (i / 4) as f32, w, 41.0);
+                    self.faz(t, q, &c.to_string(), c == '=', "calc", c as i32);
+                }
+            }
+            Espacos => {
+                self.titulo(t, r, "Espaços");
+                t.texto("Win + Alt + número", R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
+                for n in 0..10usize {
+                    let q = R::new(r.x - 8.0, r.y + 32.0 + 40.0 * n as f32, r.w + 16.0, 38.0);
+                    let itens = self.esp.itens(n).to_vec();
+                    let cheio = !itens.is_empty();
+                    if cheio || n > 0 { self.botao(1, q, 12.0, NENHUMA, LEVE, Acao::Faz(if cheio { "espaco_abre" } else { "espaco_guarda" }, n as i32)); }
+                    let b = R::new(q.x + 8.0, q.y + 7.0, 24.0, 24.0);
+                    t.caixa(b, 8.0, if cheio { REALCE } else { LEVE });
+                    t.texto(&n.to_string(), b, Fonte::Forte, 12.5, Lado::Centro, if cheio { ESCURO } else { SUAVE });
+                    let d = R::new(q.x + 42.0, q.y, 110.0, q.h);
+                    if n == 0 { t.texto("Última sessão", d, Fonte::Forte, 13.0, Lado::Esq, if cheio { BRANCO } else { SUAVE }); }
+                    if !cheio {
+                        t.texto(if n == 0 { "aparece no próximo uso" } else { "Guardar o que está aberto" }, R::new(if n == 0 { q.x + 150.0 } else { d.x }, q.y, 220.0, q.h), Fonte::Normal, 12.5, Lado::Esq, SUAVE);
+                        continue;
+                    }
+                    let mut vistos: Vec<&str> = vec![];
+                    let x0 = if n == 0 { q.x + 150.0 } else { d.x };
+                    let cabem = ((q.x + q.w - 40.0 - x0) / 28.0) as usize;
+                    for i in &itens {
+                        if vistos.contains(&i.chave.as_str()) || vistos.len() >= cabem { continue; }
+                        let c = R::new(x0 + 28.0 * vistos.len() as f32, q.y + 8.0, 22.0, 22.0);
+                        match self.icone(&i.chave, &i.abrir) { Some(b) => t.imagem(&b, c), None => t.icone("\u{ECAA}", c, 17.0, SUAVE) }
+                        vistos.push(&i.chave);
+                    }
+                    if n > 0 && self.sobre(1, q) { self.glifo(t, R::new(q.x + q.w - 34.0, q.y + 6.0, 26.0, 26.0), "\u{E711}", SUAVE, "espaco_x", n as i32); }
+                }
+                t.texto("Clique abre. Um espaço cheio só é trocado depois de apagado.", R::new(r.x, r.y + r.h - 22.0, r.w, 20.0), Fonte::Normal, 11.5, Lado::Esq, SUAVE);
+            }
             Recentes | Baixados => {
                 let l = if k == Recentes { self.wd.l.recentes.clone() } else { self.wd.l.baixados.clone() };
                 self.titulo(t, r, if k == Recentes { "Arquivos recentes" } else { "Últimos downloads" });
@@ -454,7 +505,7 @@ impl App {
         l.sort_by_key(|x| x.3);
         let c = self.cor_h(45.0);
         self.lista(t, R::new(r.x, r.y + 80.0, r.w, r.h - 96.0), &l, "tarefa", "tarefa_x", c);
-        if l.is_empty() { t.texto("Termine com hoje, amanhã ou 05/01 para dar um prazo.", R::new(r.x, r.y + 80.0, r.w, 40.0), Fonte::Corrido, 12.0, Lado::Esq, SUAVE); }
+        if l.is_empty() { t.texto("Ex.: Dentista amanhã 15:00, Pagar conta 05/01. Com hora, o Prisma lembra você.", R::new(r.x, r.y + 80.0, r.w, 40.0), Fonte::Corrido, 12.0, Lado::Esq, SUAVE); }
     }
     fn c_habitos(&mut self, t: &Tela, r: R) {
         self.titulo(t, r, "Hábitos de hoje");
@@ -571,7 +622,8 @@ impl App {
         let Some(c) = self.cartao_aberto().filter(|c| c.tem_campo()) else { return };
         if c == Clima && !self.wd.editando { return; }
         let max = if c == Nota { 4000 } else { 120 };
-        let vale = |x: char| if c == Conversor { x.is_ascii_digit() || x == ',' } else { !x.is_control() || (c == Nota && x == '\n') };
+        if c == Calculadora && ch == '=' { return self.cartao_enter(c); }
+        let vale = |x: char| if c == Conversor { x.is_ascii_digit() || x == ',' } else if c == Calculadora { x.is_ascii_digit() || "+-*/xX×÷−()^%,. ".contains(x) } else { !x.is_control() || (c == Nota && x == '\n') };
         match ch {
             '\r' if c != Nota => return self.cartao_enter(c),
             '\r' => self.wd.campo.push('\n'),
@@ -592,6 +644,13 @@ impl App {
         let s = self.wd.campo.trim().to_string();
         if s.is_empty() { return; }
         match c {
+            Calculadora => {
+                // Conta incompleta fica no campo, para você terminar.
+                let Some(v) = calc::conta(&s).map(calc::escrever) else { return };
+                self.anotar_conta(&s, &v);
+                self.wd.campo = v;
+                return self.pedir_quadro();
+            }
             Central | Tarefas => { let mut v = self.wd.p.tarefas(); v.push(nova_tarefa(&s)); self.wd.p.por_tarefas(&v); }
             Habitos => { let mut v = self.wd.p.habitos(); v.push((s.replace('|', "/"), false)); self.wd.p.por_habitos(&v); }
             Clima => { self.wd.erro = false; self.wd.f.procurar_cidade(&s); return; }
@@ -607,11 +666,26 @@ impl App {
         self.pedir_fontes();
         self.pedir_quadro();
     }
+    pub fn anotar_conta(&mut self, conta: &str, v: &str) {
+        let fita = self.wd.p.s("fita");
+        let mut l: Vec<String> = fita.lines().map(|x| x.to_string()).collect();
+        l.push(format!("{conta} = {v}"));
+        self.wd.p.por("fita", l[l.len().saturating_sub(20)..].join("\n"));
+    }
     pub fn fazer(&mut self, cmd: &'static str, n: i32) {
         let k = n as i64;
         let min = |m: i64| Duration::from_secs(60 * m as u64);
         let (p, t) = (&mut self.wd.p, &mut self.wd.t);
         match cmd {
+            "calc" => match char::from_u32(n as u32) {
+                Some('C') => self.wd.campo.clear(),
+                Some(c) => self.cartao_letra(c),
+                None => {}
+            },
+            "calc_usa" => if let Some((_, v)) = p.s("fita").lines().nth(n as usize).and_then(|x| x.rsplit_once(" = ")) { self.wd.campo.push_str(v); },
+            "espaco_abre" => self.abrir_espaco(n as usize),
+            "espaco_guarda" => self.guardar_espaco(n as usize),
+            "espaco_x" => self.esquecer_espaco(n as usize),
             "mes" => self.wd.mes += n,
             "timer" => t.timer.alternar(),
             "timer_zera" => { let m = p.n("timer", 10); t.timer.preparar(min(m)); }

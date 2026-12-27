@@ -1,4 +1,4 @@
-//! Lista de aplicativos instalados e seus ícones, lidos em segundo plano.
+//! Lista de aplicativos instalados e seus ícones, e os nomes dos seus arquivos, lidos em segundo plano.
 use crate::desenho::Imagem;
 use crate::sistema;
 use std::collections::{HashMap, HashSet};
@@ -16,7 +16,10 @@ pub struct AppInst { pub nome: String, pub caminho: String, pub busca: String }
 pub struct Apps {
     pub lista: Arc<Mutex<Vec<AppInst>>>,
     pub icones: Arc<Mutex<HashMap<String, Option<Imagem>>>>,
+    /// Arquivos e pastas suas, só pelo nome; nada disso sai da memória.
+    pub arquivos: Arc<Mutex<Vec<AppInst>>>,
     pedir: Sender<()>,
+    pedir_arq: Sender<()>,
     lida: std::cell::Cell<Instant>,
 }
 
@@ -74,10 +77,42 @@ fn listar() -> Result<Vec<AppInst>> {
     }
 }
 
+/// Percorre as pastas pessoais. Pastas de programa e ocultas ficam de fora.
+fn listar_arquivos() -> Vec<AppInst> {
+    use std::os::windows::fs::MetadataExt;
+    const MAXIMO: usize = 30_000;
+    let pasta = |id| unsafe { SHGetKnownFolderPath(&id, KF_FLAG_DEFAULT, None).map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); std::path::PathBuf::from(s) }) };
+    let mut fila: std::collections::VecDeque<_> = [FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Pictures, FOLDERID_Music, FOLDERID_Videos].into_iter().filter_map(|i| pasta(i).ok()).map(|p| (p, 0)).collect();
+    let mut v = vec![];
+    // Em largura: se passar do limite, fica o que está mais perto da superfície.
+    while let Some((p, fundo)) = fila.pop_front() {
+        for e in std::fs::read_dir(p).into_iter().flatten().flatten() {
+            if v.len() >= MAXIMO { return v; }
+            let nome = e.file_name().to_string_lossy().into_owned();
+            let Ok(m) = e.metadata() else { continue };
+            if m.file_attributes() & 6 != 0 || nome.starts_with('.') || m.is_symlink() { continue; }
+            if m.is_dir() && fundo < 4 && !matches!(nome.as_str(), "node_modules" | "target" | "__pycache__" | "venv") { fila.push_back((e.path(), fundo + 1)); }
+            v.push(AppInst { busca: simples(&nome), nome, caminho: e.path().to_string_lossy().into_owned() });
+        }
+    }
+    v
+}
+
 impl Apps {
     pub fn iniciar(avisar: impl Fn() + Send + 'static) -> Apps {
         let (pedir, rx) = channel();
-        let a = Apps { lista: Default::default(), icones: Default::default(), pedir, lida: std::cell::Cell::new(Instant::now()) };
+        let (pedir_arq, rx_arq) = channel();
+        let arquivos: Arc<Mutex<Vec<AppInst>>> = Default::default();
+        let saida = arquivos.clone();
+        std::thread::spawn(move || {
+            unsafe { let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST); }
+            while rx_arq.recv().is_ok() {
+                while rx_arq.try_recv().is_ok() {}
+                let v = listar_arquivos();
+                *saida.lock().unwrap() = v;
+            }
+        });
+        let a = Apps { lista: Default::default(), icones: Default::default(), arquivos, pedir_arq, pedir, lida: std::cell::Cell::new(Instant::now()) };
         let (lista, icones) = (a.lista.clone(), a.icones.clone());
         std::thread::spawn(move || {
             unsafe {
@@ -101,6 +136,7 @@ impl Apps {
             }
         });
         let _ = a.pedir.send(());
+        let _ = a.pedir_arq.send(());
         a
     }
     /// Relê a lista; só busca os ícones que ainda faltam.
@@ -108,5 +144,6 @@ impl Apps {
         if self.lida.get().elapsed() < Duration::from_secs(300) { return; }
         self.lida.set(Instant::now());
         let _ = self.pedir.send(());
+        let _ = self.pedir_arq.send(());
     }
 }

@@ -9,7 +9,7 @@ const ESPERA_ABRIR: Duration = Duration::from_millis(250); // evita abrir só de
 const ESPERA_FECHAR: Duration = Duration::from_millis(700);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado }
+pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado, Curto }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Modo { Nada, Fio, Aviso(Aviso), Aberta }
@@ -73,7 +73,7 @@ impl App {
         }
         if i.aviso.is_some_and(|(_, ate)| agora >= ate) { i.aviso = None; }
         // Alarmes e timers aparecem mesmo com a ilha desligada.
-        let recado = matches!(i.aviso, Some((Aviso::Recado, _)));
+        let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto, _)));
         let modo = if !(self.cfg.ilha || recado) || !self.livre { Modo::Nada }
             else if i.aberta && self.m.ativa { Modo::Aberta }
             else if let Some((a, _)) = i.aviso { Modo::Aviso(a) }
@@ -96,7 +96,7 @@ impl App {
             Modo::Nada => (60.0, 0.0, 0.0),
             Modo::Fio => (96.0, 5.0, 0.0),
             Modo::Aviso(Aviso::Faixa) => (300.0, 46.0, 7.0),
-            Modo::Aviso(Aviso::Recado) => (280.0, 42.0, 7.0),
+            Modo::Aviso(Aviso::Recado | Aviso::Curto) => (280.0, 42.0, 7.0),
             Modo::Aviso(_) => (236.0, 38.0, 7.0),
             // Lives não informam duração: sem a linha do tempo, a ilha fica mais baixa.
             Modo::Aberta => (360.0, if self.m.dur > 0.0 { 142.0 } else { 122.0 }, 7.0),
@@ -164,7 +164,7 @@ impl App {
                 t.texto(if tomada { "Na tomada" } else { "Usando a bateria" }, meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
                 t.texto(&format!("{pct}%"), meio, Fonte::Forte, 12.5, Lado::Dir, c);
             }
-            Aviso::Recado => {
+            Aviso::Recado | Aviso::Curto => {
                 t.icone(self.wd.recado.0, i, 16.0, REALCE);
                 t.texto(&self.wd.recado.1.clone(), meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
             }

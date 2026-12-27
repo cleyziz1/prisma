@@ -57,24 +57,53 @@ impl Pessoal {
     pub fn lugar(&self) -> Option<(f64, f64)> { let s = self.s("lugar"); let (a, b) = s.split_once(' ')?; Some((a.parse().ok()?, b.parse().ok()?)) }
 }
 
-/// "Pagar conta 05/01" ou "Ligar amanhã": a data no fim da frase vira o prazo.
+/// "15:00", "15h" ou "15h30".
+fn hora_escrita(s: &str) -> Option<String> {
+    let (h, m) = s.split_once([':', 'h'])?;
+    let (h, m): (u8, u8) = (h.parse().ok()?, if m.is_empty() && s.ends_with('h') { 0 } else if m.len() == 2 { m.parse().ok()? } else { return None });
+    (h < 24 && m < 60).then(|| format!("{h:02}:{m:02}"))
+}
+fn data_escrita(s: &str, hoje: Data) -> Option<Data> {
+    let s = crate::apps::simples(s);
+    let dia = s.trim_end_matches("-feira");
+    if let Some(n) = SEMANA.iter().position(|x| crate::apps::simples(x) == dia) {
+        // O próximo dia com esse nome; se é hoje, o da semana que vem.
+        let d = (n as i32 - hoje.semana() as i32).rem_euclid(7);
+        return Some(Data::de_dias(hoje.dias() + if d == 0 { 7 } else { d }));
+    }
+    match dia {
+        "hoje" => Some(hoje),
+        "amanha" => Some(Data::de_dias(hoje.dias() + 1)),
+        f => f.split_once('/').and_then(|(d, m)| {
+            let mut x = Data { a: hoje.a, m: m.parse().ok()?, d: d.parse().ok()? };
+            if !(1..=12).contains(&x.m) || !(1..=dias_do_mes(x.a, x.m)).contains(&x.d) { return None; }
+            if x.dias() < hoje.dias() { x.a += 1; }
+            Some(x)
+        }),
+    }
+}
+/// "Pagar conta 05/01", "Dentista amanhã às 15:00": a data e a hora no fim da frase viram o prazo.
+/// A hora fica no fim do texto, depois de um ponto; é dali que sai o lembrete.
 pub fn nova_tarefa(s: &str) -> Tarefa {
     let s = s.trim().replace('|', "/");
     let hoje = Data::hoje();
-    if let Some((frase, fim)) = s.rsplit_once(' ') {
-        let data = match crate::apps::simples(fim).as_str() {
-            "hoje" => Some(hoje),
-            "amanha" => Some(Data::de_dias(hoje.dias() + 1)),
-            f => f.split_once('/').and_then(|(d, m)| {
-                let mut x = Data { a: hoje.a, m: m.parse().ok()?, d: d.parse().ok()? };
-                if !(1..=12).contains(&x.m) || !(1..=dias_do_mes(x.a, x.m)).contains(&x.d) { return None; }
-                if x.dias() < hoje.dias() { x.a += 1; }
-                Some(x)
-            }),
-        };
-        if data.is_some() { return Tarefa { feita: false, data, texto: frase.trim().into() }; }
+    let mut p: Vec<&str> = s.split_whitespace().collect();
+    let (mut data, mut hora) = (None, None);
+    while let Some(u) = p.last() {
+        if hora.is_none() && let Some(h) = hora_escrita(u) { hora = Some(h); }
+        else if data.is_none() && let Some(d) = data_escrita(u, hoje) { data = Some(d); }
+        else { break; }
+        p.pop();
+        // "às 15:00", "na sexta", "dia 05/01": a ligação sai junto.
+        if p.len() > 1 && p.last().is_some_and(|x| matches!(x.to_lowercase().as_str(), "às" | "as" | "na" | "no" | "em" | "dia")) { p.pop(); }
     }
-    Tarefa { feita: false, data: None, texto: s }
+    if p.is_empty() || (data.is_none() && hora.is_none()) { return Tarefa { feita: false, data: None, texto: s }; }
+    if let (None, Some(h)) = (&data, &hora) {
+        let t = agora();
+        data = Some(Data::de_dias(hoje.dias() + (*h <= format!("{:02}:{:02}", t.wHour, t.wMinute)) as i32));
+    }
+    let texto = p.join(" ");
+    Tarefa { feita: false, data, texto: hora.map_or(texto.clone(), |h| format!("{texto} · {h}")) }
 }
 
 // ---------- Datas ----------
@@ -136,3 +165,21 @@ pub fn por_extenso(h: u16, m: u16) -> String {
     match m { 0 => if matches!(h, 0 | 12) { hora } else { format!("{hora} em ponto") }, 30 => format!("{hora} e meia"), _ => format!("{hora} e {}", num(m)) }
 }
 pub fn saudacao(h: u16) -> &'static str { match h { 5..=11 => "Bom dia", 12..=17 => "Boa tarde", _ => "Boa noite" } }
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn frases() {
+        let h = Data::hoje();
+        let t = |s: &str| { let t = nova_tarefa(s); (t.texto, t.data.map(|d| d.dias() - h.dias())) };
+        assert_eq!(t("Dentista amanhã às 15:00"), ("Dentista · 15:00".into(), Some(1)));
+        assert_eq!(t("Dentista 9h30 amanhã"), ("Dentista · 09:30".into(), Some(1)));
+        assert_eq!(t("Ligar hoje"), ("Ligar".into(), Some(0)));
+        assert_eq!(t("Comprar pão"), ("Comprar pão".into(), None));
+        assert_eq!(t("amanhã"), ("amanhã".into(), None));
+        let (s, d) = t("Reunião na sexta-feira 14h");
+        assert_eq!(s, "Reunião · 14:00");
+        assert!((1..=7).contains(&d.unwrap()) && Data::de_dias(h.dias() + d.unwrap()).semana() == 5);
+    }
+}

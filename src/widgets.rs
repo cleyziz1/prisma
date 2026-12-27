@@ -116,7 +116,7 @@ pub const TODOS: &[Info] = &[
     i("avisos", 9, "\u{E91C}", "Notificações", "Abre a central do Windows", NADA, None),
     i("bloquear", 9, "\u{E72E}", "Bloquear", "Bloqueia o computador", NADA, None),
     i("recorte", 9, "\u{E8C6}", "Captura", "Recorta um pedaço da tela", NADA, None),
-    i("calculadora", 9, "\u{E8EF}", "Calculadora", "Abre a calculadora", NADA, None),
+    i("calculadora", 9, "\u{E8EF}", "Calculadora", "Conta e guarda as últimas", NADA, Some(Cartao::Calculadora)),
     i("transferencia", 9, "\u{E77F}", "Área de transferência", "Histórico do que copiou", NADA, None),
     i("emoji", 9, "\u{E76E}", "Emoji", "Abre o painel de emojis", NADA, None),
     i("senha", 9, "\u{E8D7}", "Gerar senha", "Copia uma senha de 16 letras", NADA, None),
@@ -124,6 +124,8 @@ pub const TODOS: &[Info] = &[
     i("moeda", 9, "\u{E8C7}", "Cara ou coroa", "Clique para jogar", NADA, None),
     i("decidir", 9, "\u{E897}", "Sim ou não", "Para quando não souber", NADA, None),
     i("organizar", 9, "\u{F5EF}", "Organizar janelas", "Botão do meio desfaz", NADA, None),
+
+    i("espacos", 0, "\u{E737}", "Espaços", "Seus apps, cada um no lugar", NADA, Some(Cartao::Espacos)),
 ];
 
 pub fn existe(id: &str) -> Option<&'static str> { TODOS.iter().find(|w| w.id == id.trim()).map(|w| w.id) }
@@ -264,16 +266,18 @@ mod copia {
         }
     }
     /// Copia um texto que não deve ir para o histórico nem para a nuvem.
-    pub fn segredo(s: &str) -> bool {
+    pub fn segredo(s: &str) -> bool { por(s, true) }
+    pub fn texto(s: &str) -> bool { por(s, false) }
+    fn por(s: &str, secreto: bool) -> bool {
         unsafe {
             let bloco = |b: &[u8]| { let g = GlobalAlloc(GMEM_MOVEABLE, b.len()).ok()?; let p = GlobalLock(g) as *mut u8; if p.is_null() { return None; } p.copy_from(b.as_ptr(), b.len()); let _ = GlobalUnlock(g); Some(HANDLE(g.0)) };
             if OpenClipboard(None).is_err() { return false; }
             let _ = EmptyClipboard();
             let u: Vec<u8> = s.encode_utf16().chain([0]).flat_map(|c| c.to_ne_bytes()).collect();
             let ok = bloco(&u).is_some_and(|h| SetClipboardData(TEXTO, Some(h)).is_ok());
-            for nome in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
+            if secreto { for nome in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
                 if let Some(h) = bloco(&[0; 4]) { let _ = SetClipboardData(RegisterClipboardFormatW(nome), Some(h)); }
-            }
+            } }
             let _ = CloseClipboard();
             ok
         }
@@ -422,11 +426,17 @@ impl App {
         let sub = if b.sub.is_empty() || b.peca == Peca::Folhinha { 0.0 } else { 5.0 + t.medir(&b.sub, Fonte::Normal, 12.0, 160.0).0 };
         18.0 + peca + if peca > 0.0 && txt > 0.0 { 7.0 } else { 0.0 } + txt + sub
     }
+    /// O que vai para a barra: os escolhidos e, enquanto conta, o timer.
+    fn na_barra(&self) -> Vec<&'static str> {
+        let mut v = self.cfg.widgets.clone();
+        if self.wd.t.timer.anda() && !self.tem("timer") { v.insert(0, "timer"); }
+        v
+    }
     /// Os widgets que cabem no espaço dado, com a largura de cada um.
     pub fn widgets_que_cabem(&mut self, t: &Tela, espaco: f32) -> Vec<Vec<(&'static str, Bloco, f32)>> {
         let mut caps: Vec<Vec<_>> = vec![vec![]];
         let (mut usado, mut n) = (8.0 + VAO, 0);
-        for id in self.cfg.widgets.clone() {
+        for id in self.na_barra() {
             let b = self.bloco(id);
             let w = Self::largura_bloco(t, &b);
             let extra = if b.peca == Peca::Espaco { 8.0 + VAO } else { w };
@@ -435,7 +445,7 @@ impl App {
             n += 1;
             if b.peca == Peca::Espaco { caps.push(vec![]); } else { caps.last_mut().unwrap().push((id, b, w)); }
         }
-        self.wd.cabem = n;
+        self.wd.cabem = n.min(self.cfg.widgets.len());
         // Um separador sem nada depois não separa nada.
         for c in &mut caps { while c.last().is_some_and(|x| x.1.peca == Peca::Linha) { c.pop(); } }
         caps.retain(|c| !c.is_empty());
@@ -511,7 +521,13 @@ impl App {
 
     // ---------- Relógio dos widgets ----------
 
-    fn recado(&mut self, glifo: &'static str, texto: &str, som: bool) {
+    pub fn copiar(&mut self, s: &str) { let ok = copia::texto(s); self.recado_curto("\u{E8C8}", if ok { "Resultado copiado" } else { "Não deu para copiar" }); }
+    /// Aviso rápido, para o que acabou de ser feito.
+    pub fn recado_curto(&mut self, glifo: &'static str, texto: &str) {
+        self.wd.recado = (glifo, texto.into());
+        self.avisar(Aviso::Curto);
+    }
+    pub fn recado(&mut self, glifo: &'static str, texto: &str, som: bool) {
         self.wd.recado = (glifo, texto.into());
         self.avisar(Aviso::Recado);
         if som {
@@ -567,6 +583,10 @@ impl App {
         if self.wd.p.n("alarme_ligado", 0) == 1 && hm(self.wd.p.n("alarme", 420)) == hora && self.wd.t.minuto_alarme != hora {
             self.recado("\u{EA8F}", &format!("Alarme das {hora}"), true);
         }
+        if self.wd.t.minuto_alarme != hora {
+            let (hoje, fim) = (Data::hoje(), format!(" · {hora}"));
+            if let Some(x) = self.wd.p.tarefas().into_iter().find(|x| !x.feita && x.data == Some(hoje) && x.texto.ends_with(&fim)) { self.recado("\u{EA8F}", &x.texto, true); }
+        }
         self.wd.t.minuto_alarme = hora;
         if self.tem("pausa") || self.tem("tempo_tela") { self.contar_uso(t.wSecond); }
         if self.tem("copiado") {
@@ -594,7 +614,7 @@ impl App {
     /// Redesenha a barra só se algum widget mudou de verdade.
     pub fn conferir_widgets(&mut self) {
         if !self.visivel || self.recolhida { return; }
-        let novo: String = self.cfg.widgets.iter().map(|id| format!("{:?}", self.bloco(id))).collect();
+        let novo: String = self.na_barra().iter().map(|id| format!("{:?}", self.bloco(id))).collect();
         if novo != self.wd.resumo { self.wd.resumo = novo; self.pedir(0); }
     }
     /// Chegaram números novos das fontes.
@@ -624,7 +644,7 @@ impl App {
         match id {
             "explorador" => abre("explorer.exe"), "downloads" => abre("shell:Downloads"), "documentos" => abre("shell:Personal"), "imagens" => abre("shell:My Pictures"),
             "capturas" => abre("shell:Screenshots"), "lixeira" => abre("shell:RecycleBinFolder"), "gerenciador" => abre("taskmgr.exe"),
-            "ajustes" => abre("ms-settings:"), "recorte" => abre("ms-screenclip:"), "calculadora" => abre("calc.exe"), "brilho" => abre("ms-settings:display"), "bateria" => abre("ms-settings:powersleep"),
+            "ajustes" => abre("ms-settings:"), "recorte" => abre("ms-screenclip:"), "brilho" => abre("ms-settings:display"), "bateria" => abre("ms-settings:powersleep"),
             "janelas" | "visao" => sistema::tecla_win(Some(VK_TAB)), "mesa" => sistema::tecla_win(Some(VK_D)), "avisos" => sistema::tecla_win(Some(VK_N)),
             "copiado" | "transferencia" => sistema::tecla_win(Some(VK_V)), "emoji" => sistema::tecla_win(Some(VK_OEM_PERIOD)),
             "bloquear" => sistema::energia(0),
@@ -675,8 +695,8 @@ impl App {
         if w.cartao.is_some() { v.push(i("\u{E8A7}", w.nome, Acao::Widget(id))); }
         let n = self.cfg.widgets.iter().position(|x| *x == id).unwrap_or(0);
         if n > 0 { v.push(i("\u{E76B}", "Mover para a esquerda", Acao::MoverWidget(id, -1))); }
-        if n + 1 < self.cfg.widgets.len() { v.push(i("\u{E76C}", "Mover para a direita", Acao::MoverWidget(id, 1))); }
-        v.push(i("\u{E738}", "Tirar da barra", Acao::LigarWidget(id)));
+        if self.tem(id) && n + 1 < self.cfg.widgets.len() { v.push(i("\u{E76C}", "Mover para a direita", Acao::MoverWidget(id, 1))); }
+        if self.tem(id) { v.push(i("\u{E738}", "Tirar da barra", Acao::LigarWidget(id))); } else { v.push(i("\u{E718}", "Manter na barra", Acao::LigarWidget(id))); }
         v.push(i("\u{F246}", "Escolher widgets", Acao::Launcher(2)));
         let c = self.centro(&Acao::Widget(id));
         self.abrir_painel(Tipo::Menu(v), c);

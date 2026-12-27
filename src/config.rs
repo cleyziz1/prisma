@@ -15,7 +15,7 @@ pub enum Op {
 const OPS: [(&str, u8, u8); 20] = [
     ("barra", 0, 4), ("lado", 0, 2), ("tamanho", 1, 3), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
     ("tema", 0, NOMES.len() as u8), ("realce", 0, 9), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 2), ("energia", 1, 2),
-    ("animacao", 0, 3), ("minimizar", 0, 3), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 3), ("tab_minimizadas", 1, 2),
+    ("animacao", 0, 3), ("minimizar", 0, 3), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 4), ("tab_minimizadas", 1, 2),
 ];
 
 #[derive(Clone, PartialEq, Debug)]

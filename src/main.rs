@@ -2,9 +2,11 @@
 #![windows_subsystem = "windows"]
 mod animacao;
 mod apps;
+mod calc;
 mod cartoes;
 mod config;
 mod desenho;
+mod espacos;
 mod fontes;
 mod ilha;
 mod lancador;
@@ -61,7 +63,6 @@ const PRETO: Cor = cor(0x0B0B0C, 1.0);
 const SOMBRA: f32 = 20.0; // margem em volta dos painéis
 
 const CLASSE: &str = "PrismaBarra";
-const T_QUADRO: usize = 1;
 const T_RITMO: usize = 2;
 const T_LEITURA: usize = 3;
 const WM_MIDIA: u32 = WM_APP + 1;
@@ -71,6 +72,7 @@ const WM_APPS: u32 = WM_APP + 5; // WM_APP + 4 é do teclado
 const WM_PAPEL: u32 = WM_APP + 6;
 const WM_VOLUME: u32 = WM_APP + 7;
 const WM_FONTES: u32 = WM_APP + 8;
+const WM_QUADRO: u32 = WM_APP + 9;
 const COMANDOS: [&str; 13] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central"];
 
 #[derive(Clone, PartialEq, Debug)]
@@ -80,7 +82,7 @@ enum Acao {
     Abrir(String), FecharJanelas(String), Organizar, Desfazer, Sair, Ilha, LigarIlha,
     Chamada, MicMudo, Padrao(String), IrPara(String, String), Ajuste(usize), LigarInicio, AbrirArquivo,
     Launcher(usize), FecharLauncher, Aba(usize), Secao(usize), Opcao(Op, u8), TemaWindows(bool), Padroes, Energia(u8), TrocarPara(usize),
-    Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8),
+    Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8), Copiar(String, String),
 }
 
 #[derive(Clone, PartialEq)]
@@ -104,14 +106,33 @@ struct App {
     alvos: [Vec<(R, Acao)>; 5], // cliques possíveis: [barra, painel, ilha, launcher, alt+tab]
     lanc: Lancador, apps: apps::Apps, troca: Trocador, anim_windows: bool,
     // Quadros: o que precisa ser redesenhado, o que ainda se anima e há quanto tempo foi o último.
-    suja: Cell<[bool; 5]>, quente: [bool; 5], correndo: Cell<bool>, ultimo: Cell<Instant>, passo: f32, passos_mola: u32,
+    suja: Cell<[bool; 5]>, quente: [bool; 5], correndo: Cell<bool>, ultimo: Cell<Instant>, passo: f32, passos_mola: u32, resto_mola: f32, dt: f32,
     fundos: [Option<(String, ID2D1Bitmap)>; 5], sob: Option<(usize, Acao)>, carregador: apps::Icones,
     wd: widgets::Widgets, tom: temas::Tom, realce_antes: Option<u8>,
     papel_pronto: Arc<Mutex<Option<(String, (Imagem, f32), temas::Tom)>>>, vol_lido: Arc<Mutex<(f32, bool)>>, vol_meu: Instant,
     livre: bool, recolhida: bool, recolher_em: Instant, // livre: nada em tela cheia; recolhida: modo automático
     mouse: Option<(usize, f32, f32)>, apertado: Option<(usize, Acao)>, arraste: f32,
     anim: HashMap<String, f32>, animando: bool,
+    esp: espacos::Espacos,
     foco: HWND, original_ate: Option<Instant>, visivel: bool, filtro: Option<String>, inicio: Instant, resumo: String, tinha_rede: bool,
+}
+
+/// Ritmo dos quadros: uma linha de execução espera cada atualização do monitor e pede um quadro, na
+/// velocidade dele (60, 144, 180 Hz...). Um relógio comum do Windows não passa de 64 por segundo.
+static ANIMANDO: AtomicBool = AtomicBool::new(false);
+static PEDIDO: AtomicBool = AtomicBool::new(false);
+static RITMISTA: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+fn iniciar_ritmo(alvo: isize) {
+    let t = std::thread::spawn(move || loop {
+        if !ANIMANDO.load(Ordering::Acquire) { std::thread::park(); continue; }
+        let i = Instant::now();
+        let ok = unsafe { DwmFlush() }.is_ok();
+        // Com a tela desligada a espera volta na hora: não pode virar um laço sem fim.
+        if !ok || i.elapsed() < Duration::from_millis(2) { std::thread::sleep(Duration::from_millis(5)); }
+        // Um pedido por vez: se o desenho atrasar, pula quadros em vez de acumular.
+        if ANIMANDO.load(Ordering::Acquire) && !PEDIDO.swap(true, Ordering::AcqRel) && unsafe { PostMessageW(Some(HWND(alvo as *mut _)), WM_QUADRO, WPARAM(0), LPARAM(0)) }.is_err() { PEDIDO.store(false, Ordering::Release); }
+    });
+    let _ = RITMISTA.set(t.thread().clone());
 }
 
 thread_local!(static APP: RefCell<Option<App>> = const { RefCell::new(None) });
@@ -524,16 +545,20 @@ impl App {
     /// Liga o relógio de quadros. Nunca o reinicia: isso adiaria o próximo quadro.
     fn ligar(&self) {
         if self.correndo.replace(true) { return; }
-        self.ultimo.set(Instant::now() - Duration::from_millis(15));
-        unsafe { SetTimer(Some(self.barra.hwnd), T_QUADRO, 15, None); }
+        self.ultimo.set(Instant::now() - Duration::from_millis(6));
+        ANIMANDO.store(true, Ordering::Release);
+        if let Some(t) = RITMISTA.get() { t.unpark(); }
     }
     fn redesenhar(&mut self) {
         let _m = medir("quadro inteiro");
         // As animações andam pelo tempo real: com o PC ocupado elas pulam quadros, mas não demoram mais.
         let ms = self.ultimo.replace(Instant::now()).elapsed().as_secs_f32() * 1000.0;
-        let ms = ms.clamp(4.0, 60.0);
+        let ms = ms.clamp(1.0, 60.0);
+        self.dt = ms / 1000.0;
         self.passo = 1.0 - 0.74f32.powf(ms / 15.6);
-        self.passos_mola = (ms / 8.0).round().max(1.0) as u32;
+        self.resto_mola += ms / 8.0;
+        self.passos_mola = self.resto_mola as u32;
+        self.resto_mola -= self.passos_mola as f32;
         let suja = self.suja.replace([false; 5]);
         let mut segue = false;
         for j in 0..5 {
@@ -553,7 +578,7 @@ impl App {
         }
         if !segue && self.suja.get() == [false; 5] {
             self.correndo.set(false);
-            unsafe { let _ = KillTimer(Some(self.barra.hwnd), T_QUADRO); }
+            ANIMANDO.store(false, Ordering::Release);
         }
     }
     fn ler_sistema(&mut self) {
@@ -597,6 +622,7 @@ impl App {
         }
         if matches!(self.cfg.op(Op::Tema), 2 | 5) { self.aplicar_tema(); }
         self.wd.p.salvar();
+        self.lembrar_sessao();
 
         // Fixados primeiro; depois os abertos, na ordem em que apareceram.
         drop(_p);
@@ -667,6 +693,7 @@ impl App {
         let i = |icone, nome: &str, atalho, acao| Item { icone, nome: nome.into(), atalho, acao };
         self.abrir_painel(Tipo::Menu(vec![
             i("\u{F5EF}", "Organizar janelas", "Ctrl+Alt+T", Acao::Organizar),
+            i("\u{E737}", "Espaços", "Win+Alt+1…9", Acao::Widget("espacos")),
             i("\u{E7A7}", "Desfazer organização", "Ctrl+Alt+Z", Acao::Desfazer),
             i("\u{E8B9}", "Abrir vídeo ou foto", "", Acao::AbrirArquivo),
             i("\u{E720}", "Som e chamada", "", Acao::Chamada),
@@ -768,9 +795,11 @@ impl App {
                     unsafe { let _ = PostMessageW(Some(*h), WM_CLOSE, WPARAM(0), LPARAM(0)); }
                 }
             }
+            Acao::Copiar(conta, v) => { self.anotar_conta(&conta, &v); self.copiar(&v); self.fechar_lancador(); }
             Acao::Organizar => {
                 self.fechar_painel();
-                mosaico::organizar(self.foco, self.sw, self.sh, if self.cfg.op(Op::Barra) == 1 { 0 } else { (self.altura_barra() * self.esc) as i32 }, self.filtro.as_deref());
+                let d = mosaico::organizar(self.foco, self.sw, self.sh, if self.cfg.op(Op::Barra) == 1 { 0 } else { (self.altura_barra() * self.esc) as i32 }, self.filtro.as_deref());
+                if let Some(d) = d { self.recado_curto("\u{F5EF}", d); }
             }
             Acao::Desfazer => { self.fechar_painel(); mosaico::desfazer(); }
             Acao::Sair => unsafe { let _ = PostMessageW(Some(self.barra.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)); },
@@ -790,6 +819,7 @@ impl App {
 
     fn mouse_mexeu(&mut self, j: usize, x: f32, y: f32) {
         self.mouse = Some((j, x, y));
+        if j == 3 && self.lanc_arrastar(y) { self.apertado = None; return; }
         // Mover dentro do mesmo botão não muda nada na tela.
         let sob = self.alvo(j, x, y).map(|a| (j, a));
         if sob == self.sob && self.apertado.is_none() { return; }
@@ -824,8 +854,10 @@ impl App {
                         if !matches!(self.ilha.modo, ilha::Modo::Nada | ilha::Modo::Fio) { self.pedir(2); }
                     }
                 }
-                _ => self.redesenhar(),
+                _ => {}
             },
+            WM_QUADRO => self.redesenhar(),
+            WM_QUERYENDSESSION => { self.esp.parado = true; return false; }
             WM_MIDIA => {
                 let velho = std::mem::replace(&mut self.m, self.midia.estado.lock().unwrap().clone());
                 let igual = velho.ativa == self.m.ativa && velho.tocando == self.m.tocando && velho.titulo == self.m.titulo && velho.artista == self.m.artista && velho.capa.is_some() == self.m.capa.is_some();
@@ -872,6 +904,7 @@ impl App {
                 4 => self.executar(Acao::Launcher(0)),
                 // O menu nativo conseguiu abrir: o launcher toma o lugar dele.
                 5 => if self.cfg.op(Op::Barra) != 3 && (!self.lanc.aberto || self.lanc.fechando.is_some()) { self.lanc.aberto = false; self.abrir_lancador(0); },
+                n if n >= 100 => self.abrir_espaco(n - 100),
                 n => self.trocar(n),
             },
             WM_COMANDO => match COMANDOS.get(wp.0) {
@@ -893,11 +926,13 @@ impl App {
             WM_MOUSELEAVE => { if self.mouse.is_some_and(|m| m.0 == j) { self.mouse = None; self.sob = None; } self.pedir(j); }
             WM_LBUTTONDOWN => {
                 self.apertado = self.alvo(j, x, y).map(|a| (j, a));
+                if j == 3 { self.lanc_pegar(x, y); }
                 unsafe { SetCapture(h); }
                 self.mouse_mexeu(j, x, y);
             }
             WM_LBUTTONUP => {
                 unsafe { let _ = ReleaseCapture(); }
+                if j == 3 { self.lanc_soltar(); }
                 if let Some((k, a)) = self.apertado.take() {
                     let arrasto = matches!(a, Acao::Volume | Acao::Posicao | Acao::Ajuste(_));
                     if k == j && (arrasto || self.alvo(j, x, y).as_ref() == Some(&a)) { self.executar(a); }
@@ -927,6 +962,11 @@ impl App {
                 let passos = (wp.0 >> 16) as i16 as f32 / 120.0;
                 // Na mensagem da roda a posição vem em pixels da tela; vale a última vista na barra.
                 if j == 0 && let Some((0, mx, my)) = self.mouse && let Some(Acao::Widget(id)) = self.alvo(0, mx, my) && self.roda_widget(id, passos) { return true; }
+                // Sobre um programa que está tocando, só o volume dele muda.
+                if j == 0 && let Some((0, mx, my)) = self.mouse && let Some(Acao::App(i)) = self.alvo(0, mx, my) && let Some((chave, nome)) = self.grupos.get(i).map(|g| (g.chave.clone(), g.nome.clone())) && let Some(v) = som::volume_app(&chave, 0.04 * passos) {
+                    self.recado_curto("\u{E995}", &format!("{nome}: {}%", (v * 100.0).round()));
+                    return true;
+                }
                 sistema::mudar_volume(self.vol.0 + 0.02 * passos);
                 self.vol = sistema::volume();
                 self.avisar(Aviso::Volume);
@@ -964,6 +1004,8 @@ unsafe extern "system" fn janela(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
     }
     // Mensagens que chegam no meio de outra (reentrância) seguem o caminho padrão.
     let tratou = APP.with(|a| a.try_borrow_mut().is_ok_and(|mut a| a.as_mut().is_some_and(|a| a.mensagem(h, msg, wp, lp))));
+    // Libera aqui, mesmo que a mensagem tenha chegado no meio de outra: senão as animações parariam.
+    if msg == WM_QUADRO { PEDIDO.store(false, Ordering::Release); }
     if tratou { LRESULT(0) } else { unsafe { DefWindowProcW(h, msg, wp, lp) } }
 }
 
@@ -1057,6 +1099,7 @@ fn main() -> Result<()> {
     let apps = apps::Apps::iniciar(move || unsafe { let _ = PostMessageW(Some(HWND(alvo as *mut _)), WM_APPS, WPARAM(0), LPARAM(0)); });
     let wd = widgets::Widgets::novo(fontes::Fontes::iniciar(move || unsafe { let _ = PostMessageW(Some(HWND(alvo as *mut _)), WM_FONTES, WPARAM(0), LPARAM(0)); }));
     teclado::iniciar(hwnd);
+    iniciar_ritmo(alvo);
     animacao::iniciar();
 
     let app = App {
@@ -1064,7 +1107,7 @@ fn main() -> Result<()> {
         som: Default::default(), som_lido, medidores: Default::default(),
         enumera: Default::default(), fixados: sistema::fixados(), grupos: vec![], icones: Default::default(),
         midia, m: Estado::default(), capa: None, vol: sistema::volume(), bat: None, rede,
-        suja: Cell::new([true; 5]), quente: [false; 5], correndo: Cell::new(false), ultimo: Cell::new(Instant::now()), passo: 0.26, passos_mola: 2,
+        suja: Cell::new([true; 5]), quente: [false; 5], correndo: Cell::new(false), ultimo: Cell::new(Instant::now()), passo: 0.26, passos_mola: 2, resto_mola: 0.0, dt: 0.0156, esp: espacos::Espacos::ler(),
         fundos: Default::default(), sob: None, carregador, wd, tom: None, realce_antes: None, papel_pronto: Default::default(), vol_lido, vol_meu: Instant::now() - Duration::from_secs(1),
         lanc, apps, troca, anim_windows, livre: false, recolhida: false, recolher_em: Instant::now() + Duration::from_secs(2),
         alvos: Default::default(), mouse: None, apertado: None, arraste: 0.0, anim: Default::default(), animando: false,

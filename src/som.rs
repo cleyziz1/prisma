@@ -80,6 +80,28 @@ fn em_chamada() -> Option<Chamada> {
     }
 }
 
+/// Muda o volume de um programa só e devolve como ficou; `None` se ele não está tocando.
+pub fn volume_app(chave: &str, passo: f32) -> Option<f32> {
+    unsafe {
+        let c = enumerador().ok()?.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).ok()?;
+        let (mut dele, mut toca) = (vec![], false);
+        for i in 0..c.GetCount().ok()? {
+            let Ok(s) = c.Item(i).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_INPROC_SERVER, None)).and_then(|m| m.GetSessionEnumerator()) else { continue };
+            for k in 0..s.GetCount().unwrap_or(0) {
+                let Ok(x) = s.GetSession(k) else { continue };
+                let pid = x.cast::<IAudioSessionControl2>().and_then(|y| y.GetProcessId()).unwrap_or(0);
+                if pid == 0 || sistema::identificar(pid).chave != chave { continue; }
+                toca |= x.GetState() == Ok(AudioSessionStateActive);
+                if let Ok(v) = x.cast::<ISimpleAudioVolume>() { dele.push(v); }
+            }
+        }
+        if !toca { return None; }
+        let v = (dele.iter().filter_map(|v| v.GetMasterVolume().ok()).fold(0.0, f32::max) + passo).clamp(0.0, 1.0);
+        for x in &dele { let _ = x.SetMasterVolume(v, std::ptr::null()); }
+        Some(v)
+    }
+}
+
 fn microfone() -> Result<IAudioEndpointVolume> {
     unsafe { enumerador()?.GetDefaultAudioEndpoint(eCapture, eMultimedia)?.Activate(CLSCTX_INPROC_SERVER, None) }
 }

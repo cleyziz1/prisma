@@ -1,5 +1,5 @@
-//! Alt+Tab, tecla Windows e Ctrl+Esc. O gancho de teclado só existe enquanto uma das duas opções está
-//! ligada, e só olha para essas teclas: nada é guardado.
+//! Alt+Tab, tecla Windows e Ctrl+Esc. O gancho de teclado só existe enquanto uma das opções está
+//! ligada ou há um espaço guardado (Win+Alt+número), e só olha para essas teclas: nada é guardado.
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering::Relaxed};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
@@ -13,12 +13,13 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Marca as teclas enviadas pelo próprio Prisma, para o gancho ignorá-las.
 pub const MARCA: usize = 0x5052_534D;
 /// Mensagens para a barra: wParam 0 confirma, 1 avança, 2 volta, 3 cancela, 4 abre ou fecha o
-/// launcher, 5 o menu Iniciar nativo apareceu.
+/// launcher, 5 o menu Iniciar nativo apareceu, 100 a 109 abre um espaço.
 pub const WM_TECLA: u32 = WM_APP + 4;
 const NEUTRA: VIRTUAL_KEY = VIRTUAL_KEY(0xE8); // código sem função, evita abrir menus
 
 static ALTTAB: AtomicBool = AtomicBool::new(false);
 static WIN: AtomicBool = AtomicBool::new(false);
+static ESPACOS: AtomicBool = AtomicBool::new(false);
 pub static BARRA_NATIVA: AtomicBool = AtomicBool::new(false);
 static TROCANDO: AtomicBool = AtomicBool::new(false);
 static WIN_DESCE: AtomicBool = AtomicBool::new(false);
@@ -82,7 +83,7 @@ fn tratar(k: &KBDLLHOOKSTRUCT, desce: bool) -> bool {
     if TROCANDO.load(Relaxed) {
         if e_alt && !desce { TROCANDO.store(false, Relaxed); avisar(0); return false; }
         if !e_alt && !apertada(VK_MENU) { TROCANDO.store(false, Relaxed); avisar(3); return false; } // a soltura do Alt se perdeu
-        let passo = match vk { VK_TAB if apertada(VK_SHIFT) => 2, VK_TAB | VK_RIGHT => 1, VK_LEFT => 2, VK_ESCAPE => 3, _ => return false };
+        let passo = match vk { VK_TAB if apertada(VK_SHIFT) => 2, VK_TAB | VK_RIGHT | VK_DOWN => 1, VK_LEFT | VK_UP => 2, VK_ESCAPE => 3, _ => return false };
         if desce { avisar(passo); }
         if passo == 3 { TROCANDO.store(false, Relaxed); }
         return true;
@@ -91,6 +92,11 @@ fn tratar(k: &KBDLLHOOKSTRUCT, desce: bool) -> bool {
         TROCANDO.store(true, Relaxed);
         enviar(&[(NEUTRA, false), (NEUTRA, true)]);
         avisar(if apertada(VK_SHIFT) { 2 } else { 1 });
+        return true;
+    }
+    if ESPACOS.load(Relaxed) && (VK_0.0..=VK_9.0).contains(&vk.0) && WIN_DESCE.load(Relaxed) && apertada(VK_MENU) && !apertada(VK_CONTROL) && !apertada(VK_SHIFT) {
+        WIN_SO.store(false, Relaxed);
+        if desce { neutra(); avisar(100 + (vk.0 - VK_0.0) as usize); }
         return true;
     }
     // Ctrl+Esc é o outro atalho do menu Iniciar (com Shift é o Gerenciador de Tarefas).
@@ -147,7 +153,7 @@ pub fn iniciar(barra: HWND) {
             if m.message != WM_APP { continue; }
             if WIN.load(Relaxed) && f.is_none() { f = Some(SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(frente_mudou), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)); }
             if !WIN.load(Relaxed) && let Some(h) = f.take() { let _ = UnhookWinEvent(h); }
-            let quer = ALTTAB.load(Relaxed) || WIN.load(Relaxed);
+            let quer = ALTTAB.load(Relaxed) || WIN.load(Relaxed) || ESPACOS.load(Relaxed);
             if quer && g.is_none() { g = SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho), None, 0).ok(); }
             if !quer && let Some(h) = g.take() { let _ = UnhookWindowsHookEx(h); }
         }
@@ -155,7 +161,8 @@ pub fn iniciar(barra: HWND) {
     let _ = rx.recv();
 }
 
-pub fn configurar(alttab: bool, win: bool) {
+pub fn configurar(alttab: bool, win: bool, espacos: bool) {
+    ESPACOS.store(espacos, Relaxed);
     ALTTAB.store(alttab, Relaxed);
     WIN.store(win, Relaxed);
     unsafe { let _ = PostThreadMessageW(FIO.load(Relaxed), WM_APP, WPARAM(0), LPARAM(0)); }

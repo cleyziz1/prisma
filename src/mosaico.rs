@@ -1,6 +1,7 @@
-//! Organiza as janelas abertas: a ativa fica à esquerda e as outras empilham à direita.
+//! Organiza as janelas abertas, com a ativa no maior lugar. Repetir o atalho troca o desenho.
 use crate::sistema::Janelas;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -13,12 +14,36 @@ const MAXIMO: usize = 4;
 struct Passo { h: isize, de: RECT, para: RECT }
 struct Antes { h: isize, r: RECT, maximizada: bool }
 static ANTES: Mutex<Vec<Antes>> = Mutex::new(vec![]);
+static DESENHO: AtomicUsize = AtomicUsize::new(0);
+const DESENHOS: [&str; 4] = ["Principal e pilha", "Colunas", "Grade", "Principal em cima"];
+
+/// Divide um trecho em `n` partes iguais, com vão entre elas.
+fn partes(de: i32, ate: i32, n: i32) -> Vec<(i32, i32)> {
+    let l = (ate - de - VAO * (n - 1)) / n;
+    (0..n).map(|i| { let a = de + i * (l + VAO); (a, if i == n - 1 { ate } else { a + l }) }).collect()
+}
+fn vagas(a: RECT, n: usize, desenho: usize) -> Vec<RECT> {
+    if n <= 1 { return vec![a]; }
+    let r = |x: (i32, i32), y: (i32, i32)| RECT { left: x.0, top: y.0, right: x.1, bottom: y.1 };
+    let (xs, ys) = (partes(a.left, a.right, 2), partes(a.top, a.bottom, 2));
+    let resto = n as i32 - 1;
+    match desenho {
+        1 => partes(a.left, a.right, n as i32).into_iter().map(|x| r(x, (a.top, a.bottom))).collect(),
+        2 => {
+            let linhas = partes(a.top, a.bottom, n.div_ceil(2) as i32);
+            // Em número ímpar, a última ocupa a linha inteira.
+            (0..n).map(|i| r(if i == n - 1 && n % 2 == 1 { (a.left, a.right) } else { xs[i % 2] }, linhas[i / 2])).collect()
+        }
+        3 => std::iter::once(r((a.left, a.right), ys[0])).chain(partes(a.left, a.right, resto).into_iter().map(|x| r(x, ys[1]))).collect(),
+        _ => std::iter::once(r(xs[0], (a.top, a.bottom))).chain(partes(a.top, a.bottom, resto).into_iter().map(|y| r(xs[1], y))).collect(),
+    }
+}
 
 fn hwnd(h: isize) -> HWND { HWND(h as *mut _) }
 fn retangulo(h: HWND) -> RECT { let mut r = RECT::default(); unsafe { let _ = GetWindowRect(h, &mut r); } r }
 
 /// `filtro` limita a um programa; serve para testar sem mexer nas outras janelas.
-pub fn organizar(ativa: HWND, sw: i32, sh: i32, rodape: i32, filtro: Option<&str>) {
+pub fn organizar(ativa: HWND, sw: i32, sh: i32, rodape: i32, filtro: Option<&str>) -> Option<&'static str> {
     let mut hs: Vec<HWND> = vec![];
     for (h, p) in Janelas::default().listar() {
         if filtro.is_some_and(|f| !p.exe.to_lowercase().contains(&f.to_lowercase())) { continue; }
@@ -31,23 +56,18 @@ pub fn organizar(ativa: HWND, sw: i32, sh: i32, rodape: i32, filtro: Option<&str
         if h == ativa { hs.insert(0, h) } else { hs.push(h) }
     }
     hs.truncate(MAXIMO);
-    if hs.is_empty() { return; }
+    if hs.is_empty() { return None; }
 
     let mut area = RECT::default();
     unsafe { let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut area as *mut _ as _), Default::default()); }
     area = RECT { left: area.left + VAO, top: area.top + VAO, right: area.right - VAO, bottom: area.bottom.min(sh - rodape) - VAO };
-    let meio = (area.left + area.right) / 2;
-    let pilha = hs.len() as i32 - 1;
+    // Já organizadas: passa para o próximo desenho.
+    let desenho = if ANTES.lock().unwrap().is_empty() { 0 } else { (DESENHO.load(Relaxed) + 1) % DESENHOS.len() };
+    DESENHO.store(desenho, Relaxed);
+    let vagas = vagas(area, hs.len(), desenho);
     let (mut antes, mut passos) = (vec![], vec![]);
     for (i, h) in hs.iter().enumerate() {
-        let mut alvo = area;
-        if i == 0 && pilha > 0 { alvo.right = meio - VAO / 2; }
-        if i > 0 {
-            let alt = (area.bottom - area.top - VAO * (pilha - 1)) / pilha;
-            alvo.left = meio + VAO / 2;
-            alvo.top = area.top + (i as i32 - 1) * (alt + VAO);
-            alvo.bottom = if i as i32 == pilha { area.bottom } else { alvo.top + alt };
-        }
+        let mut alvo = vagas[i];
         unsafe {
             let maximizada = IsZoomed(*h).as_bool();
             if maximizada { let _ = ShowWindow(*h, SW_RESTORE); }
@@ -69,6 +89,7 @@ pub fn organizar(ativa: HWND, sw: i32, sh: i32, rodape: i32, filtro: Option<&str
     for a in antes { if !guardado.iter().any(|g| g.h == a.h) { guardado.push(a); } }
     drop(guardado);
     animar(passos, vec![]);
+    Some(DESENHOS[desenho])
 }
 
 pub fn desfazer() {
@@ -99,4 +120,21 @@ fn animar(passos: Vec<Passo>, maximizar: Vec<isize>) {
         }
         for h in maximizar { unsafe { let _ = ShowWindowAsync(hwnd(h), SW_MAXIMIZE); } }
     });
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn vagas_cabem() {
+        let a = RECT { left: 8, top: 8, right: 1912, bottom: 1020 };
+        for d in 0..DESENHOS.len() { for n in 1..=MAXIMO {
+            let v = vagas(a, n, d);
+            assert_eq!(v.len(), n);
+            for (i, x) in v.iter().enumerate() {
+                assert!(x.left >= a.left && x.top >= a.top && x.right <= a.right && x.bottom <= a.bottom && x.right > x.left && x.bottom > x.top);
+                for y in &v[i + 1..] { assert!(x.right <= y.left || y.right <= x.left || x.bottom <= y.top || y.bottom <= x.top, "{d} {n}"); }
+            }
+        } }
+    }
 }

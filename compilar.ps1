@@ -2,6 +2,8 @@
 # Usa uma pasta temporaria curta porque caminhos longos quebram a compilacao.
 $cargo = "$env:USERPROFILE\.cargo\bin"
 $env:PATH = "$cargo;$env:PATH"
+# O padrao do PC pode ser o msvc, que pede o Visual Studio.
+$env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-gnu"
 $env:PRISMA_RUST = & "$cargo\rustc.exe" --print sysroot
 $env:CARGO_TARGET_DIR = "$env:TEMP\prisma-build"
 New-Item -ItemType Directory -Force $env:CARGO_TARGET_DIR | Out-Null

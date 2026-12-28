@@ -21,6 +21,8 @@ pub enum Carta {
     Notif(crate::avisos::Notif),
     /// A lista de notificações mudou; quantas são novas.
     Avisos(usize),
+    /// Se a chamada foi desligada, e o programa dela (chave e caminho).
+    Desligou(bool, String, String),
 }
 static CAIXA: Mutex<Vec<Carta>> = Mutex::new(vec![]);
 static BARRA: AtomicIsize = AtomicIsize::new(0);

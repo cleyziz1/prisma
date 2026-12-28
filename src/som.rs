@@ -57,8 +57,9 @@ fn listar(fluxo: EDataFlow) -> Result<Vec<Dispositivo>> {
 /// Primeiro app com o microfone aberto agora.
 fn em_chamada() -> Option<Chamada> {
     unsafe {
-        // Só para testes: enquanto o arquivo indicado existir, trata quem toca som como se estivesse em chamada, sem abrir o microfone.
-        let fluxo = if std::env::var_os("PRISMA_TESTE_CHAMADA").is_some_and(|a| std::path::Path::new(&a).exists()) { eRender } else { eCapture };
+        // Só para testes: enquanto o arquivo indicado existir, trata o programa escrito nele como se estivesse em chamada ao tocar som, sem abrir o microfone.
+        let teste = std::env::var_os("PRISMA_TESTE_CHAMADA").and_then(|a| std::fs::read_to_string(a).ok()).map(|s| s.trim().to_lowercase());
+        let fluxo = if teste.is_some() { eRender } else { eCapture };
         let c = enumerador().ok()?.EnumAudioEndpoints(fluxo, DEVICE_STATE_ACTIVE).ok()?;
         for i in 0..c.GetCount().ok()? {
             let Ok(s) = c.Item(i).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_INPROC_SERVER, None)).and_then(|m| m.GetSessionEnumerator()) else { continue };
@@ -68,7 +69,7 @@ fn em_chamada() -> Option<Chamada> {
                 let pid = x.cast::<IAudioSessionControl2>().and_then(|y| y.GetProcessId()).unwrap_or(0);
                 if pid == 0 { continue; }
                 let p = sistema::identificar(pid);
-                if p.chave.is_empty() { continue; }
+                if p.chave.is_empty() || teste.as_ref().is_some_and(|t| !p.chave.to_lowercase().contains(t)) { continue; }
                 let base = std::path::Path::new(&p.exe).file_stem().unwrap_or_default().to_string_lossy().into_owned();
                 let mut l = base.chars();
                 let nome = l.next().map(|c| c.to_uppercase().collect::<String>() + l.as_str()).unwrap_or_default();

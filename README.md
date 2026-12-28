@@ -3,10 +3,14 @@
 Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 
 - Barra em cápsulas, com música, estado do PC e relógio; pode se esconder sozinha
-- 109 widgets (relógios, clima, tarefas, timer, sistema, mercado, notícias...) e uma central que junta os principais
+- Quatro formatos de barra, cinco tamanhos, espaço entre os ícones e cantos à escolha
+- Painel de chamada: tempo, níveis de som, microfone, som, abrir e desligar, e por onde falar e ouvir
+- Prévias ao vivo ao clicar em um aplicativo com várias janelas, e ícones empilhados de quem mandou notificações
+- Ferramentas: roda que encaixa janelas (Win+Alt+W), copiar o texto da tela (Win+Alt+O), conta-gotas (Win+Alt+P) e histórico do que você copiou (Win+Alt+V, desligado de fábrica)
+- 114 widgets (relógios, clima, tarefas, timer, sistema, mercado, notícias...) e uma central que junta os principais
 - 21 temas, inclusive com as cores do papel de parede; painéis com acabamento, contorno e cantos à escolha, e ponteiro próprio
 - Launcher na tecla Windows, com os aplicativos que você mais usa, configurações e galeria de widgets
-- Pesquisa própria na lupa da barra e em Win+S: aplicativos, arquivos, ajustes do Windows e contas em um campo só
+- Pesquisa própria na lupa da barra e em Win+S: aplicativos, arquivos, ajustes do Windows, contas e medidas ("10 km em milhas") em um campo só; "fechar" e o nome fecha um programa
 - Alt+Tab em 9 estilos, painel rápido, ilha dinâmica e janelas organizadas em quatro desenhos (repita Ctrl+Alt+T) ou sozinhas
 - Espaços: Win+Alt+1 a 9 abre um conjunto de programas e páginas, cada um no seu lugar; Win+Alt+0 traz a última sessão
 - Notas em pastas, cadernos com páginas, agenda por dia com lembretes que se repetem e calculadora
@@ -14,7 +18,7 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - Letra das músicas, dos seus arquivos .lrc ou, se você ligar, da internet
 - Notificações do Windows na ilha: aparecem por alguns segundos, uma por vez, e o clique abre a mensagem. Chamadas e alarmes com botões voltam para a lateral depois de alguns segundos, para você responder
 - Painel do relógio (clique nele ou Win+N) com as notificações, o calendário e o tempo de foco
-- Código de verificação das notificações a um clique (desligado de fábrica; nada é gravado nem enviado)
+- Código de verificação das notificações em números grandes, com botão de copiar (nada é gravado nem enviado; dá para desligar em Configurações, Ilha e avisos)
 
 F1, com um painel aberto, mostra todos os atalhos.
 
@@ -38,18 +42,22 @@ Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`
 
 ## Arquivos pessoais
 
-`prisma.cfg` (ajustes), `prisma-dados.txt` (tarefas, lembretes, cadernos, cidade), `prisma-notas` (suas notas, em .txt) e `prisma-espacos.txt`, `prisma-sessao.txt` e `prisma-ontem.txt` (programas dos espaços e das sessões) ficam ao lado do executável e não entram no repositório.
+`prisma.cfg` (ajustes), `prisma-dados.txt` (tarefas, lembretes, cadernos, cidade e, com um widget de tempo de tela na barra, os minutos de hoje em cada programa), `prisma-notas` (suas notas, em .txt) e `prisma-espacos.txt`, `prisma-sessao.txt` e `prisma-ontem.txt` (programas dos espaços e das sessões) ficam ao lado do executável e não entram no repositório.
 
 ## Notificações
 
-O Prisma lê as notificações na memória para mostrá-las; nada é gravado nem enviado. Elas precisam estar ligadas nas Configurações do Windows, e o "Não perturbe" e as faixas desligadas por programa continuam valendo. Em Configurações, Painéis, dá para deixar só no painel ou voltar ao jeito do Windows.
+O Prisma lê as notificações na memória para mostrá-las; nada é gravado nem enviado. Elas precisam estar ligadas nas Configurações do Windows, e o "Não perturbe" e as faixas desligadas por programa continuam valendo. Em Configurações, Ilha e avisos, dá para deixar só no painel ou voltar ao jeito do Windows.
+
+## Ferramentas de tela e chamadas
+
+O texto é lido pelo leitor que já vem no Windows, no próprio PC, e a imagem da tela só existe na memória enquanto a ferramenta está aberta. O histórico do que você copiou também fica só na memória e pula o que os gerenciadores de senha marcam como secreto. Desligar a chamada aperta o botão do próprio programa; se ele não for encontrado, o Prisma mostra a janela dele.
 
 ## Internet
 
-Uma vez por dia o Prisma pergunta ao GitHub qual é a versão mais nova. Isso se desliga em Configurações, Geral.
+A cada 10 minutos o Prisma pergunta ao GitHub qual é a versão mais nova e, se houver uma, mostra o que mudou e o botão de instalar. Isso se desliga em Configurações, Geral.
 
 Só os widgets em uso consultam a internet: Open-Meteo (clima), Yahoo Finanças (cotações), g1 e ge (notícias). A letra das músicas vem desligada; ligada, envia título e artista ao lrclib.net.
 
 ## Créditos
 
-As cores de 18 temas e a ideia dos widgets vêm do [Solis](https://github.com/canraenn9/solis) (GPL-3.0). O código do Prisma é próprio. O visual foi inspirado no projeto Refract.
+As cores de 18 temas e a ideia dos widgets vêm do [Solis](https://github.com/canraenn9/solis) (GPL-3.0). O código do Prisma é próprio. O visual foi inspirado no projeto Refract. Algumas ideias de recursos vieram do [ChalzDock](https://github.com/chals1029/ChalzDock), sem usar o código dele.

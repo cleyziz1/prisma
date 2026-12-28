@@ -53,7 +53,7 @@ pub const TODOS: &[Info] = &[
     i("habitos", 3, "\u{E8FB}", "Hábitos", "Os que já fez hoje", NADA, Some(Cartao::Habitos)),
     i("pausa", 3, "\u{EC32}", "Pausa", "Avisa após muito tempo seguido", NADA, Some(Cartao::Pausa)),
     i("tempo_tela", 3, "\u{E7F4}", "Tempo de tela", "Uso do PC hoje", NADA, Some(Cartao::Pausa)),
-    i("copiado", 3, "\u{E8C8}", "Último copiado", "Clique para ver o histórico", NADA, None),
+    i("copiado", 3, "\u{E8C8}", "Último copiado", "Clique para ver o histórico", NADA, Some(Cartao::Copias)),
     i("nota", 3, "\u{E70B}", "Notas", "Cadernos que se salvam sozinhos", NADA, Some(Cartao::Notas)),
     i("agua", 3, "\u{EB42}", "Água", "Botão do meio soma um copo", NADA, Some(Cartao::Agua)),
     i("contador", 3, "\u{E8EF}", "Contador", "Role para contar", NADA, Some(Cartao::Contador)),
@@ -123,13 +123,19 @@ pub const TODOS: &[Info] = &[
     i("recorte", 9, "\u{E8C6}", "Captura", "Recorta um pedaço da tela", NADA, None),
     i("calculadora", 9, "\u{E8EF}", "Calculadora", "Conta e guarda as últimas", NADA, Some(Cartao::Calculadora)),
     i("atalhos", 9, "\u{E765}", "Atalhos", "Todas as teclas do Prisma", NADA, Some(Cartao::Atalhos)),
-    i("transferencia", 9, "\u{E77F}", "Área de transferência", "Histórico do que copiou", NADA, None),
+    i("transferencia", 9, "\u{E77F}", "Copiados", "Histórico do que você copiou", NADA, Some(Cartao::Copias)),
     i("emoji", 9, "\u{E76E}", "Emoji", "Abre o painel de emojis", NADA, None),
     i("senha", 9, "\u{E8D7}", "Gerar senha", "Copia uma senha de 16 letras", NADA, None),
     i("dado", 9, "\u{F158}", "Dado", "Clique para jogar", NADA, None),
     i("moeda", 9, "\u{E8C7}", "Cara ou coroa", "Clique para jogar", NADA, None),
     i("decidir", 9, "\u{E897}", "Sim ou não", "Para quando não souber", NADA, None),
     i("organizar", 9, "\u{F5EF}", "Organizar janelas", "Botão do meio desfaz", NADA, None),
+
+    i("frase", 0, "\u{E8D2}", "Seu texto", "Uma frase sua na barra", NADA, Some(Cartao::Frase)),
+    i("acordado", 9, "\u{EC32}", "Manter acordado", "A tela não apaga enquanto ligado", NADA, None),
+    i("texto_tela", 9, "\u{E8D2}", "Texto da tela", "Copia o texto de uma imagem", NADA, None),
+    i("contagotas", 9, "\u{EF3C}", "Conta-gotas", "Copia a cor de um ponto da tela", NADA, None),
+    i("roda", 9, "\u{E809}", "Roda de janelas", "Encaixa a janela em uso", NADA, None),
 
     i("espacos", 0, "\u{E737}", "Espaços", "Seus apps, cada um no lugar", NADA, Some(Cartao::Espacos)),
 ];
@@ -151,7 +157,7 @@ pub struct Bloco { pub peca: Peca, pub glifo: &'static str, pub texto: String, p
 #[derive(Default)]
 pub struct Tempos {
     pub timer: Contagem, pub pomo: Contagem, pub pausa: bool, pub crono: Duration, pub crono_desde: Option<Instant>,
-    segundo: u16, minuto_alarme: String, pub seguido: u32, avisou_pausa: bool,
+    pub acordado: bool, segundo: u16, minuto_alarme: String, pub seguido: u32, avisou_pausa: bool,
 }
 /// Contagem regressiva que pode ser pausada.
 #[derive(Default)]
@@ -179,11 +185,11 @@ pub fn parar_alarme() { unsafe { let _ = windows::Win32::Media::Audio::PlaySound
 
 /// O que os cartões de cadernos, agenda e letra e o código recebido precisam lembrar.
 #[derive(Default)]
-pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apagar: Option<(bool, i32)>, pub dia: i32, pub codigo: Option<String>, pub letra: Vec<(f64, String)>, pub nao_vistos: usize, pub rola_avisos: f32 }
+pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apagar: Option<(bool, i32)>, pub dia: i32, pub codigo: Option<String>, pub codigo_de: avisos::Notif, pub copias: Vec<copias::Copia>, pub rola_copias: f32, pub rola_som: f32, pub letra: Vec<(f64, String)>, pub nao_vistos: usize, pub rola_avisos: f32 }
 
 pub struct Widgets {
     pub pergunta: Option<Pergunta>, pub adiar: String, pub x: Extra,
-    pub p: Pessoal, pub f: Fontes, pub l: Leitura, pub t: Tempos, pub sorte: HashMap<&'static str, String>, pub copiado: String, copia_n: u32,
+    pub p: Pessoal, pub f: Fontes, pub l: Leitura, pub t: Tempos, pub sorte: HashMap<&'static str, String>, pub copiado: String, pub copia_n: u32,
     pub campo: String, pub editando: bool, pub erro: bool, pub mes: i32, pub noticia: usize, resumo: String, pub cabem: usize, pub recado: (&'static str, String), pub grupo: usize,
 }
 impl Widgets {
@@ -272,9 +278,12 @@ mod copia {
     pub fn numero() -> u32 { unsafe { GetClipboardSequenceNumber() } }
     pub fn ler(respeitar: bool) -> Option<String> {
         unsafe {
+            let proibe = RegisterClipboardFormatW(w!("CanIncludeInClipboardHistory"));
             // Gerenciadores de senha marcam o que não deve ser mostrado por outros programas.
             if respeitar && IsClipboardFormatAvailable(RegisterClipboardFormatW(w!("ExcludeClipboardContentFromMonitorProcessing"))).is_ok() { return None; }
             OpenClipboard(None).ok()?;
+            // A outra marca é um número: zero quer dizer "não guarde".
+            if respeitar && IsClipboardFormatAvailable(proibe).is_ok() && GetClipboardData(proibe).ok().is_some_and(|h| { let g = HGLOBAL(h.0); let p = GlobalLock(g) as *const u32; let zero = !p.is_null() && GlobalSize(g) >= 4 && *p == 0; let _ = GlobalUnlock(g); zero }) { let _ = CloseClipboard(); return None; }
             let r = GetClipboardData(TEXTO).ok().and_then(|h| {
                 let g = HGLOBAL(h.0);
                 let p = GlobalLock(g) as *const u16;
@@ -308,6 +317,7 @@ mod copia {
     }
 }
 pub fn colado() -> Option<String> { copia::ler(false) }
+pub fn numero_copia() -> u32 { copia::numero() }
 pub fn copiar(s: &str) -> bool { copia::texto(s) }
 pub fn copiar_segredo(s: &str) -> bool { copia::segredo(s) }
 
@@ -438,6 +448,8 @@ impl App {
                 Some((d, h, s)) => Bloco { alerta: d == hoje.dias(), ..ic(cortar(&s, 26), &if d == hoje.dias() && !h.is_empty() { h } else { Data::de_dias(d).quando() }) },
                 None => ic("Agenda livre".into(), ""),
             } }
+            "frase" => { let s = p.s("frase"); if s.is_empty() { ic("Escrever".into(), "") } else { so(cortar(&s, 40), "") } }
+            "acordado" => Bloco { ligado: tp.acordado, ..botao },
             "cadernos" => botao,
             "letra" => ic(self.linha_da_letra().map(|i| cortar(&self.wd.x.letra[i].1, 34)).filter(|s| !s.is_empty()).unwrap_or("♪".into()), ""),
             "recente" => ic(l.recentes.first().map_or("Nenhum".into(), |x| cortar(&x.0, 22)), ""),
@@ -645,9 +657,10 @@ impl App {
         }
         self.wd.t.minuto_alarme = hora;
         if self.tem("pausa") || self.tem("tempo_tela") { self.contar_uso(t.wSecond); }
-        if self.tem("copiado") {
+        let guarda = self.cfg.op(Op::Copias) == 1;
+        if guarda || self.tem("copiado") {
             let n = copia::numero();
-            if n != self.wd.copia_n { self.wd.copia_n = n; self.wd.copiado = copia::ler(true).unwrap_or_default(); }
+            if n != self.wd.copia_n { self.wd.copia_n = n; self.wd.copiado = copia::ler(true).unwrap_or_default(); if guarda { let s = self.wd.copiado.clone(); self.copia_nova(s); } }
         }
         self.conferir_lembretes();
         self.nt.guardar(false);
@@ -663,7 +676,12 @@ impl App {
         // Vídeo parado conta como uso até 5 minutos; depois disso é descanso.
         if parado >= 300 { self.wd.t.seguido = 0; self.wd.t.avisou_pausa = false; return; }
         self.wd.t.seguido += 1;
-        if seg == 0 { let n = self.wd.p.hoje("tela") + 1; self.wd.p.por_hoje("tela", n); }
+        if seg == 0 {
+            let n = self.wd.p.hoje("tela") + 1;
+            self.wd.p.por_hoje("tela", n);
+            // Um minuto para o programa que está na frente. Fica só no arquivo ao lado do Prisma.
+            if let Some(g) = self.grupos.iter().find(|g| g.janelas.contains(&self.foco)) { let (a, n) = (g.abrir.clone(), g.nome.clone()); self.wd.p.contar_app(&a, &n); }
+        }
         let lim = self.wd.p.n("limite_pausa", 50) as u32 * 60;
         if self.tem("pausa") && self.wd.t.seguido >= lim && !self.wd.t.avisou_pausa {
             self.wd.t.avisou_pausa = true;
@@ -707,7 +725,14 @@ impl App {
             "capturas" => abre("shell:Screenshots"), "lixeira" => abre("shell:RecycleBinFolder"), "gerenciador" => abre("taskmgr.exe"),
             "ajustes" => abre("ms-settings:"), "recorte" => abre("ms-screenclip:"), "brilho" => abre("ms-settings:display"), "bateria" => abre("ms-settings:powersleep"),
             "janelas" | "visao" => sistema::tecla_win(Some(VK_TAB)), "mesa" => sistema::tecla_win(Some(VK_D)), "avisos" => sistema::tecla_win(Some(VK_N)),
-            "copiado" | "transferencia" => sistema::tecla_win(Some(VK_V)), "emoji" => sistema::tecla_win(Some(VK_OEM_PERIOD)),
+            "texto_tela" => self.executar(Acao::Ferramenta("texto")), "contagotas" => self.executar(Acao::Ferramenta("cor")), "roda" => self.executar(Acao::Ferramenta("roda")),
+            "acordado" => {
+                if self.painel.as_ref().is_some_and(|p| matches!(p.tipo, Tipo::Menu(_))) { self.fechar_painel(); }
+                self.wd.t.acordado = !self.wd.t.acordado;
+                sistema::acordado(self.wd.t.acordado);
+                self.recado_curto("\u{EC32}", if self.wd.t.acordado { "O PC fica acordado" } else { "O PC volta a dormir sozinho" });
+            }
+            "emoji" => sistema::tecla_win(Some(VK_OEM_PERIOD)),
             "bloquear" => sistema::energia(0),
             "volume" => self.executar(Acao::Mudo), "microfone" => self.executar(Acao::MicMudo), "controles" => self.executar(Acao::PlayPause), "organizar" => self.executar(Acao::Organizar),
             "escuro" => self.executar(Acao::TemaWindows(!sistema::windows_claro())),

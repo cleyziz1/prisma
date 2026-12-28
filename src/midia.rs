@@ -20,12 +20,14 @@ pub const CORAL: Cor = cor(0xFF7A59, 1.0);
 pub struct Estado {
     pub ativa: bool, pub tocando: bool, pub aleatorio: bool, pub repetir: bool,
     pub titulo: String, pub artista: String,
+    /// Como o Windows chama o programa que está tocando.
+    pub app: String,
     pub capa: Option<Arc<Imagem>>, pub cor: Cor,
     pub pos: f64, pub dur: f64, pub lido: Instant,
 }
 impl Default for Estado {
     fn default() -> Self {
-        Estado { ativa: false, tocando: false, aleatorio: false, repetir: false, titulo: String::new(), artista: String::new(),
+        Estado { ativa: false, tocando: false, aleatorio: false, repetir: false, titulo: String::new(), artista: String::new(), app: String::new(),
             capa: None, cor: CORAL, pos: 0.0, dur: 0.0, lido: Instant::now() }
     }
 }
@@ -88,7 +90,7 @@ fn ler(ger: &mut Option<Gerente>, velho: &Estado, tentativas: &mut u32) -> Resul
     let info = s.GetPlaybackInfo()?;
     let t = s.GetTimelineProperties()?;
     let p = s.TryGetMediaPropertiesAsync()?.join()?;
-    let mut e = Estado { titulo: p.Title()?.to_string_lossy(), artista: p.Artist()?.to_string_lossy(), ..Default::default() };
+    let mut e = Estado { titulo: p.Title()?.to_string_lossy(), artista: p.Artist()?.to_string_lossy(), app: s.SourceAppUserModelId().map(|a| a.to_string_lossy().to_lowercase()).unwrap_or_default(), ..Default::default() };
     e.ativa = !e.titulo.is_empty();
     e.tocando = info.PlaybackStatus()? == Situacao::Playing;
     e.aleatorio = info.IsShuffleActive().and_then(|x| x.Value()).unwrap_or(false);
@@ -113,7 +115,8 @@ fn ler(ger: &mut Option<Gerente>, velho: &Estado, tentativas: &mut u32) -> Resul
     // A capa costuma chegar um pouco depois do título.
     if e.capa.is_none() && *tentativas < 6 {
         *tentativas += 1;
-        if let Ok(img) = p.Thumbnail().and_then(|r| capa(&r)) {
+        // Sem capa do site, o Windows entrega o ícone do navegador: melhor nenhuma do que ele.
+        if let Ok(img) = p.Thumbnail().and_then(|r| capa(&r)) && !so_icone(&img) {
             e.cor = cor_da_capa(&img);
             e.capa = Some(Arc::new(img));
         }
@@ -146,8 +149,14 @@ fn capa(r: &IRandomAccessStreamReference) -> Result<Imagem> {
     }
 }
 
+/// Capas são retângulos cheios; ícones de programa têm os quatro cantos transparentes.
+fn so_icone(i: &Imagem) -> bool {
+    let (w, h) = (i.w as usize, i.h as usize);
+    [0, w - 1, (h - 1) * w, h * w - 1].iter().all(|p| i.px[p * 4 + 3] < 40)
+}
+
 /// Média que valoriza as cores vivas, clareada para o texto preto continuar legível.
-fn cor_da_capa(i: &Imagem) -> Cor {
+pub fn cor_da_capa(i: &Imagem) -> Cor {
     let (mut c, mut soma) = ([0f32; 3], 0f32);
     for p in i.px.chunks_exact(4).step_by(23) {
         let v = [p[2] as f32 / 255.0, p[1] as f32 / 255.0, p[0] as f32 / 255.0];
@@ -164,4 +173,15 @@ fn cor_da_capa(i: &Imagem) -> Cor {
         c = c.map(|x| x + (1.0 - x) * m);
     }
     [c[0], c[1], c[2], 1.0]
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn icone_nao_e_capa() {
+        let img = |f: fn(i32, i32) -> bool| Imagem { w: 40, h: 40, px: (0..1600).flat_map(|p| if f(p % 40, p / 40) { [30, 60, 250, 255] } else { [0; 4] }).collect() };
+        assert!(so_icone(&img(|x, y| (x - 20).pow(2) + (y - 20).pow(2) < 380)));
+        assert!(!so_icone(&img(|_, _| true)));
+    }
 }

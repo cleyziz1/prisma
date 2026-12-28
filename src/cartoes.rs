@@ -8,7 +8,7 @@ use widgets::*;
 pub enum Cartao {
     Central, Relogio, Mundo, Calendario, Ano, Sol, Lua, Clima, Ar, Tarefas, Timer, Pomodoro, Cronometro, Alarme, Expediente, Habitos, Nota, Agua, Contador, Pausa,
     Sistema, Processos, Discos, Rede, Mercado, Conversor, Noticias(usize), Recentes, Baixados, Calculadora, Espacos, Agenda, Cadernos, Letra,
-    Notas, Baixando, Atalhos, Dia,
+    Notas, Baixando, Atalhos, Dia, Copias, Frase,
 }
 use Cartao::*;
 impl Cartao {
@@ -21,13 +21,13 @@ impl Cartao {
         match self {
             Central => (880.0, 456.0), Relogio => (280.0, 300.0), Mundo => (300.0, 406.0), Calendario => (300.0, 306.0), Ano => (300.0, 232.0), Sol => (320.0, 236.0), Lua => (300.0, 250.0),
             Clima => (340.0, 444.0), Ar => (300.0, 200.0), Tarefas => (320.0, 392.0), Timer => (290.0, 310.0), Pomodoro => (290.0, 352.0), Cronometro => (290.0, 176.0),
-            Alarme => (290.0, 216.0), Expediente => (290.0, 206.0), Habitos => (300.0, 356.0), Nota => (340.0, 330.0), Agua => (290.0, 280.0), Contador => (290.0, 182.0), Pausa => (290.0, 206.0),
+            Alarme => (290.0, 216.0), Expediente => (290.0, 206.0), Habitos => (300.0, 356.0), Nota => (340.0, 330.0), Agua => (290.0, 280.0), Contador => (290.0, 182.0), Pausa => (310.0, 420.0), Copias => (380.0, 500.0), Frase => (320.0, 130.0),
             Sistema => (320.0, 296.0), Processos => (320.0, 326.0), Discos => (320.0, 240.0), Rede => (320.0, 290.0), Mercado => (360.0, 452.0), Conversor => (300.0, 316.0),
             Noticias(_) => (440.0, 452.0), Recentes | Baixados => (380.0, 330.0), Calculadora => (300.0, 506.0), Espacos => (380.0, 496.0), Agenda => (320.0, 500.0), Cadernos => (700.0, 440.0), Letra => (380.0, 360.0),
-            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (620.0, 400.0), Dia => (350.0, 640.0),
+            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (640.0, 472.0), Dia => (350.0, 640.0),
         }
     }
-    fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos | Notas) }
+    fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos | Notas | Copias | Frase) }
 }
 
 /// Separa as páginas de um caderno no arquivo.
@@ -141,6 +141,12 @@ impl App {
             }
             Habitos => self.c_habitos(t, r),
             Notas => self.c_notas(t, r), Baixando => self.c_baixando(t, r), Atalhos => self.c_atalhos(t, r), Dia => self.c_dia(t, r),
+            Copias => self.c_copias(t, r),
+            Frase => {
+                self.titulo(t, r, "Seu texto");
+                self.campo(t, R::new(r.x, r.y + 34.0, r.w, 36.0), "Escreva a frase da barra");
+                t.texto("Enter salva", R::new(r.x, r.y + 74.0, r.w, 20.0), Fonte::Normal, 11.5, Lado::Esq, SUAVE);
+            }
             Nota => {
                 self.titulo(t, r, "Nota");
                 self.escrita(t, R::new(r.x, r.y + 34.0, r.w, r.h - 34.0), "Escreva aqui. Salva sozinho.");
@@ -174,7 +180,21 @@ impl App {
                     t.texto(b, R::new(q.x, q.y + 36.0, q.w, 18.0), Fonte::Normal, 11.5, Lado::Centro, SUAVE);
                 }
                 self.passo(t, R::new(r.x, r.y + 108.0, r.w, 32.0), "Avisar após", &format!("{lim} min"), "limite_pausa", 5);
-                t.texto("Conta só com um destes widgets na barra", R::new(r.x, r.y + 144.0, r.w, 22.0), Fonte::Normal, 11.5, Lado::Esq, SUAVE);
+                let v = self.wd.p.apps_hoje();
+                t.texto("Programas de hoje", R::new(r.x, r.y + 150.0, r.w, 22.0), Fonte::Forte, 12.5, Lado::Esq, SUAVE);
+                let max = v.first().map_or(1, |x| x.2).max(1) as f32;
+                let c = self.matiz("tempo_tela");
+                for (i, (abrir, nome, n)) in v.iter().take(5).enumerate() {
+                    let y = r.y + 178.0 + 36.0 * i as f32;
+                    let q = R::new(r.x, y + 3.0, 24.0, 24.0);
+                    match self.icone(&format!("uso {abrir}"), abrir) { Some(b) => t.icone_app(&b, q), None => t.icone("\u{ECAA}", q, 16.0, SUAVE) }
+                    t.texto(nome, R::new(r.x + 34.0, y, r.w - 110.0, 20.0), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
+                    t.texto(&duracao(*n as u64), R::new(r.x, y, r.w, 20.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
+                    t.caixa(R::new(r.x + 34.0, y + 23.0, r.w - 34.0, 3.0), 1.5, LEVE);
+                    t.caixa(R::new(r.x + 34.0, y + 23.0, ((r.w - 34.0) * *n as f32 / max).max(3.0), 3.0), 1.5, c);
+                }
+                if v.is_empty() { self.aviso(t, R::new(r.x, r.y + 200.0, r.w, 24.0), "Aparecem depois de um minuto de uso"); }
+                t.texto("Conta só com um destes widgets na barra", R::new(r.x, r.y + r.h - 20.0, r.w, 22.0), Fonte::Normal, 11.5, Lado::Esq, SUAVE);
             }
             Sistema => self.c_sistema(t, r),
             Processos => {
@@ -805,12 +825,13 @@ impl App {
     pub fn cartao_aberto(&self) -> Option<Cartao> { self.painel.as_ref().and_then(|p| if let Tipo::Cartao(c) = p.tipo { Some(c) } else { None }) }
     /// Prepara o cartão que vai abrir.
     pub fn preparar_cartao(&mut self, c: Cartao) {
-        self.wd.campo = if c == Nota { self.wd.p.s("nota") } else { String::new() };
+        self.wd.campo = if c == Nota { self.wd.p.s("nota") } else if c == Frase { self.wd.p.s("frase") } else { String::new() };
         if c == Notas { self.nt.guardar(true); self.nt.aberta = None; self.nt.foco = notas::Foco::Texto; self.nt.busca.clear(); let n = self.wd.p.s("nota"); self.nt.ler(&n); }
         (self.wd.mes, self.wd.erro) = (0, false);
         if c == Agenda { self.wd.x.dia = Data::hoje().dias(); }
         if c == Dia { (self.wd.x.nao_vistos, self.wd.x.rola_avisos) = (0, 0.0); avisos::ler(); self.pedir(0); }
         if c == Cadernos { self.abrir_pagina(); }
+        if c == Copias { self.wd.x.rola_copias = 0.0; }
         if c == Letra && self.wd.x.letra.is_empty() { self.buscar_letra(); }
         self.wd.editando = c == Clima && self.wd.p.lugar().is_none();
     }
@@ -844,6 +865,8 @@ impl App {
     }
     fn cartao_enter(&mut self, c: Cartao) {
         let s = self.wd.campo.trim().to_string();
+        if c == Copias { return self.copia_enter(); }
+        if c == Frase { self.wd.p.por("frase", s); return self.fechar_painel(); }
         if s.is_empty() { return; }
         match c {
             Calculadora => {
@@ -919,10 +942,10 @@ impl App {
     fn c_atalhos(&mut self, t: &Tela, r: R) {
         self.titulo(t, r, "Atalhos do Prisma");
         t.texto("F1 abre esta lista", R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
-        const L: [(&str, &str); 18] = [("Win + Alt + N", "Notas"), ("Win + Alt + D", "Agenda"), ("Win + Alt + M", "Tarefas"), ("Win + Alt + C", "Calculadora"), ("Win + Alt + T", "Relógio"), ("Win + Alt + E", "Espaços"), ("Win + Alt + 1 a 9", "Abrir um espaço"), ("Win + Alt + 0", "Retomar a última sessão"), ("Ctrl + Alt + Espaço", "Launcher e busca"),
-            ("Ctrl + Alt + T", "Organizar as janelas"), ("Ctrl + Alt + Z", "Desfazer"), ("Ctrl + Alt + G", "Janelas automáticas"), ("Win + Alt + ← →", "Trocar de lugar"), ("Win + Alt + L", "Mudar a disposição"), ("Alt + Tab", "Trocar de janela"), ("Roda na barra", "Volume geral"), ("Roda em um app", "Volume só dele"), ("Arrastar na barra", "Mudar a ordem")];
+        const L: [(&str, &str); 22] = [("Win + Alt + N", "Notas"), ("Win + Alt + D", "Agenda"), ("Win + Alt + M", "Tarefas"), ("Win + Alt + C", "Calculadora"), ("Win + Alt + T", "Relógio"), ("Win + Alt + E", "Espaços"), ("Win + Alt + 1 a 9", "Abrir um espaço"), ("Win + Alt + 0", "Retomar a última sessão"), ("Ctrl + Alt + Espaço", "Launcher e busca"),
+            ("Ctrl + Alt + T", "Organizar as janelas"), ("Ctrl + Alt + Z", "Desfazer"), ("Ctrl + Alt + G", "Janelas automáticas"), ("Win + Alt + ← →", "Trocar de lugar"), ("Win + Alt + L", "Mudar a disposição"), ("Alt + Tab", "Trocar de janela"), ("Roda na barra", "Volume geral"), ("Roda em um app", "Volume só dele"), ("Arrastar na barra", "Mudar a ordem"), ("Win + Alt + W", "Roda de janelas"), ("Win + Alt + V", "O que você copiou"), ("Win + Alt + O", "Texto da tela"), ("Win + Alt + P", "Conta-gotas")];
         for (i, (k, d)) in L.into_iter().enumerate() {
-            let q = R::new(r.x + (r.w / 2.0 + 8.0) * (i / 9) as f32, r.y + 38.0 + 36.0 * (i % 9) as f32, r.w / 2.0 - 8.0, 30.0);
+            let q = R::new(r.x + (r.w / 2.0 + 8.0) * (i / 11) as f32, r.y + 38.0 + 36.0 * (i % 11) as f32, r.w / 2.0 - 8.0, 30.0);
             let w = t.medir(k, Fonte::Forte, 11.5, 200.0).0 + 18.0;
             t.caixa(R::new(q.x, q.y + 2.0, w, 26.0), 8.0, cor(0xFFFFFF, 0.12));
             t.texto(k, R::new(q.x, q.y + 2.0, w, 26.0), Fonte::Forte, 11.5, Lado::Centro, BRANCO);
@@ -931,6 +954,7 @@ impl App {
     }
     pub fn fazer(&mut self, cmd: &'static str, n: i32) {
         if cmd == "esp_criar" { self.fechar_painel(); return self.executar(Acao::Launcher(3)); }
+        if cmd.starts_with("copia_") { return self.fazer_copia(cmd, n); }
         if cmd.starts_with("esp_") { return self.fazer_espaco(cmd, n); }
         if cmd.starts_with("nota_") || cmd.starts_with("caderno") { return self.fazer_nota(cmd, n); }
         match cmd {

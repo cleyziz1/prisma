@@ -13,17 +13,23 @@ pub enum Op {
     Iniciar, TeclaWin, LancLugar, Energia, Animacao, Minimizar, Maximizar, Fechar, Velocidade, AltTab, TabMinimizadas,
     BarraLugar, Atalhos, Retomar, Downloads, VolumeApp, Codigos, Letras, Ponteiro, Rapido, PainelMusica, FundoPainel, Disposicao, Arquivos, Movimento, Arrastar,
     Contorno, Cantos, Acabamento, Atualizar, Avisos, Pesquisa, Aplicativos,
+    Formato, Espaco, BarraCantos, Video,
+    Previas, Pilha, IlhaForma, Copias,
 }
-const OPS: [(&str, u8, u8); 42] = [
-    ("barra", 0, 4), ("lado", 0, 2), ("tamanho", 1, 3), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
+const OPS: [(&str, u8, u8); 50] = [
+    ("barra", 0, 4), ("lado", 0, 2), ("tamanho_barra", 2, 5), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
     ("tema", 0, NOMES.len() as u8), ("realce", 0, 9), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 2), ("energia", 1, 2),
     ("animacao", 0, 3), ("minimizar", 0, 3), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 9), ("tab_minimizadas", 1, 2),
-    ("barra_lugar", 0, 2), ("atalhos", 1, 2), ("retomar", 1, 2), ("mostra_downloads", 1, 2), ("volume_app", 1, 2), ("codigos", 0, 2), ("letras", 0, 2), ("ponteiro", 0, 4),
+    ("barra_lugar", 0, 2), ("atalhos", 1, 2), ("retomar", 1, 2), ("mostra_downloads", 1, 2), ("volume_app", 1, 2), ("codigos", 1, 2), ("letras", 0, 2), ("ponteiro", 0, 4),
     ("painel_rapido", 0, 3), ("painel_musica", 0, 3), ("fundo_painel", 0, 3), ("disposicao", 0, 4), ("busca_arquivos", 1, 2), ("movimento", 0, 3), ("arrastar", 1, 2),
     ("contorno", 0, 3), ("cantos", 0, 3), ("acabamento", 0, 4), ("atualizar", 0, 3), ("notificacoes", 0, 3), ("pesquisa", 0, 2), ("aplicativos", 0, 2),
+    ("formato", 0, 4), ("espaco_icones", 1, 3), ("cantos_barra", 0, 3), ("video", 1, 2),
+    ("previas", 1, 2), ("pilha_avisos", 1, 2), ("forma_ilha", 0, 2), ("copias", 0, 2),
 ];
 /// Partes da barra que mudam de lugar, com o nome no arquivo.
-pub const PARTES: [&str; 6] = ["apps", "musica", "widgets", "downloads", "estado", "relogio"];
+pub const PARTES: [&str; 8] = ["apps", "musica", "widgets", "downloads", "estado", "relogio", "versao", "avisos"];
+/// As notificações ficam antes do estado do PC.
+const ORDEM: [usize; PARTES.len()] = [0, 1, 2, 3, 7, 4, 5, 6];
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Config {
@@ -39,7 +45,7 @@ pub struct Config {
     ops: [u8; OPS.len()],
 }
 impl Default for Config {
-    fn default() -> Self { Config { transparencia: 0.5, desfoque: 0.35, tamanho_ilha: 0.4, ilha: true, widgets: crate::widgets::PADRAO.to_vec(), ordem: std::array::from_fn(|i| i), ops: OPS.map(|o| o.1) } }
+    fn default() -> Self { Config { transparencia: 0.5, desfoque: 0.35, tamanho_ilha: 0.4, ilha: true, widgets: crate::widgets::PADRAO.to_vec(), ordem: ORDEM, ops: OPS.map(|o| o.1) } }
 }
 
 fn arquivo() -> Option<PathBuf> { Some(std::env::current_exe().ok()?.with_extension("cfg")) }
@@ -59,7 +65,8 @@ impl Config {
                 ("ordem", _) => {
                     // Uma parte nova ou esquecida entra no fim.
                     let mut o: Vec<usize> = v.split(',').filter_map(|n| PARTES.iter().position(|p| *p == n.trim())).collect();
-                    o.extend(0..PARTES.len());
+                    if !o.contains(&7) && let Some(i) = o.iter().position(|p| *p == 4) { o.insert(i, 7); }
+                    o.extend(ORDEM);
                     let mut u: Vec<usize> = vec![];
                     for i in o { if !u.contains(&i) { u.push(i); } }
                     if let Ok(x) = u.try_into() { c.ordem = x; }
@@ -68,6 +75,8 @@ impl Config {
                     c.widgets.clear();
                     for id in v.split(',').filter_map(crate::widgets::existe) { if !c.widgets.contains(&id) { c.widgets.push(id); } }
                 }
+                // Até a 0.5.1 eram três tamanhos, sem o menor e o maior de hoje.
+                ("tamanho", _) => if let Ok(n) = v.parse::<u8>() { c.mudar(Op::Tamanho, n.min(2) + 1); },
                 (k, _) => if let (Some(i), Ok(n)) = (OPS.iter().position(|o| o.0 == k), v.parse::<u8>()) && n < OPS[i].2 { c.ops[i] = n; },
             }
         }
@@ -81,7 +90,7 @@ impl Config {
     }
     pub fn op(&self, o: Op) -> u8 { self.ops[o as usize] }
     pub fn mudar(&mut self, o: Op, v: u8) { self.ops[o as usize] = v.min(OPS[o as usize].2 - 1); }
-    pub fn escala_barra(&self) -> f32 { [0.86, 1.0, 1.16][self.op(Op::Tamanho) as usize % 3] }
+    pub fn escala_barra(&self) -> f32 { [0.74, 0.86, 1.0, 1.16, 1.34][self.op(Op::Tamanho) as usize % 5] }
     /// Película escura da barra; os painéis usam uma mais fechada, para leitura.
     pub fn fundo(&self) -> Cor {
         let t = self.transparencia;

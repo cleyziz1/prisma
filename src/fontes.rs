@@ -334,7 +334,9 @@ fn da_internet(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn()
 
 /// Baixa um endereço https inteiro, até 4 MB.
 fn baixar(url: &str) -> Option<Vec<u8>> { baixar_ate(url, 4 << 20) }
-pub fn baixar_ate(url: &str, maximo: usize) -> Option<Vec<u8>> {
+fn baixar_ate(url: &str, maximo: usize) -> Option<Vec<u8>> { baixar_vendo(url, maximo, &|_| {}) }
+/// `andou` recebe quantos bytes já chegaram.
+pub fn baixar_vendo(url: &str, maximo: usize, andou: &dyn Fn(usize)) -> Option<Vec<u8>> {
     let (host, resto) = url.strip_prefix("https://")?.split_once('/')?;
     let caminho = HSTRING::from(format!("/{resto}"));
     unsafe {
@@ -356,6 +358,7 @@ pub fn baixar_ate(url: &str, maximo: usize) -> Option<Vec<u8>> {
                     if WinHttpReadData(r, p.as_mut_ptr() as _, p.len() as u32, &mut n).is_err() { v.clear(); break; }
                     if n == 0 || v.len() > maximo { break; }
                     v.extend_from_slice(&p[..n as usize]);
+                    andou(v.len());
                 }
                 if !v.is_empty() { b = Some(v); }
             }

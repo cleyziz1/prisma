@@ -158,6 +158,8 @@ impl Tela {
     }
 
     fn formato(&self, f: Fonte, tam: f32, lado: Lado) -> IDWriteTextFormat {
+        // No meio de uma animação a conta pode dar zero ou menos, e o Windows recusa.
+        let tam = tam.max(1.0);
         let chave = (f, (tam * 10.0) as u32, lado);
         if let Some(x) = self.formatos.borrow().get(&chave) { return x.clone(); }
         let (familia, peso) = match f {
@@ -403,6 +405,14 @@ impl Superficie {
             (self.w, self.h) = (w, h);
         }
         Ok(())
+    }
+    /// O que foi desenhado, para conferir nos testes.
+    #[cfg(test)]
+    pub fn imagem(&self) -> Imagem {
+        let mut px = vec![0u8; (self.w * self.h * 4) as usize];
+        let mut bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: self.w, biHeight: -self.h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        unsafe { GetDIBits(self.dc, self.bmp, 0, self.h as u32, Some(px.as_mut_ptr() as _), &mut bi, DIB_RGB_COLORS); }
+        Imagem { w: self.w as u32, h: self.h as u32, px }
     }
     pub fn mostrar(&self, x: i32, y: i32, alfa: f32) {
         unsafe {

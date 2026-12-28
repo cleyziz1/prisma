@@ -35,6 +35,22 @@ impl Pessoal {
     pub fn hoje(&self, k: &str) -> i64 { self.s(k).split_once(' ').filter(|x| x.0 == Data::hoje().iso()).and_then(|x| x.1.parse().ok()).unwrap_or(0) }
     pub fn por_hoje(&mut self, k: &str, v: i64) { self.por(k, format!("{} {v}", Data::hoje().iso())); }
 
+    /// Minutos de hoje em cada programa: caminho, nome e minutos, do mais usado para o menos.
+    pub fn apps_hoje(&self) -> Vec<(String, String, i64)> {
+        let s = self.s("uso_apps");
+        let mut l = s.lines();
+        if l.next() != Some(&Data::hoje().iso()) { return vec![]; }
+        let mut v: Vec<_> = l.filter_map(|l| { let mut p = l.splitn(3, '|'); let n = p.next()?.parse().ok()?; let nome = p.next()?.into(); Some((p.next()?.into(), nome, n)) }).collect();
+        v.sort_by_key(|x: &(String, String, i64)| -x.2);
+        v
+    }
+    pub fn contar_app(&mut self, caminho: &str, nome: &str) {
+        let mut v = self.apps_hoje();
+        match v.iter_mut().find(|x| x.0 == caminho) { Some(x) => x.2 += 1, None => v.push((caminho.into(), nome.replace('|', " "), 1)) }
+        let t: String = v.iter().map(|(c, n, m)| format!("\n{m}|{n}|{c}")).collect();
+        self.por("uso_apps", format!("{}{t}", Data::hoje().iso()));
+    }
+
     pub fn tarefas(&self) -> Vec<Tarefa> {
         self.s("tarefas").lines().filter_map(|l| {
             let mut p = l.splitn(3, '|');

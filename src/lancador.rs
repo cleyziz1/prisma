@@ -12,7 +12,7 @@ const LINHA_CFG: f32 = 54.0;
 const NADA: Cor = cor(0, 0.0);
 const LEVE: Cor = cor(0xFFFFFF, 0.10);
 pub const CORES: [u32; 8] = [0x4CC2FF, 0x3B82F6, 0x8B7CF6, 0xF472B6, 0xF87171, 0xFB923C, 0xFACC15, 0x34D399];
-pub const SECOES: [(&str, &str); 8] = [("\u{E90E}", "Barra de tarefas"), ("\u{E790}", "Tema"), ("\u{E8FC}", "Menu Iniciar"), ("\u{E768}", "Animações"), ("\u{E7C4}", "Janelas"), ("\u{E771}", "Painéis"), ("\u{E713}", "Geral"), ("\u{E945}", "Recursos")];
+pub const SECOES: [(&str, &str); 10] = [("\u{E90E}", "Barra de tarefas"), ("\u{E790}", "Tema"), ("\u{E8FC}", "Menu Iniciar"), ("\u{E768}", "Animações"), ("\u{E7C4}", "Janelas"), ("\u{E771}", "Painéis"), ("\u{E713}", "Geral"), ("\u{E945}", "Recursos"), ("\u{E70F}", "Formato da barra"), ("\u{EA8F}", "Ilha e avisos")];
 
 pub struct Lancador {
     pub sup: Superficie, pub aberto: bool, mexia: bool, inicio: Instant, pub fechando: Option<Instant>, vidro: Option<Vidro>,
@@ -35,7 +35,7 @@ impl Lancador {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum Que { App, Conta, Ajuste, Arquivo, Web }
+pub enum Que { App, Conta, Fechar, Ajuste, Arquivo, Web }
 pub struct Achado { pub que: Que, pub nome: String, pub caminho: String, pub chave: Option<String> }
 /// O que a busca achou e onde cada item e cada título fica, sem a rolagem.
 struct Lista { v: Vec<Achado>, lugar: Vec<R>, titulos: Vec<(&'static str, f32)>, fim: f32 }
@@ -151,6 +151,11 @@ impl App {
         }
         let mut r = vec![];
         if let Some(x) = calc::conta(&self.lanc.busca) { let s = calc::escrever(x); r.push(Achado { que: Que::Conta, nome: s.clone(), caminho: s, chave: None }); }
+        else if let Some((v, m)) = unidades::converter(&self.lanc.busca) { r.push(Achado { que: Que::Conta, nome: format!("{v} {m}"), caminho: v, chave: None }); }
+        // "fechar brave" pede às janelas dele que se fechem, como o X de cada uma.
+        if let Some(n) = ["fechar ", "encerrar ", "kill "].iter().find_map(|p| q.strip_prefix(p)).map(str::trim).filter(|n| n.len() > 1) {
+            r.extend(self.grupos.iter().filter(|g| !g.janelas.is_empty() && simples(&g.nome).contains(n)).map(|g| Achado { que: Que::Fechar, nome: format!("Fechar {}", g.nome), caminho: g.chave.clone(), chave: None }));
+        }
         // Primeiro o que começa com o texto, depois início de palavra, depois qualquer lugar.
         let mut v: Vec<_> = lista.iter().filter_map(|a| {
             let nota = if a.busca.starts_with(&q) { 0 } else if a.busca.contains(&format!(" {q}")) { 1 } else if a.busca.contains(&q) { 2 } else { return None };
@@ -296,7 +301,7 @@ impl App {
         if r.y + r.h > self.lanc.rol + GRADE { self.lanc.rol = r.y + r.h - GRADE; }
         self.pedir_quadro();
     }
-    pub fn ao_abrir(&self, a: &Achado) -> Acao { if a.que == Que::Conta { Acao::Copiar(self.lanc.busca.trim().into(), a.caminho.clone()) } else if a.que == Que::Arquivo && busca::executa(&a.caminho) { Acao::Mostrar(a.caminho.clone()) } else { Acao::Abrir(a.caminho.clone()) } }
+    pub fn ao_abrir(&self, a: &Achado) -> Acao { if a.que == Que::Conta { Acao::Copiar(self.lanc.busca.trim().into(), a.caminho.clone()) } else if a.que == Que::Fechar { Acao::FecharJanelas(a.caminho.clone()) } else if a.que == Que::Arquivo && busca::executa(&a.caminho) { Acao::Mostrar(a.caminho.clone()) } else { Acao::Abrir(a.caminho.clone()) } }
     pub fn mostrar_atalhos(&mut self) {
         self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Atalhos), self.sw as f32 / self.esc / 2.0);
     }
@@ -365,15 +370,15 @@ impl App {
                     t.texto("Enter copia", R::new(r.x, r.y, r.w - 18.0, r.h), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
                     continue;
                 }
-                Que::Ajuste | Que::Arquivo | Que::Web => {
+                Que::Ajuste | Que::Arquivo | Que::Web | Que::Fechar => {
                     let p = std::path::Path::new(&a.caminho);
                     let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-                    let g = if a.que == Que::Ajuste { "\u{E713}" } else { match ext.as_str() {
+                    let g = if a.que == Que::Ajuste { "\u{E713}" } else if a.que == Que::Fechar { "\u{E711}" } else { match ext.as_str() {
                         "" => "\u{E8B7}", "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "heic" => "\u{EB9F}", "mp4" | "mkv" | "mov" | "avi" | "webm" => "\u{E714}", "mp3" | "wav" | "flac" | "ogg" | "m4a" => "\u{E8D6}",
                         "pdf" => "\u{EA90}", "zip" | "rar" | "7z" => "\u{F012}", "exe" | "msi" => "\u{ECAA}", _ => "\u{E8A5}" } };
                     t.icone(g, R::new(r.x + 12.0, r.y, 26.0, r.h), 15.0, if a.que == Que::Ajuste { REALCE } else { SUAVE });
                     t.texto(&a.nome, R::new(r.x + 50.0, r.y, r.w - 270.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
-                    let onde = if a.que == Que::Ajuste { String::new() } else { p.parent().and_then(|d| d.file_name()).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default() };
+                    let onde = if matches!(a.que, Que::Ajuste | Que::Fechar) { String::new() } else { p.parent().and_then(|d| d.file_name()).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default() };
                     t.texto(&onde, R::new(r.x + r.w - 214.0, r.y, 200.0, r.h), Fonte::Normal, 11.5, Lado::Dir, SUAVE);
                     continue;
                 }
@@ -495,9 +500,10 @@ impl App {
         let x = c.x + 206.0;
         let mut y = c.y + 64.0;
         if s == 1 { return self.secao_tema(t, x, y, c.x + c.w - 20.0 - x); }
+        if s == 8 { return self.secao_formato(t, x, y, c.x + c.w - 20.0 - x); }
         if s == 4 { return self.secao_alttab(t, x, y, c.x + c.w - 20.0 - x); }
         let prisma = self.cfg.op(Op::Animacao) == 1;
-        let linhas = match s { 0 => 8, 2 => 6, 3 => if prisma { 6 } else { 2 }, 5 => 8, 6 => 8, 7 => 8, _ => 5 };
+        let linhas = match s { 0 => 8, 2 => 6, 3 => if prisma { 6 } else { 2 }, 5 => 7, 6 => 5, 9 => 8, 7 => 8, _ => 5 };
         t.caixa(R::new(x, y, c.x + c.w - 20.0 - x, LINHA_CFG * linhas as f32), 18.0, CARTAO);
         for i in 1..linhas { t.caixa(R::new(x + 16.0, y + LINHA_CFG * i as f32, c.x + c.w - 52.0 - x, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
         let y = &mut y;
@@ -506,7 +512,7 @@ impl App {
                 self.cfg_op(t, y, x, "Exibição", ["Sempre na tela", "Aparece no rodapé da tela", "Some por completo", "A barra original volta"][self.cfg.op(Op::Barra) as usize & 3], Op::Barra, &["Visível", "Auto", "Oculta", "Windows"]);
                 self.cfg_op(t, y, x, "Lugar na tela", "", Op::BarraLugar, &["Embaixo", "Em cima"]);
                 self.cfg_op(t, y, x, "Alinhamento", "", Op::Lado, &["Centro", "Esquerda"]);
-                self.cfg_op(t, y, x, "Tamanho", "", Op::Tamanho, &["Pequena", "Média", "Grande"]);
+                self.cfg_botao(t, y, x, "Formato e tamanho", ["Cápsulas soltas", "Uma peça só", "Compacta, só os ícones", "De ponta a ponta"][self.cfg.op(Op::Formato) as usize & 3], "Escolher", Acao::Secao(8));
                 self.cfg_mostra(t, y, x, "Pesquisa e tarefas", "Botões ao lado do Iniciar", Op::MostraBusca);
                 self.cfg_mostra(t, y, x, "Música", "Cápsula com o que está tocando", Op::MostraMusica);
                 self.cfg_mostra(t, y, x, "Estado do PC", "Rede, volume e bateria", Op::MostraEstado);
@@ -552,24 +558,62 @@ impl App {
                 self.cfg_op(t, y, x, "Acabamento", "Luz por cima do fundo", Op::Acabamento, &["Liso", "Brilho", "Aurora", "Brasa"]);
                 self.cfg_op(t, y, x, "Contorno", "Linha em volta", Op::Contorno, &["Nenhum", "Fino", "Destaque"]);
                 self.cfg_op(t, y, x, "Cantos", "", Op::Cantos, &["Redondos", "Discretos", "Retos"]);
-                self.cfg_op(t, y, x, "Notificações", "E o calendário do relógio", Op::Avisos, &["Na ilha", "Só no painel", "Windows"]);
                 self.cfg_op(t, y, x, "Ponteiro do mouse", "", Op::Ponteiro, &["Windows", "Claro", "Escuro", "Destaque"]);
                 "Vale para os painéis, o launcher e o Alt + Tab. O ponteiro do Windows volta ao sair."
             }
-            _ => {
-                let (ilha, inicia, tam) = (self.cfg.ilha, self.inicia, self.cfg.tamanho_ilha);
+            9 => {
+                let (ilha, tam) = (self.cfg.ilha, self.cfg.tamanho_ilha);
                 self.cfg_chave(t, y, x, "Dynamic Island", "Música e avisos no topo da tela", ilha, Acao::LigarIlha);
+                self.cfg_op(t, y, x, "Forma da ilha", "", Op::IlhaForma, &["Flutuante", "Entalhe"]);
                 self.cfg_desl(t, y, x, "Tamanho da ilha", 2, tam);
-                self.cfg_chave(t, y, x, "Abrir com o Windows", "", inicia, Acao::LigarInicio);
+                self.cfg_op(t, y, x, "Notificações", "E o calendário do relógio", Op::Avisos, &["Na ilha", "Só no painel", "Windows"]);
+                self.cfg_mostra(t, y, x, "Ícones das notificações", "De quem são e quantas, na barra", Op::Pilha);
                 self.cfg_mostra(t, y, x, "Códigos de verificação", "Lê as notificações para achar o código", Op::Codigos);
-                self.cfg_op(t, y, x, "Quando sair versão nova", "Procura uma vez por dia no GitHub", Op::Atualizar, &["Perguntar", "Atualizar", "Nada"]);
-                self.cfg_botao(t, y, x, concat!("Versão ", env!("CARGO_PKG_VERSION")), "Baixa a mais nova, se houver", "Atualizar", Acao::Atualizar);
+                self.cfg_mostra(t, y, x, "Prévias das janelas", "Ao clicar em um app com várias", Op::Previas);
+                self.cfg_mostra(t, y, x, "Histórico do que copiou", "40 textos, só na memória. Win + Alt + V", Op::Copias);
+                ""
+            }
+            _ => {
+                let inicia = self.inicia;
+                self.cfg_chave(t, y, x, "Abrir com o Windows", "", inicia, Acao::LigarInicio);
+                self.cfg_op(t, y, x, "Quando sair versão nova", "Procura no GitHub a cada 10 minutos", Op::Atualizar, &["Avisar", "Instalar", "Nada"]);
+                self.cfg_botao(t, y, x, concat!("Versão ", env!("CARGO_PKG_VERSION")), "Mostra o que mudou e instala daqui", "Procurar", Acao::Atualizar);
                 self.cfg_botao(t, y, x, "Voltar ao padrão", "Desfaz os ajustes do Prisma", "Restaurar", Acao::Padroes);
                 self.cfg_botao(t, y, x, "Fechar o Prisma", "A barra original volta", "Sair", Acao::Sair);
                 ""
             }
         };
         t.texto(nota, R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+    }
+
+    /// Os formatos da barra, cada um com um desenho em miniatura, e os ajustes de tamanho.
+    fn secao_formato(&mut self, t: &Tela, x: f32, y0: f32, w: f32) {
+        let atual = self.cfg.op(Op::Formato);
+        let l = (w - 24.0) / 4.0;
+        for (i, nome) in ["Cápsulas", "Unida", "Compacta", "Inteira"].into_iter().enumerate() {
+            let r = R::new(x + (l + 8.0) * i as f32, y0, l, 94.0);
+            let sel = i as u8 == atual;
+            self.botao(3, r, 16.0, if sel { com_alfa(REALCE, 0.20) } else { CARTAO }, LEVE, Acao::Opcao(Op::Formato, i as u8));
+            t.texto(nome, R::new(r.x, r.y + 64.0, r.w, 22.0), Fonte::Forte, 12.5, Lado::Centro, BRANCO);
+            let (cx, cy, f, c) = (r.x + r.w / 2.0, r.y + 38.0, if sel { REALCE } else { BRANCO }, cor(0xFFFFFF, 0.28));
+            let p = |dx: f32, w: f32| t.caixa(R::new(cx + dx - w / 2.0, cy - 8.0, w, 16.0), 8.0, c);
+            let o = |dx: f32| t.caixa(R::new(cx + dx - 3.0, cy - 3.0, 6.0, 6.0), 2.0, f);
+            match i {
+                0 => { p(-26.0, 42.0); p(12.0, 26.0); p(38.0, 18.0); for d in [-38.0, -26.0, -14.0, 12.0, 38.0] { o(d); } }
+                1 => { p(0.0, 94.0); for d in [-38.0, -26.0, -14.0, 12.0, 38.0] { o(d); } }
+                2 => { p(0.0, 62.0); for k in 0..5 { o(-22.0 + 11.0 * k as f32); } }
+                _ => { t.caixa(R::new(r.x + 6.0, cy - 8.0, r.w - 12.0, 16.0), 1.0, c); for d in [-26.0, -13.0, 0.0, 13.0, 26.0] { o(d); } }
+            }
+        }
+        let mut y = y0 + 106.0;
+        t.caixa(R::new(x, y, w, LINHA_CFG * 4.0), 18.0, CARTAO);
+        for i in 1..4 { t.caixa(R::new(x + 16.0, y + LINHA_CFG * i as f32, w - 32.0, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
+        let y = &mut y;
+        self.cfg_op(t, y, x, "Tamanho", "", Op::Tamanho, &["Mini", "Pequena", "Média", "Grande", "Enorme"]);
+        self.cfg_op(t, y, x, "Espaço entre os ícones", "", Op::Espaco, &["Juntos", "Normal", "Soltos"]);
+        self.cfg_op(t, y, x, "Cantos da barra", "", Op::BarraCantos, &["Redondos", "Suaves", "Retos"]);
+        self.cfg_mostra(t, y, x, "Imagem do vídeo", "Quando o site não envia uma capa", Op::Video);
+        t.texto("A imagem do vídeo é lida da janela dele e fica só na memória.", R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
     /// Os estilos do Alt+Tab, cada um com um desenho em miniatura.
@@ -681,6 +725,7 @@ impl App {
         t.caixa(R::new(c.x + 20.0, y, c.w - 40.0, 1.0), 0.0, LINHA);
         let (n, cabem) = (self.cfg.widgets.len(), self.wd.cabem);
         let s = if self.cfg.op(Op::Barra) >= 2 { "A barra do Prisma está oculta; os widgets ficam nela.".to_string() }
+            else if self.cfg.op(Op::Formato) == 2 { "No formato compacto a barra mostra só os ícones, sem widgets.".into() }
             else if n == 0 { "Clique em um widget para pôr na barra.".into() }
             else if cabem < n { format!("{n} escolhidos, {cabem} cabem na barra agora. Tire algum ou diminua a barra.") }
             else { format!("{n} na barra. Botão direito em um deles para mover ou tirar.") };
@@ -749,6 +794,7 @@ impl App {
         self.ligar_teclado();
         if self.cfg.op(Op::Letras) == 0 && !self.letra.is_empty() { self.ver_letra = false; self.buscar_letra(); }
         self.pedir_letra();
+        if self.cfg.op(Op::Copias) == 0 { self.wd.x.copias.clear(); }
         self.fundos = Default::default();
         animacao::configurar(&self.cfg, self.anim_windows);
         avisos::CODIGOS.store(self.cfg.op(Op::Codigos) == 1, Ordering::Relaxed);

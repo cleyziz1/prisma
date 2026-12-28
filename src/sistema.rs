@@ -332,18 +332,36 @@ fn sem_moldura(i: Imagem) -> Imagem {
     Imagem { w: lado as u32, h: lado as u32, px: (m..m + lado).flat_map(|y| i.px[(y * l + m) * 4..][..lado * 4].iter().copied()).collect() }
 }
 
+/// Enquanto ligado, a tela não apaga e o PC não dorme sozinho.
+pub fn acordado(sim: bool) {
+    use windows::Win32::System::Power::*;
+    unsafe { SetThreadExecutionState(if sim { ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { ES_CONTINUOUS }); }
+}
+
 /// Mostra um arquivo ou pasta já selecionado no Explorador, sem abrir. Mandar "abrir" o caminho de
 /// uma pasta poderia executar um programa de mesmo nome ao lado dela.
 pub fn mostrar(alvo: &str) {
     use std::os::windows::process::CommandExt;
-    let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{alvo}\"")).spawn();
+    // Caminho completo: só o nome aceitaria um "explorer.exe" qualquer ao lado do Prisma.
+    let mut b = [0u16; 260];
+    let n = unsafe { windows::Win32::System::SystemInformation::GetWindowsDirectoryW(Some(&mut b)) } as usize;
+    if n == 0 || n > b.len() { return; }
+    let _ = std::process::Command::new(format!(r"{}\explorer.exe", String::from_utf16_lossy(&b[..n]))).raw_arg(format!("/select,\"{alvo}\"")).spawn();
 }
-pub fn abrir(alvo: &str) {
+/// Com a barra no fim, o Windows só aceita a pasta; sem ela, "Fotos" poderia virar "Fotos.exe".
+pub fn so_pasta(alvo: &str) -> String {
+    let pasta = !alvo.ends_with('\\') && std::path::Path::new(alvo).is_absolute() && std::path::Path::new(alvo).is_dir();
+    if pasta { format!("{alvo}\\") } else { alvo.into() }
+}
+pub fn abrir(alvo: &str) { abrir_como(alvo, false) }
+/// `admin`: o Windows pergunta antes se pode.
+pub fn abrir_como(alvo: &str, admin: bool) {
     // Abrir um programa pode levar meio segundo; a barra não espera.
-    let alvo = HSTRING::from(alvo);
+    let alvo = alvo.to_string();
     std::thread::spawn(move || unsafe {
+        let alvo = HSTRING::from(so_pasta(&alvo));
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_LOG_USAGE, lpVerb: w!("open"), lpFile: PCWSTR(alvo.as_ptr()), nShow: SW_SHOWNORMAL.0, ..Default::default() };
+        let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_LOG_USAGE, lpVerb: if admin { w!("runas") } else { w!("open") }, lpFile: PCWSTR(alvo.as_ptr()), nShow: SW_SHOWNORMAL.0, ..Default::default() };
         let _ = ShellExecuteExW(&mut i);
         CoUninitialize();
     });
@@ -433,5 +451,19 @@ mod testes {
         // Ícone que ocupa tudo fica como está.
         px.iter_mut().for_each(|p| *p = 255);
         assert_eq!(sem_moldura(Imagem { w: 64, h: 64, px }).w, 64);
+    }
+}
+
+#[cfg(test)]
+mod testes_abrir {
+    /// Uma pasta com um programa de mesmo nome ao lado: só a pasta pode abrir.
+    #[test]
+    fn pasta_ganha_barra() {
+        let d = std::env::temp_dir().join("prisma-teste-pasta");
+        std::fs::create_dir_all(d.join("Fotos")).unwrap();
+        let s = d.join("Fotos").to_string_lossy().into_owned();
+        assert_eq!(super::so_pasta(&s), format!("{s}\\"));
+        for s in ["ms-settings:sound", r"shell:AppsFolder\Brave", "taskmgr.exe", "https://a.b/c"] { assert_eq!(super::so_pasta(s), s); }
+        let _ = std::fs::remove_dir_all(d);
     }
 }

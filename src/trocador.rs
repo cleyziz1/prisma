@@ -18,14 +18,14 @@ struct Cartao { h: HWND, chave: String, abrir: String, titulo: String, mini: isi
 /// Onde fica cada janela: a área clicável, a da miniatura e a força dela.
 struct Quadro { cartao: R, mini: Option<R>, alfa: f32 }
 
-pub struct Trocador { pub sup: Superficie, vitrine: HWND, cartoes: Vec<Cartao>, sel: usize, pub aberto: bool, vidro: Option<Vidro> }
+pub struct Trocador { pub sup: Superficie, pub vitrine: HWND, cartoes: Vec<Cartao>, sel: usize, pub aberto: bool, vidro: Option<Vidro> }
 
 impl Trocador {
     pub fn novo(sup: Superficie, vitrine: HWND) -> Trocador { Trocador { sup, vitrine, cartoes: vec![], sel: 0, aberto: false, vidro: None } }
 }
 
 /// Encaixa um retângulo dentro de outro, sem deformar.
-fn caber((w, h): (f32, f32), a: R) -> R {
+pub fn caber((w, h): (f32, f32), a: R) -> R {
     let k = (a.w / w.max(1.0)).min(a.h / h.max(1.0));
     R::new(a.x + (a.w - w * k) / 2.0, a.y + (a.h - h * k) / 2.0, w * k, h * k)
 }
@@ -136,6 +136,7 @@ impl App {
     }
 
     fn abrir_troca(&mut self) {
+        self.soltar_previas(); // usam a mesma vitrine
         self.fechar_painel();
         self.fechar_lancador();
         let estilo = self.cfg.op(Op::AltTab);

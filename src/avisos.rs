@@ -40,7 +40,7 @@ pub static CODIGOS: AtomicBool = AtomicBool::new(false);
 pub static LIVRE: AtomicBool = AtomicBool::new(false);
 /// 0 tudo certo, 1 desligadas no Windows, 2 sem permissão de leitura.
 pub static FALTA: AtomicU8 = AtomicU8::new(0);
-pub static CHEGOU: Mutex<Option<String>> = Mutex::new(None);
+pub static CHEGOU: Mutex<Option<(String, Notif)>> = Mutex::new(None);
 static PEDIR: Mutex<Option<Sender<Pedido>>> = Mutex::new(None);
 
 fn pedir(p: Pedido) { if let Some(t) = &*PEDIR.lock().unwrap() { let _ = t.send(p); } }
@@ -79,7 +79,7 @@ fn ouvir(rx: Receiver<Pedido>, avisar: impl Fn()) {
                 for n in novas {
                     DESDE.fetch_max(if DESDE.load(Relaxed) > 0 { agora() } else { 0 }, Relaxed);
                     let c = if CODIGOS.load(Relaxed) { codigo(&format!("{}\n{}", n.titulo, n.texto)) } else { None };
-                    if let Some(c) = c { *CHEGOU.lock().unwrap() = Some(c); avisar(); }
+                    if let Some(c) = c { *CHEGOU.lock().unwrap() = Some((c, n)); avisar(); }
                     else if MODO.load(Relaxed) == 0 && !nao_perturbe() && !sem_faixa(&n.aumid) { enviar(Carta::Notif(n)); }
                 }
             }

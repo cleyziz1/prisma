@@ -97,7 +97,7 @@ fn tratar(k: &KBDLLHOOKSTRUCT, desce: bool) -> bool {
         return true;
     }
     if (ATALHOS.load(Relaxed) || ESPACOS.load(Relaxed)) && k.flags.contains(LLKHF_ALTDOWN) && (apertada(VK_LWIN) || apertada(VK_RWIN)) && !apertada(VK_CONTROL) && !apertada(VK_SHIFT) {
-        let n = match vk { v if (VK_0.0..=VK_9.0).contains(&v.0) => (v.0 - VK_0.0) as usize, _ if !ATALHOS.load(Relaxed) => 99, VK_N => 10, VK_T => 11, VK_D => 12, VK_M => 13, VK_C => 14, VK_LEFT => 15, VK_RIGHT => 16, VK_L => 17, VK_E => 18, _ => 99 };
+        let n = match vk { v if (VK_0.0..=VK_9.0).contains(&v.0) => (v.0 - VK_0.0) as usize, _ if !ATALHOS.load(Relaxed) => 99, VK_N => 10, VK_T => 11, VK_D => 12, VK_M => 13, VK_C => 14, VK_LEFT => 15, VK_RIGHT => 16, VK_L => 17, VK_E => 18, VK_W => 19, VK_V => 20, VK_O => 21, VK_P => 22, _ => 99 };
         if n != 99 {
             // Sem a tecla neutra, soltar o Alt abriria o menu da janela da frente.
             if desce { WIN_SO.store(false, Relaxed); neutra(); avisar(20 + n); }

@@ -10,10 +10,13 @@ mod busca;
 mod calc;
 mod cartoes;
 mod config;
+mod copias;
 mod correio;
 mod desenho;
 mod desenhos;
+mod desligar;
 mod espacos;
+mod ferramentas;
 mod fontes;
 mod ilha;
 mod lancador;
@@ -28,12 +31,15 @@ mod paineis;
 mod pesquisa;
 mod pessoal;
 mod ponteiro;
+mod previas;
 mod sistema;
 mod som;
 mod teclado;
 mod temas;
 mod trocador;
+mod unidades;
 mod uso;
+mod video;
 mod vidro;
 mod visor;
 mod widgets;
@@ -90,7 +96,7 @@ const WM_VOLUME: u32 = WM_APP + 7;
 const WM_FONTES: u32 = WM_APP + 8;
 const WM_QUADRO: u32 = WM_APP + 9;
 const WM_CODIGO: u32 = WM_APP + 10;
-const COMANDOS: [&str; 19] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central", "espacos", "retomar", "auto", "atualizar", "relogio", "busca"];
+const COMANDOS: [&str; 24] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central", "espacos", "retomar", "auto", "atualizar", "relogio", "busca", "copias", "roda", "texto", "copiou", "sem-texto"];
 
 #[derive(Clone, PartialEq, Debug)]
 enum Acao {
@@ -100,14 +106,15 @@ enum Acao {
     Chamada, MicMudo, Padrao(String), IrPara(String, String), Ajuste(usize), LigarInicio, AbrirArquivo,
     Launcher(usize), FecharLauncher, Aba(usize), Secao(usize), Opcao(Op, u8), TemaWindows(bool), Padroes, Energia(u8), TrocarPara(usize),
     Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8),
-    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar, AbrirAviso(u32), ApagarAviso(u32), AbrirSel, TodosApps, Mostrar(String),
+    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar, AbrirAviso(u32), ApagarAviso(u32), AbrirSel, TodosApps, Mostrar(String), Novidade, FecharPainel,
+    Desligar, CopiarCodigo, VerAvisos, Janela(isize), FecharJanela(isize), Admin(String), MinimizarJanelas(String), Ferramenta(&'static str),
 }
 
 /// Parte da barra ou widget sendo arrastado: onde o mouse pegou e se já saiu do lugar.
 struct Arraste { parte: usize, widget: Option<&'static str>, x0: f32, pega: f32, ativo: bool }
 
 #[derive(Clone, PartialEq)]
-enum Tipo { Musica, Rapido, Chamada, Menu(Vec<Item>), Cartao(cartoes::Cartao) }
+enum Tipo { Musica, Rapido, Chamada, Menu(Vec<Item>), Cartao(cartoes::Cartao), Versao, Previas(String) }
 
 #[derive(Clone, PartialEq)]
 struct Item { icone: &'static str, nome: String, atalho: &'static str, acao: Acao }
@@ -122,7 +129,7 @@ struct App {
     v_barra: Option<Vidro>, papel: String, cfg: Config, inicia: bool,
     som: som::Som, som_lido: Arc<Mutex<som::Som>>, medidores: som::Medidores,
     enumera: sistema::Janelas, fixados: Vec<sistema::Fixado>, grupos: Vec<Grupo>, icones: HashMap<String, Option<Icone>>,
-    midia: Midia, m: Estado, capa: Option<(usize, ID2D1Bitmap)>,
+    midia: Midia, m: Estado, capa: Option<(Arc<Imagem>, ID2D1Bitmap)>,
     vol: (f32, bool), bat: Option<(u8, bool)>, rede: Arc<AtomicBool>,
     alvos: [Vec<(R, Acao)>; 5], // cliques possíveis: [barra, painel, ilha, launcher, alt+tab]
     lanc: Lancador, apps: apps::Apps, troca: Trocador, anim_windows: bool,
@@ -130,7 +137,7 @@ struct App {
     suja: Cell<[bool; 5]>, quente: [bool; 5], correndo: Cell<bool>, ultimo: Cell<Instant>, passo: f32, passos_mola: u32, resto_mola: f32, dt: f32,
     fundos: [Option<(String, ID2D1Bitmap)>; 5], sob: Option<(usize, Acao)>, carregador: apps::Icones,
     // Capa da música já reduzida: de qual faixa, tamanho e imagem.
-    capinhas: Vec<(Arc<desenho::Imagem>, u32, ID2D1Bitmap)>,
+    capinhas: Vec<(Arc<desenho::Imagem>, u32, ID2D1Bitmap)>, do_video: bool,
     wd: widgets::Widgets, tom: temas::Tom, realce_antes: Option<u8>,
     papel_pronto: Arc<Mutex<Option<(String, (Imagem, f32), temas::Tom, Imagem)>>>, vol_lido: Arc<Mutex<(f32, bool)>>, vol_meu: Instant,
     livre: bool, recolhida: bool, recolher_em: Instant, // livre: nada em tela cheia; recolhida: modo automático
@@ -139,7 +146,7 @@ struct App {
     esp: espacos::Espacos, nt: notas::Notas, auto: mosaico::Auto,
     letra: String, ver_letra: bool, papel_img: Option<ID2D1Bitmap>, capa_fundo: Option<(usize, ID2D1Bitmap)>,
     vol_app: (String, String, f32), vol_tx: std::sync::mpsc::Sender<(String, String, f32)>,
-    arr: Option<Arraste>, partes: Vec<(usize, f32, f32)>, mudou_ordem: Instant, usado_em: Option<Instant>,
+    previas: Vec<previas::Previa>, arr: Option<Arraste>, partes: Vec<(usize, f32, f32)>, mudou_ordem: Instant, usado_em: Option<Instant>,
     nova: Option<(atualizar::Nova, bool)>, procurou: Option<Instant>, // versão nova e se já perguntou
     foco: HWND, original_ate: Option<Instant>, visivel: bool, filtro: Option<String>, inicio: Instant, resumo: String, tinha_rede: bool,
 }
@@ -216,37 +223,51 @@ impl App {
         let [ver_busca, ver_musica, ver_estado, ver_relogio] = [Op::MostraBusca, Op::MostraMusica, Op::MostraEstado, Op::MostraRelogio].map(|o| self.cfg.op(o) == 1);
         let botoes = if ver_busca { 3 } else { 1 };
         let hover = cor(0xFFFFFF, 0.13);
+        // Formatos: 0 cápsulas soltas, 1 uma peça só, 2 só os ícones, 3 de ponta a ponta.
+        let formato = self.cfg.op(Op::Formato);
+        let compacta = formato == 2;
+        let canto = PILULA / 2.0 * [1.0, 0.5, 0.16][self.cfg.op(Op::BarraCantos) as usize % 3];
         let y = (ALTURA - PILULA) / 2.0;
         let cy = ALTURA / 2.0;
 
         let (hora, data) = relogio();
-        let bat = self.bat.map(|b| b.0.to_string());
+        let bat = self.bat.map(|b| if compacta { String::new() } else { b.0.to_string() });
         let l_hora = t.medir(&hora, Fonte::Forte, 13.0, 90.0).0;
         let l_data = t.medir(&data, Fonte::Normal, 12.5, 90.0).0;
-        let l_bat = bat.as_ref().map_or(0.0, |b| 34.0 + t.medir(b, Fonte::Forte, 12.5, 40.0).0);
+        let l_bat = bat.as_ref().map_or(0.0, |b| if compacta { 30.0 } else { 34.0 + t.medir(b, Fonte::Forte, 12.5, 40.0).0 });
         // Botões dos apps em pixels inteiros: todos do mesmo tamanho, à mesma distância e com o ícone no centro.
-        let passo = (34.0 * eb).round() / eb;
-        let lado = passo - 2.0 / eb;
+        let largo = [31.0, 34.0, 41.0][self.cfg.op(Op::Espaco) as usize % 3];
+        let passo = (largo * eb).round() / eb;
+        let lado = ((largo.min(35.0) * eb).round() - 2.0) / eb;
+        let folga = ((passo - lado) / 2.0 * eb).floor() / eb;
         let topo = ((cy - lado / 2.0) * eb).round() / eb;
         let l_icone = { let n = (22.0 * eb).round(); (if (n - lado * eb).round() as i32 % 2 == 0 { n } else { n + 1.0 }) / eb };
         let w_apps = self.suave("apps".into(), 8.0 + passo * (botoes + self.grupos.len()) as f32 + 11.0);
         let l_tit = t.medir(&self.m.titulo, Fonte::Forte, 12.5, 130.0).0;
         let l_art = t.medir(&self.m.artista, Fonte::Normal, 12.0, 90.0).0;
-        let w_mus = self.suave("musica".into(), if self.m.ativa && ver_musica { 74.0 + l_tit + l_art + if l_art > 0.0 { 6.0 } else { 0.0 } } else { 0.0 });
+        let w_mus = self.suave("musica".into(), if self.m.ativa && ver_musica && compacta { 38.0 } else if self.m.ativa && ver_musica { 74.0 + l_tit + l_art + if l_art > 0.0 { 6.0 } else { 0.0 } } else { 0.0 });
         let w_est = 12.0 + 30.0 + 28.0 * 2.0 + l_bat + if self.som.chamada.is_some() { 32.0 } else { 0.0 };
-        let w_rel = 28.0 + l_hora + 8.0 + l_data;
+        let w_rel = if compacta { 28.0 + l_hora } else { 36.0 + l_hora + l_data };
         let baixa = self.wd.l.baixando.first().cloned().filter(|_| self.cfg.op(Op::Downloads) == 1);
-        let w_bai = self.suave("baixando".into(), if baixa.is_some() { 122.0 } else { 0.0 });
-        let total = w_apps + [(w_mus, w_mus > 1.0), (w_bai, w_bai > 1.0), (w_est, ver_estado), (w_rel, ver_relogio)].iter().map(|(w, v)| if *v { w + VAO } else { 0.0 }).sum::<f32>();
+        let w_bai = self.suave("baixando".into(), if baixa.is_some() { if compacta { 40.0 } else { 122.0 } } else { 0.0 });
+        // De quem são as notificações: até três ícones, um por cima do outro, e quantas são.
+        let (pilha, n_avisos) = if self.cfg.op(Op::Pilha) == 1 && self.cfg.op(Op::Avisos) < 2 { self.pilha_de_avisos() } else { (vec![], 0) };
+        let l_navisos = if n_avisos > 0 { t.medir(&n_avisos.to_string(), Fonte::Forte, 12.5, 60.0).0 } else { 0.0 };
+        let w_avi = self.suave("avisos".into(), if n_avisos > 0 { 16.0 + 24.0 + 15.0 * pilha.len().saturating_sub(1) as f32 + if compacta { 0.0 } else { 9.0 + l_navisos } } else { 0.0 });
+        let parte_nova = atualizar::PARTE.load(Ordering::Relaxed);
+        let rotulo = self.nova.as_ref().map(|n| if parte_nova < 0 { format!("Instalar {}", n.0.versao) } else { format!("{}%", parte_nova.min(100)) });
+        let l_rot = if compacta { 0.0 } else { rotulo.as_ref().map_or(0.0, |s| t.medir(s, Fonte::Forte, 12.5, 130.0).0 + 6.0) };
+        let w_nova = self.suave("versao".into(), if rotulo.is_some() { 38.0 + l_rot + if compacta { 0.0 } else { 4.0 } } else { 0.0 });
+        let total = w_apps + [(w_nova, w_nova > 1.0), (w_mus, w_mus > 1.0), (w_bai, w_bai > 1.0), (w_avi, w_avi > 1.0), (w_est, ver_estado), (w_rel, ver_relogio)].iter().map(|(w, v)| if *v { w + VAO } else { 0.0 }).sum::<f32>();
         // Os widgets ocupam o que sobra na largura da tela.
-        let caps = self.widgets_que_cabem(&t, self.sw as f32 / eb - 16.0 - total);
+        let caps = self.widgets_que_cabem(&t, if compacta { 0.0 } else { self.sw as f32 / eb - 16.0 - total });
         let largura_cap = |c: &[(&'static str, widgets::Bloco, f32)]| 8.0 + c.iter().map(|x| x.2).sum::<f32>();
         let w_wid = caps.iter().map(|c| largura_cap(c) + VAO).sum::<f32>();
         let total = total + w_wid;
         let meio = ((self.sw as f32 / eb - total) / 2.0).max(4.0);
         let inicio = self.suave("barra_x".into(), if self.cfg.op(Op::Lado) == 1 { 8.0 } else { meio });
         // Onde cada parte fica, na ordem escolhida. Ao trocar de ordem elas deslizam até o lugar novo.
-        let larguras = [w_apps, if w_mus > 1.0 { w_mus } else { 0.0 }, w_wid - VAO, if w_bai > 1.0 { w_bai } else { 0.0 }, if ver_estado { w_est } else { 0.0 }, if ver_relogio { w_rel } else { 0.0 }];
+        let larguras = [w_apps, if w_mus > 1.0 { w_mus } else { 0.0 }, w_wid - VAO, if w_bai > 1.0 { w_bai } else { 0.0 }, if ver_estado { w_est } else { 0.0 }, if ver_relogio { w_rel } else { 0.0 }, if w_nova > 1.0 { w_nova } else { 0.0 }, if w_avi > 1.0 { w_avi } else { 0.0 }];
         let mut lugar = vec![];
         let mut dx = 0.0;
         for p in self.cfg.ordem {
@@ -268,7 +289,11 @@ impl App {
         let v = self.v_barra.clone();
         let fundo = self.cfg.fundo();
         let chamada = self.som.chamada.is_some();
-        let pilula = |x: f32, w: f32| t.vidro(R::new(x, y, w, PILULA), PILULA / 2.0, v.as_ref(), fundo);
+        let pilula = |x: f32, w: f32| if formato == 0 { t.vidro(R::new(x, y, w, PILULA), canto, v.as_ref(), fundo) };
+        if formato == 3 { t.vidro(R::new(0.0, 0.0, self.sw as f32 / eb, ALTURA), 0.0, v.as_ref(), fundo); }
+        else if formato != 0 { t.vidro(R::new(inicio, y, (dx - VAO).max(PILULA), PILULA), canto, v.as_ref(), fundo); }
+        // Um risco fino separa as partes que ficam na mesma peça.
+        if formato != 0 { for l in &lugar { if l.1 > inicio + 1.0 { t.caixa(R::new(l.1 - VAO / 2.0 - 0.5, cy - 8.0, 1.0, 16.0), 0.0, LINHA); } } }
 
         for (parte, x, _) in lugar {
         let mut x = x;
@@ -276,10 +301,10 @@ impl App {
         // Sistema e apps
         0 => {
         pilula(x, w_apps);
-        t.recortar(R::new(x, 0.0, w_apps, ALTURA), PILULA / 2.0);
+        t.recortar(R::new(x, 0.0, w_apps, ALTURA), if formato == 3 { 0.0 } else { canto });
         let mut bx = ((x + 4.0) * eb).round() / eb;
         for (acao, g) in [(Acao::Iniciar, ""), (Acao::Busca, "\u{E721}"), (Acao::Tarefas, "\u{E7C4}")].into_iter().take(botoes) {
-            let r = R::new(bx + 1.0 / eb, topo, lado, lado);
+            let r = R::new(bx + folga, topo, lado, lado);
             self.botao(0, r, 10.0, cor(0, 0.0), hover, acao);
             if g.is_empty() {
                 let (mx, my, px) = (r.x + lado / 2.0, topo + lado / 2.0, |v: f32| (v * eb).round() / eb);
@@ -292,7 +317,7 @@ impl App {
         bx += (11.0 * eb).round() / eb;
         let mut lugares = vec![];
         for i in 0..self.grupos.len() {
-            let r = R::new(bx + 1.0 / eb, topo, lado, lado);
+            let r = R::new(bx + folga, topo, lado, lado);
             let meio = r.x + lado / 2.0;
             let (px, py) = ((meio * eb) as i32, if self.no_topo() { (ALTURA / 2.0 * eb) as i32 } else { self.sh - (ALTURA / 2.0 * eb) as i32 });
             lugares.extend(self.grupos[i].janelas.iter().map(|h| (h.0 as isize, px, py)));
@@ -313,13 +338,15 @@ impl App {
         }
         1 => {
             pilula(x, w_mus);
-            t.recortar(R::new(x, y, w_mus, PILULA), PILULA / 2.0);
-            self.botao(0, R::new(x, y, w_mus, PILULA), PILULA / 2.0, cor(0, 0.0), cor(0xFFFFFF, 0.08), Acao::Musica);
+            t.recortar(R::new(x, y, w_mus, PILULA), canto);
+            self.botao(0, R::new(x, y, w_mus, PILULA), canto, cor(0, 0.0), cor(0xFFFFFF, 0.08), Acao::Musica);
             let c = R::new(x + 6.0, cy - 13.0, 26.0, 26.0);
             self.capa_em(&t, c, 13.0);
+            if !compacta {
             t.texto(&self.m.titulo, R::new(x + 40.0, y, l_tit + 1.0, PILULA), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
             t.texto(&self.m.artista, R::new(x + 46.0 + l_tit, y, l_art + 1.0, PILULA), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
             self.ondas(&t, x + w_mus - 28.0, cy);
+            }
             t.soltar();
         }
         2 => for c in &caps {
@@ -330,15 +357,17 @@ impl App {
         },
         3 => {
             pilula(x, w_bai);
-            t.recortar(R::new(x, y, w_bai, PILULA), PILULA / 2.0);
-            self.botao(0, R::new(x, y, w_bai, PILULA), PILULA / 2.0, cor(0, 0.0), cor(0xFFFFFF, 0.08), Acao::Baixando);
+            t.recortar(R::new(x, y, w_bai, PILULA), canto);
+            self.botao(0, R::new(x, y, w_bai, PILULA), canto, cor(0, 0.0), cor(0xFFFFFF, 0.08), Acao::Baixando);
             if let Some(b) = &baixa {
                 let p = (x + 20.0, cy);
                 t.arco(p, 9.0, 3.0, 0.0, 1.0, LINHA);
                 match b.parte() { Some(f) => if f > 0.01 { t.arco(p, 9.0, 3.0, 0.0, f, REALCE) }, None => { let g = self.inicio.elapsed().as_secs_f32() % 2.0 / 2.0; t.arco(p, 9.0, 3.0, g, g + 0.25, REALCE); } }
+                if !compacta {
                 let s = match b.parte() { Some(f) => format!("{}%", (f * 100.0).round()), None => widgets::tamanho(b.tem as f64) };
                 t.texto(&s, R::new(x + 38.0, y + 4.0, 80.0, 17.0), Fonte::Forte, 12.0, Lado::Esq, BRANCO);
                 t.texto(&format!("{}/s", widgets::tamanho(b.vel)), R::new(x + 38.0, y + 18.0, 80.0, 16.0), Fonte::Normal, 10.5, Lado::Esq, SUAVE);
+                }
             }
             t.soltar();
         }
@@ -370,20 +399,54 @@ impl App {
             t.texto(txt, R::new(bx + 88.0, y, 40.0, PILULA), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
         }
         }
+        // Versão nova do Prisma: um clique mostra o que mudou e instala.
+        6 => {
+            pilula(x, w_nova);
+            let q = R::new(x + 4.0, y + 4.0, w_nova - 8.0, PILULA - 8.0);
+            t.recortar(q, canto);
+            let acao = Acao::Novidade;
+            self.botao(0, q, (canto - 4.0).max(2.0), midia::CORAL, cor(0xFFFFFF, 0.22), acao);
+            let i = R::new(x + 4.0, y, 30.0, PILULA);
+            if parte_nova >= 0 { t.arco((i.x + 15.0, cy), 8.0, 2.5, 0.0, 1.0, cor(0, 0.22)); if parte_nova > 1 { t.arco((i.x + 15.0, cy), 8.0, 2.5, 0.0, parte_nova.min(100) as f32 / 100.0, PRETO); } }
+            else { t.icone("\u{E896}", i, 14.0, ESCURO); }
+            if let Some(s) = rotulo.as_ref().filter(|_| !compacta) { t.texto(s, R::new(x + 34.0, y, l_rot, PILULA), Fonte::Forte, 12.5, Lado::Esq, ESCURO); }
+            t.soltar();
+        }
+        7 => {
+            pilula(x, w_avi);
+            t.recortar(R::new(x, y, w_avi, PILULA), canto);
+            self.botao(0, R::new(x, y, w_avi, PILULA), canto, cor(0, 0.0), cor(0xFFFFFF, 0.08), Acao::VerAvisos);
+            for (k, n) in pilha.iter().enumerate() {
+                let c = R::new(x + 8.0 + 15.0 * k as f32, cy - 12.0, 24.0, 24.0);
+                // O anel escuro separa um ícone do outro.
+                if k > 0 { t.caixa(c.folga(2.0), 14.0, cor(0x0B0B0C, 1.0)); }
+                match self.icone_do_aviso(n) { Some(b) => t.icone_app(&b, c.folga(-1.0)), None => { t.caixa(c, 12.0, cor(0xFFFFFF, 0.18)); t.icone("\u{EA8F}", c, 12.0, BRANCO); } }
+            }
+            if !compacta { t.texto(&n_avisos.to_string(), R::new(x + w_avi - 8.0 - l_navisos, y, l_navisos + 2.0, PILULA), Fonte::Forte, 12.5, Lado::Esq, BRANCO); }
+            t.soltar();
+        }
         // Relógio
         _ => {
         pilula(x, w_rel);
-        self.botao(0, R::new(x, y, w_rel, PILULA), PILULA / 2.0, cor(0, 0.0), cor(0xFFFFFF, 0.08), Acao::Relogio);
+        self.botao(0, R::new(x, y, w_rel, PILULA), canto, cor(0, 0.0), cor(0xFFFFFF, 0.08), Acao::Relogio);
         t.texto(&hora, R::new(x + 14.0, y, l_hora + 2.0, PILULA), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
-        t.texto(&data, R::new(x + 22.0 + l_hora, y, l_data + 2.0, PILULA), Fonte::Normal, 12.5, Lado::Esq, SUAVE);
+        if !compacta { t.texto(&data, R::new(x + 22.0 + l_hora, y, l_data + 2.0, PILULA), Fonte::Normal, 12.5, Lado::Esq, SUAVE); }
         // Ponto: há notificações que você ainda não viu.
-        if self.wd.x.nao_vistos > 0 { t.caixa(R::new(x + w_rel - 11.0, y + 5.0, 6.0, 6.0), 3.0, REALCE); }
+        if self.wd.x.nao_vistos > 0 && n_avisos == 0 { t.caixa(R::new(x + w_rel - 11.0, y + 5.0, 6.0, 6.0), 3.0, REALCE); }
         }
         }
         }
         t.terminar();
         let some = (self.barra.h as f32 * recuo) as i32;
         self.barra.mostrar(0, if self.no_topo() { -some } else { self.sh - self.barra.h + some }, 1.0);
+    }
+
+    /// Uma notificação por programa, da mais nova para a mais velha, e o total.
+    fn pilha_de_avisos(&self) -> (Vec<avisos::Notif>, usize) {
+        let l = avisos::LISTA.lock().unwrap();
+        let mut v: Vec<avisos::Notif> = vec![];
+        for n in l.iter() { if v.len() < 3 && !v.iter().any(|x| x.aumid == n.aumid) { v.push(n.clone()); } }
+        (v, l.len())
     }
 
     // ---------- Arrastar partes da barra ----------
@@ -434,7 +497,10 @@ impl App {
 
     fn capa_em(&mut self, t: &Tela, r: R, raio: f32) {
         // Reduzida antes, com o mesmo filtro dos ícones: encolher na hora serrilha.
-        let Some(i) = self.m.capa.clone() else { return t.caixa(r, raio, self.m.cor) };
+        let Some(i) = self.m.capa.clone() else {
+            t.caixa(r, raio, self.m.cor);
+            return t.icone("\u{E8D6}", r, r.w * 0.46, cor(0x0B0B0C, 0.75));
+        };
         let n = (r.w.max(r.h) * t.escala_atual()).round() as u32;
         if n >= i.w.min(i.h) { if let Some(b) = self.bitmap_capa() { t.imagem_redonda(&b, r, raio); } return; }
         self.capinhas.retain(|c| Arc::ptr_eq(&c.0, &i));
@@ -443,6 +509,19 @@ impl App {
             self.capinhas.push((i, n, b));
         }
         if let Some(c) = self.capinhas.iter().find(|c| c.1 == n) { t.imagem_redonda(&c.2, r, raio); }
+    }
+    /// Sem capa do site, usa a imagem do próprio vídeo. Verdadeiro quando chegou uma nova.
+    fn por_video(&mut self) -> bool {
+        if !self.m.ativa || self.cfg.op(Op::Video) == 0 { video::esquecer(); if self.do_video { self.m.capa = None; } self.do_video = false; return false; }
+        // A mídia acabou de ser lida e trouxe a capa de verdade.
+        if self.m.capa.is_some() && !self.do_video { video::pedir("", "", 0); return false; }
+        let perto = self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Musica) || matches!(self.ilha.modo, ilha::Modo::Aberta | ilha::Modo::Aviso(Aviso::Faixa));
+        let na_barra = self.visivel && !self.recolhida && self.cfg.op(Op::MostraMusica) == 1;
+        video::pedir(&self.m.titulo, &self.m.app, if !self.m.tocando { 0 } else if perto { 2 } else { na_barra as u8 });
+        let Some(q) = video::quadro(&self.m.titulo) else { self.do_video = false; return false };
+        let nova = self.m.capa.as_ref().is_none_or(|c| !Arc::ptr_eq(c, &q.img));
+        (self.m.capa, self.m.cor, self.do_video) = (Some(q.img), q.cor, true);
+        nova
     }
     /// Barrinhas que dançam enquanto toca.
     fn ondas(&self, t: &Tela, x: f32, cy: f32) {
@@ -465,8 +544,7 @@ impl App {
     }
     fn bitmap_capa(&mut self) -> Option<ID2D1Bitmap> {
         let i = self.m.capa.as_ref()?;
-        let id = Arc::as_ptr(i) as usize;
-        if self.capa.as_ref().is_none_or(|c| c.0 != id) { self.capa = Some((id, self.tela.bitmap(i)?)); }
+        if self.capa.as_ref().is_none_or(|c| !Arc::ptr_eq(&c.0, i)) { self.capa = Some((i.clone(), self.tela.bitmap(i)?)); }
         self.capa.as_ref().map(|c| c.1.clone())
     }
 
@@ -474,7 +552,7 @@ impl App {
 
     fn abrir_painel(&mut self, tipo: Tipo, centro: f32) {
         // Clicar de novo no mesmo botão fecha.
-        if self.painel.as_ref().is_some_and(|p| p.fechando.is_none() && std::mem::discriminant(&p.tipo) == std::mem::discriminant(&tipo) && !matches!(tipo, Tipo::Menu(_)) && (p.tipo == tipo || !matches!(tipo, Tipo::Cartao(_)))) {
+        if self.painel.as_ref().is_some_and(|p| p.fechando.is_none() && std::mem::discriminant(&p.tipo) == std::mem::discriminant(&tipo) && !matches!(tipo, Tipo::Menu(_)) && (p.tipo == tipo || !matches!(tipo, Tipo::Cartao(_) | Tipo::Previas(_)))) {
             return self.fechar_painel();
         }
         if !matches!(tipo, Tipo::Menu(_)) { self.esconder_lancador(); }
@@ -484,11 +562,15 @@ impl App {
             Tipo::Musica => self.tamanho_musica(),
             Tipo::Rapido => self.tamanho_rapido(),
             Tipo::Chamada => (340.0, self.altura_chamada()),
+            Tipo::Versao => self.tamanho_versao(),
+            Tipo::Previas(c) => self.tamanho_previas(c),
             Tipo::Menu(i) => (276.0, 12.0 + 34.0 * i.len() as f32),
             // Em telas baixas, a lista de notificações encolhe.
             Tipo::Cartao(c) => { let (w, h) = c.tamanho(); (w, h.min(self.sh as f32 / self.esc - self.altura_barra() - 14.0)) }
         };
+        self.soltar_previas();
         if tipo == Tipo::Chamada {
+            self.wd.x.rola_som = 0.0;
             self.medidores = som::medidores();
             unsafe { SetTimer(Some(self.barra.hwnd), T_RITMO, 50, None); } // medidores mais fluidos
         }
@@ -498,19 +580,23 @@ impl App {
             unsafe { let _ = ShowWindow(self.sup.hwnd, SW_HIDE); let _ = DwmFlush(); }
         }
         let (x, y) = self.posicao_painel(centro, w, h);
+        // O aviso de versão nova chega sozinho: não pode tirar o teclado do que você está usando.
+        let quieto = tipo == Tipo::Versao;
         let vidro = vidro::capturar((x * self.esc) as i32, (y * self.esc) as i32, px(w), px(h)).and_then(|f| Vidro::novo(&self.tela, &f, self.esc, self.cfg.raio()));
         let _ = self.sup.redimensionar(px(w), px(h));
         self.painel = Some(Painel { tipo, centro, w, h, inicio: Instant::now(), fechando: None, vidro, mexia: false });
         self.fundos[1] = None;
         self.anim.retain(|k, _| !k.starts_with("h1") && !k.starts_with("p1"));
         self.pedir_fontes();
+        if let Some(Tipo::Previas(c)) = self.painel.as_ref().map(|p| p.tipo.clone()) { self.registrar_previas(&c); }
         self.desenhar_painel();
         self.mover_painel(true);
         self.pedir(1);
         unsafe {
             let _ = ShowWindow(self.sup.hwnd, SW_SHOWNA);
-            let _ = SetForegroundWindow(self.sup.hwnd);
+            if !quieto { let _ = SetForegroundWindow(self.sup.hwnd); }
         }
+        self.mover_painel(true); // as miniaturas voltam para cima do painel
     }
     fn posicao_painel(&self, centro: f32, w: f32, h: f32) -> (f32, f32) {
         let larg = self.sw as f32 / self.esc;
@@ -531,7 +617,7 @@ impl App {
         let c = R::new(SOMBRA, SOMBRA, w, h);
         t.comecar(&self.sup, self.esc);
         let raio = if matches!(tipo, Tipo::Menu(_)) { 16.0 } else { 26.0 };
-        if tipo == Tipo::Musica && self.cfg.op(Op::PainelMusica) == 0 { t.sombra(c, self.canto(raio)); } else { self.fundo_vidro(1, &t, c, raio, v.as_ref()); }
+        if tipo == Tipo::Versao || tipo == Tipo::Musica && self.cfg.op(Op::PainelMusica) == 0 { t.sombra(c, self.canto(raio)); } else { self.fundo_vidro(1, &t, c, raio, v.as_ref()); }
         match tipo {
             // O cartão usa a cor da capa, não o tema.
             Tipo::Musica => {
@@ -554,7 +640,9 @@ impl App {
             }
             Tipo::Rapido => match self.cfg.op(Op::Rapido) { 1 => self.rapido_blocos(&t, c), 2 => self.rapido_medidores(&t, c), _ => self.painel_rapido(&t, c) },
             Tipo::Chamada => self.painel_chamada(&t, c),
+            Tipo::Versao => { t.cru(true); self.cartao_versao(&t, c, v.as_ref()); t.cru(false); }
             Tipo::Cartao(k) => self.desenhar_cartao(&t, c, k),
+            Tipo::Previas(k) => self.desenhar_previas(&t, c, &k),
             Tipo::Menu(itens) => {
                 for (i, it) in itens.into_iter().enumerate() {
                     self.linha(&t, R::new(c.x + 6.0, c.y + 6.0 + 34.0 * i as f32, w - 12.0, 34.0), it.icone, BRANCO, &it.nome, it.atalho, it.acao);
@@ -587,7 +675,9 @@ impl App {
         let mexe = p.fechando.is_some() || p.inicio.elapsed() < Duration::from_millis(300);
         if mexe || p.mexia || desenhou {
             let (x, y) = self.posicao_painel(p.centro, p.w, p.h);
-            self.sup.mostrar((x * self.esc) as i32, ((y + dy) * self.esc) as i32, alfa);
+            let (px, py) = ((x * self.esc) as i32, ((y + dy) * self.esc) as i32);
+            self.sup.mostrar(px, py, alfa);
+            self.mover_previas(px, py, p.fechando.is_none() && alfa > 0.6);
         }
         if let Some(p) = &mut self.painel { p.mexia = mexe; }
         mexe
@@ -666,7 +756,8 @@ impl App {
         let tr = R::new(x, c.y + 360.0, c.w - 48.0, 7.0);
         let arrastando = self.apertando(1, &Acao::Posicao);
         let f = if arrastando { self.arraste } else if m.dur > 0.0 { (m.agora() / m.dur) as f32 } else { 0.0 };
-        t.caixa(tr, 3.5, cor(0, 0.24));
+        // Lives e alguns sites não informam a duração: sem ela a linha não diz nada.
+        if m.dur > 0.0 { t.caixa(tr, 3.5, cor(0, 0.24)); }
         if f > 0.0 { t.caixa(R::new(tr.x, tr.y, (tr.w * f).max(7.0), 7.0), 3.5, PRETO); }
         if m.dur > 0.0 {
             self.alvos[1].push((R::new(tr.x, tr.y - 8.0, tr.w, 23.0), Acao::Posicao));
@@ -749,6 +840,7 @@ impl App {
             self.quente[j] = self.animando;
             segue |= self.animando | match j { 1 => self.mover_painel(desenha), 3 => self.mover_lancador(desenha), _ => false };
         }
+        if !matches!(self.painel, Some(Painel { tipo: Tipo::Previas(_), .. })) { self.soltar_previas(); }
         if !segue && self.suja.get() == [false; 5] {
             self.correndo.set(false);
             ANIMANDO.store(false, Ordering::Release);
@@ -835,6 +927,7 @@ impl App {
             let b = if modo == 0 { self.barra.h } else { 0 };
             if self.no_topo() { sistema::definir_area(b, self.sh); } else { sistema::definir_area(0, self.sh - b); }
         }
+        self.conferir_previas();
         self.conferir_auto();
         self.conferir_versao();
         // Alguns segundos depois de abrir, oferece voltar ao ponto em que você parou.
@@ -880,7 +973,11 @@ impl App {
             i("\u{E737}", "Espaços", "Win+Alt+1…9", Acao::Widget("espacos")),
             i("\u{E7A7}", "Desfazer organização", "Ctrl+Alt+Z", Acao::Desfazer),
             i(if self.auto.ligado { "\u{E73E}" } else { "\u{F0E2}" }, "Janelas automáticas", "Ctrl+Alt+G", Acao::Auto),
-            i("\u{E8A9}", "Espaços", "Win+Alt+E", Acao::Launcher(3)),
+            i("\u{E809}", "Roda de janelas", "Win+Alt+W", Acao::Ferramenta("roda")),
+            i("\u{E8D2}", "Copiar texto da tela", "Win+Alt+O", Acao::Ferramenta("texto")),
+            i("\u{EF3C}", "Conta-gotas", "Win+Alt+P", Acao::Ferramenta("cor")),
+            i("\u{E77F}", "Copiados", "Win+Alt+V", Acao::Widget("transferencia")),
+            i(if self.wd.t.acordado { "\u{E73E}" } else { "\u{EC32}" }, "Manter o PC acordado", "", Acao::Widget("acordado")),
             i("\u{E8B9}", "Abrir vídeo ou foto", "", Acao::AbrirArquivo),
             i("\u{E720}", "Som e chamada", "", Acao::Chamada),
             i("\u{F246}", "Escolher widgets", "", Acao::Launcher(2)),
@@ -951,6 +1048,23 @@ impl App {
             Acao::Auto => { self.fechar_painel(); self.alternar_auto(); }
             Acao::VerAtalhos => self.mostrar_atalhos(),
             Acao::Atualizar => self.atualizar(),
+            Acao::Novidade => self.mostrar_versao(),
+            Acao::FecharPainel => self.fechar_painel(),
+            Acao::Desligar => if let Some(c) = self.som.chamada.clone() {
+                let hs = self.grupos.iter().filter(|g| g.chave == c.chave).flat_map(|g| g.janelas.iter().map(|h| h.0 as isize)).collect();
+                self.recado_curto("\u{E778}", "Desligando...");
+                desligar::desligar(hs, c.chave.clone(), move |ok| correio::enviar(correio::Carta::Desligou(ok, c.chave, c.caminho)));
+            },
+            Acao::CopiarCodigo => self.copiar_codigo(),
+            Acao::VerAvisos => self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Dia), centro),
+            Acao::Janela(h) => { self.fechar_painel(); self.mover_previas(0, 0, false); sistema::ativar(HWND(h as *mut _)); }
+            Acao::FecharJanela(h) => unsafe { let _ = PostMessageW(Some(HWND(h as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0)); },
+            Acao::Admin(s) => { self.fechar_painel(); sistema::abrir_como(&s, true); }
+            Acao::MinimizarJanelas(k) => {
+                self.fechar_painel();
+                for h in self.grupos.iter().filter(|g| g.chave == k).flat_map(|g| &g.janelas) { unsafe { let _ = ShowWindowAsync(*h, SW_MINIMIZE); } }
+            }
+            Acao::Ferramenta(f) => self.abrir_ferramenta(f),
             Acao::Baixando => self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Baixando), centro),
             Acao::Ilha if self.ilha.modo == ilha::Modo::Aviso(Aviso::Codigo) => self.copiar_codigo(),
             Acao::Ilha if self.ilha.modo == ilha::Modo::Aviso(Aviso::Notif) => if let Some(n) = self.ilha.soltar_notif() { avisos::abrir(&n); self.atualizar_ilha(); },
@@ -1010,6 +1124,7 @@ impl App {
             Acao::Abrir(s) => { self.fechar_painel(); self.fechar_lancador(); sistema::abrir(&s); }
             Acao::FecharJanelas(k) => {
                 self.fechar_painel();
+                self.fechar_lancador();
                 for h in self.grupos.iter().filter(|g| g.chave == k).flat_map(|g| &g.janelas) {
                     unsafe { let _ = PostMessageW(Some(*h), WM_CLOSE, WPARAM(0), LPARAM(0)); }
                 }
@@ -1033,6 +1148,7 @@ impl App {
         match g.janelas.as_slice() {
             [] => sistema::abrir(&g.abrir),
             [h] if *h == self.foco => unsafe { let _ = ShowWindowAsync(*h, SW_MINIMIZE); },
+            js if js.len() > 1 && self.cfg.op(Op::Previas) == 1 => { let k = g.chave.clone(); let c = self.centro(&Acao::App(i)); self.abrir_painel(Tipo::Previas(k), c); }
             // Várias janelas: cada clique passa para a seguinte (a lista vem da frente para trás).
             js => sistema::ativar(if js.contains(&self.foco) { js[js.len() - 1] } else { js[0] }),
         }
@@ -1072,6 +1188,8 @@ impl App {
                     self.atualizar_recuo();
                     self.tique();
                     if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Chamada) { self.pedir(1); }
+                    if self.por_video() { self.pedir(0); if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Musica) { self.pedir(1); } }
+                    if atualizar::PARTE.load(Ordering::Relaxed) >= 0 { self.pedir(0); if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Versao) { self.pedir(1); } }
                     if self.m.tocando {
                         if self.tem("letra") && !self.wd.x.letra.is_empty() { self.conferir_widgets(); }
                         if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Cartao(cartoes::Cartao::Letra)) { self.pedir(1); }
@@ -1084,6 +1202,8 @@ impl App {
             WM_QUADRO => self.redesenhar(),
             WM_MIDIA => {
                 let velho = std::mem::replace(&mut self.m, self.midia.estado.lock().unwrap().clone());
+                self.do_video = false;
+                self.por_video();
                 let igual = velho.ativa == self.m.ativa && velho.tocando == self.m.tocando && velho.titulo == self.m.titulo && velho.artista == self.m.artista && velho.capa.is_some() == self.m.capa.is_some();
                 if !self.m.ativa && self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Musica) { self.fechar_painel(); }
                 if self.m.titulo != velho.titulo || self.m.artista != velho.artista { self.buscar_letra(); }
@@ -1119,7 +1239,7 @@ impl App {
                 }
             }
             WM_FONTES => self.receber_fontes(),
-            WM_CODIGO => if let Some(c) = avisos::CHEGOU.lock().unwrap().take() { self.wd.x.codigo = Some(c); self.avisar(Aviso::Codigo); },
+            WM_CODIGO => if let Some((c, n)) = avisos::CHEGOU.lock().unwrap().take() { self.icone_do_aviso(&n); (self.wd.x.codigo, self.wd.x.codigo_de) = (Some(c), n); self.avisar(Aviso::Codigo); },
             WM_VOLUME => {
                 let v = *self.vol_lido.lock().unwrap();
                 // Enquanto você arrasta, vale o que a barra mostra, não o eco dela.
@@ -1140,9 +1260,11 @@ impl App {
                 n => self.trocar(n),
             },
             WM_COMANDO => match COMANDOS.get(wp.0) {
+                Some(&"copiou") => { let s = widgets::colado().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" "); self.recado("\u{E8C8}", &format!("Copiado: {s}"), false); }
+                Some(&"sem-texto") => self.recado_curto("\u{E783}", "Nenhum texto encontrado"),
                 Some(&"menu") => self.menu_geral(self.sw as f32 / self.esc / 2.0),
                 Some(c) => {
-                    let a = match *c { "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => { self.lanc.secao = 1; Acao::Launcher(1) } "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), "espacos" => Acao::Launcher(3), "retomar" => Acao::Responder(1), "auto" => Acao::Auto, "atualizar" => Acao::Atualizar, "relogio" => Acao::Relogio, "busca" => Acao::Launcher(4), _ => Acao::Sair };
+                    let a = match *c { "copias" => Acao::Widget("transferencia"), "roda" => Acao::Ferramenta("roda"), "texto" => Acao::Ferramenta("texto"), "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => { self.lanc.secao = 1; Acao::Launcher(1) } "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), "espacos" => Acao::Launcher(3), "retomar" => Acao::Responder(1), "auto" => Acao::Auto, "atualizar" => Acao::Atualizar, "relogio" => Acao::Relogio, "busca" => Acao::Launcher(4), _ => Acao::Sair };
                     self.executar(a)
                 }
                 None => if let Some(w) = wp.0.checked_sub(100).and_then(|i| widgets::TODOS.get(i)) && w.cartao.is_some() { self.executar(Acao::Widget(w.id)) },
@@ -1180,7 +1302,14 @@ impl App {
                 Some(Acao::App(i)) => {
                     let g = &self.grupos[i];
                     let mut v = vec![Item { icone: "\u{E8A7}", nome: format!("Abrir {}", g.nome), atalho: "", acao: Acao::Abrir(g.abrir.clone()) }];
+                    // Atalho ou programa comum; os da Store não têm um arquivo para mostrar nem abrem como administrador.
+                    if std::path::Path::new(&g.abrir).is_file() {
+                        v.push(Item { icone: "\u{E7EF}", nome: "Executar como administrador".into(), atalho: "", acao: Acao::Admin(g.abrir.clone()) });
+                        v.push(Item { icone: "\u{E838}", nome: "Abrir o local do arquivo".into(), atalho: "", acao: Acao::Mostrar(g.abrir.clone()) });
+                    }
                     if !g.janelas.is_empty() {
+                        if g.janelas.len() > 1 { v.push(Item { icone: "\u{E7C4}", nome: "Ver as janelas".into(), atalho: "", acao: Acao::App(i) }); }
+                        v.push(Item { icone: "\u{E921}", nome: "Minimizar".into(), atalho: "", acao: Acao::MinimizarJanelas(g.chave.clone()) });
                         let nome = if g.janelas.len() > 1 { "Fechar todas as janelas" } else { "Fechar janela" };
                         v.push(Item { icone: "\u{E711}", nome: nome.into(), atalho: "", acao: Acao::FecharJanelas(g.chave.clone()) });
                     }
@@ -1200,6 +1329,8 @@ impl App {
                     self.pedir(1);
                     return true;
                 }
+                if j == 1 && self.cartao_aberto() == Some(cartoes::Cartao::Copias) { self.wd.x.rola_copias = (self.wd.x.rola_copias - passos * 72.0).max(0.0); self.pedir(1); return true; }
+                if j == 1 && self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Chamada) && self.sobra_som() > 0.0 { self.wd.x.rola_som = (self.wd.x.rola_som - passos * 40.0).clamp(0.0, self.sobra_som()); self.pedir(1); return true; }
                 if j == 1 && self.cartao_aberto() == Some(cartoes::Cartao::Dia) { self.wd.x.rola_avisos = (self.wd.x.rola_avisos - passos * 58.0).max(0.0); self.pedir(1); return true; }
                 // Sobre um aplicativo, muda só o volume dele.
                 if j == 0 && self.cfg.op(Op::VolumeApp) == 1 && let Some((0, mx, my)) = self.mouse && let Some(Acao::App(i)) = self.alvo(0, mx, my) && let Some(g) = self.grupos.get(i) && !g.janelas.is_empty() {
@@ -1236,6 +1367,7 @@ impl App {
             0 => return self.retomar_ontem(),
             1..=9 => return self.abrir_espaco(n - 1),
             10 => Cartao::Notas, 11 => Cartao::Relogio, 12 => Cartao::Agenda, 13 => Cartao::Tarefas, 14 => Cartao::Calculadora,
+            19 => return self.abrir_ferramenta("roda"), 21 => return self.abrir_ferramenta("texto"), 22 => return self.abrir_ferramenta("cor"), 20 => Cartao::Copias,
             15 => return self.trocar_lugar(-1), 16 => return self.trocar_lugar(1), 17 => return self.proxima_disposicao(),
             _ => return self.executar(Acao::Launcher(3)),
         };
@@ -1249,9 +1381,9 @@ impl App {
         use correio::Carta;
         match c {
             Carta::Recado(g, s) => self.recado(g, &s, false),
-            Carta::Nova(n, pedido) => { self.nova = Some((n, false)); if pedido { self.atualizar(); } else { self.conferir_versao(); } }
-            Carta::Trocado(exe) => if atualizar::reabrir(&exe) { self.executar(Acao::Sair); } else { self.recado("\u{E783}", "A versão nova não abriu; a anterior continua", false); },
-            Carta::NaoTrocou(e) => self.recado("\u{E783}", e, false),
+            Carta::Nova(n, pedido) => self.chegou_versao(n, pedido),
+            Carta::Trocado(exe) => if atualizar::reabrir(&exe) { self.executar(Acao::Sair); } else { self.recado("\u{E783}", "A versão nova não abriu; a anterior continua", false); atualizar::PARTE.store(-1, Ordering::Relaxed); },
+            Carta::NaoTrocou(e) => { atualizar::PARTE.store(-1, Ordering::Relaxed); self.pedir(0); self.pedir(1); self.recado("\u{E783}", e, false); }
             Carta::Notif(n) => self.notificar(n),
             Carta::Avisos(novas) => {
                 let aberto = self.cartao_aberto() == Some(cartoes::Cartao::Dia);
@@ -1264,6 +1396,8 @@ impl App {
             // O programa não está tocando nada: a roda volta a mudar o volume geral.
             Carta::SemVolume(d) => { sistema::mudar_volume(self.vol.0 + d / 2.0); self.vol = sistema::volume(); self.avisar(Aviso::Volume); }
             Carta::Letra(k, v) => if k == self.letra && self.wd.x.letra.is_empty() { self.wd.x.letra = v; self.pedir_quadro(); },
+            Carta::Desligou(true, ..) => { self.fechar_painel(); self.recado_curto("\u{E778}", "Chamada desligada"); }
+            Carta::Desligou(false, chave, caminho) => { self.executar(Acao::IrPara(chave, caminho)); self.recado("\u{E783}", "Desligue pela janela do programa", false); }
             Carta::Aprendi(a, c) => self.aprender(&a, &c),
         }
     }
@@ -1338,6 +1472,7 @@ fn main() -> Result<()> {
         ["--vigia", pid, anim] => { unsafe { let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); } vigiar(pid.parse().unwrap_or(0), *anim == "1"); return Ok(()); }
         ["--abrir"] => return visor::abrir(None),
         [arq] if std::path::Path::new(arq).is_file() => return visor::abrir(std::path::absolute(arq).ok()),
+        ["--ferramenta", tipo, h] => return ferramentas::abrir(tipo, h.parse().unwrap_or(0)),
         ["--restaurar"] => { devolver(true); return Ok(()); }
         [c] if c.starts_with("--") => {
             // Controla o Prisma que já está aberto: --rapido, --organizar, --sair, --widget=clima...
@@ -1419,11 +1554,11 @@ fn main() -> Result<()> {
         enumera: Default::default(), fixados: sistema::fixados(), grupos: vec![], icones: Default::default(),
         midia, m: Estado::default(), capa: None, vol: sistema::volume(), bat: None, rede,
         suja: Cell::new([true; 5]), quente: [false; 5], correndo: Cell::new(false), ultimo: Cell::new(Instant::now()), passo: 0.26, passos_mola: 2, resto_mola: 0.0, dt: 0.0156,
-        fundos: Default::default(), sob: None, carregador, capinhas: vec![], wd, tom: None, realce_antes: None, papel_pronto: Default::default(), vol_lido, vol_meu: Instant::now() - Duration::from_secs(1),
+        fundos: Default::default(), sob: None, carregador, capinhas: vec![], do_video: false, wd, tom: None, realce_antes: None, papel_pronto: Default::default(), vol_lido, vol_meu: Instant::now() - Duration::from_secs(1),
         lanc, apps, troca, anim_windows, livre: false, recolhida: false, recolher_em: Instant::now() + Duration::from_secs(2),
         alvos: Default::default(), mouse: None, apertado: None, arraste: 0.0, anim: Default::default(), animando: false,
         esp: espacos::Espacos::ler(), nt, auto: Default::default(), letra: Default::default(), ver_letra: false, papel_img: None, capa_fundo: None,
-        vol_app: Default::default(), vol_tx: som::volume_dos_apps(), arr: None, partes: vec![], mudou_ordem: Instant::now() - Duration::from_secs(1), usado_em: None, nova: None, procurou: None,
+        vol_app: Default::default(), vol_tx: som::volume_dos_apps(), previas: vec![], arr: None, partes: vec![], mudou_ordem: Instant::now() - Duration::from_secs(1), usado_em: None, nova: None, procurou: None,
         foco: HWND::default(), original_ate: None, visivel: false,
         filtro: args.iter().position(|a| *a == "--filtro").and_then(|i| args.get(i + 1)).map(|s| s.to_string()), inicio: Instant::now(), resumo: String::new(), tinha_rede: true,
     };

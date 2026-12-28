@@ -3,7 +3,7 @@
 use super::*;
 
 pub const LARG: f32 = 480.0; // área máxima da janela
-pub const ALT: f32 = 170.0;
+pub const ALT: f32 = 200.0;
 const DURACAO_AVISO: Duration = Duration::from_millis(3200);
 const DURACAO_NOTIF: Duration = Duration::from_secs(5);
 const ESPERA_ABRIR: Duration = Duration::from_millis(250); // evita abrir só de passar o mouse
@@ -91,6 +91,7 @@ impl App {
             i.dentro = None;
             if agora >= i.fecha_em { i.aberta = false; }
         }
+        if dentro && let Some((Aviso::Codigo, ate)) = &mut i.aviso { *ate = (*ate).max(agora + Duration::from_millis(1500)); }
         // Com o mouse em cima, a notificação espera.
         if dentro && let Some((Aviso::Notif, ate)) = &mut i.aviso { *ate = (*ate).max(agora + Duration::from_millis(1500)); i.aberta = false; }
         if let Some((a, ate)) = i.aviso && agora >= ate { i.aviso = None; if a == Aviso::Notif { i.fila.pop_front(); } }
@@ -125,13 +126,17 @@ impl App {
             Modo::Nada => (60.0, 0.0, 0.0),
             Modo::Fio => (96.0, 5.0, 0.0),
             Modo::Aviso(Aviso::Faixa) => (300.0, 46.0, 7.0),
-            Modo::Aviso(Aviso::Recado | Aviso::Curto | Aviso::Codigo) => (280.0, 42.0, 7.0),
+            Modo::Aviso(Aviso::Recado | Aviso::Curto) => (280.0, 42.0, 7.0),
+            Modo::Aviso(Aviso::Codigo) => (340.0, 176.0, 7.0),
             Modo::Aviso(Aviso::Notif) => (380.0, 66.0, 7.0),
             Modo::Aviso(_) => (236.0, 38.0, 7.0),
             Modo::Pergunta => (self.largura_pergunta(), 52.0, 7.0),
             // Lives não informam duração: sem a linha do tempo, a ilha fica mais baixa.
             Modo::Aberta => (360.0, if self.m.dur > 0.0 { 142.0 } else { 122.0 } + if self.wd.x.letra.is_empty() { 0.0 } else { 26.0 }, 7.0),
         };
+        // Entalhe: colada no topo, com os cantos só embaixo.
+        let entalhe = self.cfg.op(Op::IlhaForma) == 1;
+        let y = if entalhe { 0.0 } else { y };
         let (n, mv, topo) = (self.passos_mola, self.cfg.op(Op::Movimento), self.topo_ilha());
         let i = &mut self.ilha;
         if modo == Modo::Nada && !i.na_tela { return; }
@@ -153,15 +158,16 @@ impl App {
             t.caixa(r, raio, cor(0x222327, 0.9));
             t.caixa(r.folga(-1.5), raio, self.m.cor);
         } else {
-            t.vidro(r, raio, v.as_ref(), cor(0x050506, 0.80));
+            t.vidro(if entalhe { R::new(r.x, r.y - 40.0, r.w, r.h + 40.0) } else { r }, raio, v.as_ref(), cor(0x050506, 0.80));
         }
         self.alvos[2].push((r, Acao::Ilha));
         let a = self.suave("ilha".into(), 1.0);
         if !matches!(modo, Modo::Nada | Modo::Fio) {
-            t.recortar_suave(r, raio, a);
+            if entalhe { t.recortar_suave(R::new(r.x, r.y - 40.0, r.w, r.h + 40.0), raio, a); } else { t.recortar_suave(r, raio, a); }
             match modo {
                 Modo::Aviso(Aviso::Faixa) => self.ilha_faixa(&t, r),
                 Modo::Aviso(Aviso::Notif) => self.ilha_notif(&t, r),
+                Modo::Aviso(Aviso::Codigo) => self.ilha_codigo(&t, r),
                 Modo::Aviso(x) => self.ilha_aviso(&t, r, x),
                 Modo::Pergunta => self.ilha_pergunta(&t, r),
                 _ => self.ilha_aberta(&t, r),
@@ -233,11 +239,6 @@ impl App {
                 t.icone(self.wd.recado.0, i, 16.0, REALCE);
                 t.texto(&self.wd.recado.1.clone(), meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
             }
-            Aviso::Codigo => {
-                t.icone("\u{E8D7}", i, 16.0, REALCE);
-                t.texto(&self.wd.x.codigo.clone().unwrap_or_default(), meio, Fonte::Forte, 15.0, Lado::Esq, BRANCO);
-                t.texto("clique para copiar", meio, Fonte::Normal, 12.0, Lado::Dir, SUAVE);
-            }
             Aviso::Chamada => {
                 let nome = self.som.chamada.as_ref().map(|c| c.nome.clone()).unwrap_or_default();
                 t.icone("\u{E720}", i, 16.0, verde);
@@ -250,6 +251,30 @@ impl App {
                 t.texto(if ok { "Conectado à internet" } else { "Sem internet" }, meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
             }
         }
+    }
+
+    /// Quem mandou, cada número no seu lugar e o botão de copiar.
+    fn ilha_codigo(&mut self, t: &Tela, r: R) {
+        let (cod, n) = (self.wd.x.codigo.clone().unwrap_or_default(), self.wd.x.codigo_de.clone());
+        let i = R::new(r.x + 18.0, r.y + 14.0, 34.0, 34.0);
+        match self.icone_do_aviso(&n) { Some(b) => t.icone_app(&b, i), None => { t.caixa(i, 11.0, cor(0xFFFFFF, 0.12)); t.icone("\u{E8D7}", i, 17.0, REALCE); } }
+        let app = if n.app.is_empty() || n.app == n.titulo { "Código de verificação" } else { &n.app };
+        t.texto(&n.titulo, R::new(r.x + 62.0, r.y + 13.0, r.w - 80.0, 20.0), Fonte::Forte, 14.0, Lado::Esq, BRANCO);
+        t.texto(app, R::new(r.x + 62.0, r.y + 32.0, r.w - 80.0, 17.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        let k = cod.chars().count().max(1);
+        let (vao, meio) = (6.0, 12.0);
+        let l = ((r.w - 36.0 - meio - vao * (k - 1) as f32) / k as f32).clamp(1.0, 42.0);
+        let mut x = r.x + (r.w - l * k as f32 - vao * (k - 1) as f32 - meio) / 2.0;
+        for (i, d) in cod.chars().enumerate() {
+            if i == k / 2 { x += meio; }
+            let q = R::new(x, r.y + 60.0, l, 54.0);
+            t.caixa(q, (l / 2.0).min(17.0), cor(0xFFFFFF, 0.13));
+            t.texto(&d.to_string(), q, Fonte::Forte, 25.0_f32.min((l * 0.72).round()), Lado::Centro, BRANCO);
+            x += l + vao;
+        }
+        let b = R::new(r.x + 18.0, r.y + r.h - 50.0, r.w - 36.0, 36.0);
+        self.botao(2, b, 18.0, cor(0x30C85E, 1.0), cor(0xFFFFFF, 0.18), Acao::CopiarCodigo);
+        t.texto("Copiar", b, Fonte::Forte, 13.5, Lado::Centro, cor(0x06210F, 1.0));
     }
 
     fn ilha_notif(&mut self, t: &Tela, r: R) {

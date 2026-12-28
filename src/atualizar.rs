@@ -3,6 +3,7 @@
 use super::*;
 use correio::{Carta, enviar};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicI32;
 use windows::Win32::Security::Cryptography::*;
 
 const API: &str = "https://api.github.com/repos/cleyziz1/prisma/releases/latest";
@@ -10,8 +11,14 @@ const ORIGEM: &str = "https://github.com/cleyziz1/prisma/releases/download/";
 const MAXIMO: usize = 64 << 20;
 pub const ATUAL: &str = env!("CARGO_PKG_VERSION");
 
+/// Quanto do download já veio, de 0 a 100; 101 é a troca do programa e -1, nada acontecendo.
+pub static PARTE: AtomicI32 = AtomicI32::new(-1);
+/// Procura a cada dez minutos: é uma consulta pequena, bem abaixo do limite do GitHub.
+const PROCURAR_A_CADA: Duration = Duration::from_secs(600);
+
 #[derive(Clone, Debug, PartialEq)]
-pub struct Nova { pub versao: String, url: String, sha: String, tamanho: usize }
+pub struct Nova { pub versao: String, /// O que mudou: título e explicação de cada item.
+    pub resumo: Vec<(String, String)>, url: String, sha: String, tamanho: usize }
 
 /// "v0.10.2" vira [0, 10, 2]; versões de teste ("0.3.0-beta") não contam.
 fn numeros(s: &str) -> Option<[u32; 3]> {
@@ -23,7 +30,21 @@ fn mais_nova(j: &fontes::J, atual: &str) -> Option<Nova> {
     if numeros(&versao)? <= numeros(atual)? { return None; }
     let a = j.em("assets").lista().iter().find(|a| a.em("name").txt().as_deref() == Some("prisma.exe"))?;
     let (url, sha) = (a.em("browser_download_url").txt()?, a.em("digest").txt()?.strip_prefix("sha256:")?.to_lowercase());
-    (url.starts_with(ORIGEM) && sha.len() == 64).then(|| Nova { versao: versao.trim_start_matches('v').into(), url, sha, tamanho: a.em("size").num().unwrap_or(0.0) as usize })
+    (url.starts_with(ORIGEM) && sha.len() == 64).then(|| Nova { versao: versao.trim_start_matches('v').into(), resumo: resumir(&j.em("body").txt().unwrap_or_default()), url, sha, tamanho: a.em("size").num().unwrap_or(0.0) as usize })
+}
+fn maiuscula(s: &str) -> String { let mut c = s.chars(); c.next().map_or(String::new(), |p| p.to_uppercase().chain(c).collect()) }
+/// Os itens das notas da release, sem as marcas do texto e sem a parte que ensina a atualizar.
+fn resumir(notas: &str) -> Vec<(String, String)> {
+    let (mut v, mut vale) = (vec![], true);
+    for l in notas.lines().map(str::trim) {
+        if l.starts_with('#') { vale = !l.to_lowercase().contains("como atualizar"); continue; }
+        let Some(l) = l.strip_prefix("- ").or(l.strip_prefix("* ")).filter(|_| vale) else { continue };
+        let limpo = |s: &str| s.replace("**", "").chars().filter(|c| !c.is_control() && *c != '`').take(160).collect::<String>().trim().to_string();
+        let (nome, resto) = l.strip_prefix("**").and_then(|s| s.split_once("**")).unwrap_or((l, ""));
+        v.push((limpo(nome).trim_end_matches([':', '.']).to_string(), maiuscula(&limpo(resto.trim_start_matches([':', ' '])))));
+        if v.len() == 4 { break; }
+    }
+    v
 }
 fn sha256(b: &[u8]) -> String {
     let mut h = [0u8; 32];
@@ -43,8 +64,9 @@ pub fn procurar(pedido: bool) {
 }
 
 fn baixar(n: &Nova, exe: &Path) -> std::result::Result<(), &'static str> {
-    let b = fontes::baixar_ate(&n.url, MAXIMO).ok_or("O download falhou")?;
+    let b = fontes::baixar_vendo(&n.url, MAXIMO, &|tem| PARTE.store((tem * 100 / n.tamanho.max(1)).min(100) as i32, Ordering::Relaxed)).ok_or("O download falhou")?;
     if b.len() != n.tamanho || !b.starts_with(b"MZ") || sha256(&b) != n.sha { return Err("O arquivo baixado veio com defeito"); }
+    PARTE.store(101, Ordering::Relaxed);
     let (novo, antigo) = (exe.with_extension("novo"), exe.with_extension("antigo"));
     std::fs::write(&novo, &b).map_err(|_| "Sem permissão para gravar na pasta do Prisma")?;
     let _ = std::fs::remove_file(&antigo);
@@ -56,6 +78,7 @@ fn baixar(n: &Nova, exe: &Path) -> std::result::Result<(), &'static str> {
 /// Baixa, confere e troca o arquivo; no fim avisa a barra para abrir a versão nova.
 pub fn instalar(n: Nova) {
     let Ok(exe) = std::env::current_exe() else { return };
+    PARTE.store(0, Ordering::Relaxed);
     std::thread::spawn(move || match baixar(&n, &exe) {
         Ok(()) => enviar(Carta::Trocado(exe)),
         Err(e) => enviar(Carta::NaoTrocou(e)),
@@ -84,27 +107,78 @@ pub fn limpar(contar: bool) {
 }
 
 impl App {
-    /// Chamado junto com a leitura do sistema: procura uma vez por dia e pergunta na hora certa.
+    /// Chamado junto com a leitura do sistema: procura de tempos em tempos e mostra o cartão na hora certa.
     pub fn conferir_versao(&mut self) {
         let modo = self.cfg.op(Op::Atualizar);
-        if modo == 2 && self.nova.is_none() { return; }
-        if modo != 2 && self.inicio.elapsed() > Duration::from_secs(40) && self.procurou.is_none_or(|t| t.elapsed() > Duration::from_secs(24 * 3600)) {
+        if modo != 2 && self.inicio.elapsed() > Duration::from_secs(15) && self.procurou.is_none_or(|t| t.elapsed() > PROCURAR_A_CADA) {
             self.procurou = Some(Instant::now());
             procurar(false);
         }
-        if self.nova.is_none() || !self.livre || self.wd.pergunta.is_some() { return; }
-        // Sozinho, só quando não há nada do Prisma aberto na tela.
-        if modo == 1 { if self.painel.is_none() && !self.lanc.aberto { self.atualizar(); } return; }
+        if PARTE.load(Ordering::Relaxed) >= 0 || !self.livre || self.painel.is_some() || self.lanc.aberto { return; }
         let Some((n, false)) = &self.nova else { return };
-        let texto = format!("Prisma {} disponível", n.versao);
+        let versao = n.versao.clone();
         if let Some(n) = &mut self.nova { n.1 = true; }
-        self.perguntar(widgets::Pergunta::nova("\u{E896}", texto, 120, &[("Atualizar", Acao::Atualizar), ("Depois", Acao::Responder(0))]));
+        // Sozinho, uma vez só, para um download com defeito não se repetir sem fim; e só quando não há nada do Prisma aberto na tela.
+        if modo == 1 { return self.atualizar(); }
+        // O cartão se abre uma vez por versão; depois fica o botão na barra.
+        if modo == 2 || self.wd.p.s("versao_vista") == versao { return; }
+        self.wd.p.por("versao_vista", &versao);
+        self.mostrar_versao();
+    }
+    /// Chegou a resposta do GitHub.
+    pub fn chegou_versao(&mut self, n: Nova, pedido: bool) {
+        if self.nova.as_ref().is_none_or(|v| v.0.versao != n.versao) { self.nova = Some((n, pedido)); }
+        self.pedir(0);
+        // A barra precisa mostrar o botão antes, para o cartão nascer em cima dele.
+        if pedido { if self.visivel { self.desenhar_barra(); } self.fechar_lancador(); self.mostrar_versao(); }
+    }
+    pub fn mostrar_versao(&mut self) {
+        let c = if self.visivel && !self.recolhida { self.centro(&Acao::Novidade) } else { self.sw as f32 / self.esc };
+        self.abrir_painel(Tipo::Versao, c);
     }
     pub fn atualizar(&mut self) {
-        self.wd.pergunta = None;
-        let Some((n, _)) = self.nova.take() else { return procurar(true) };
-        self.recado("\u{E896}", &format!("Baixando o Prisma {}", n.versao), false);
+        if PARTE.load(Ordering::Relaxed) >= 0 { return; }
+        let Some((n, _)) = self.nova.clone() else { return procurar(true) };
+        if self.painel.as_ref().is_none_or(|p| p.tipo != Tipo::Versao) { self.recado("\u{E896}", &format!("Baixando o Prisma {}", n.versao), false); }
         instalar(n);
+        self.pedir(0);
+        self.pedir(1);
+    }
+    pub fn tamanho_versao(&self) -> (f32, f32) { (372.0, 210.0 + 42.0 * self.nova.as_ref().map_or(0, |n| n.0.resumo.len()) as f32) }
+
+    /// Cartão da versão nova, no estilo do cartão de música.
+    pub fn cartao_versao(&mut self, t: &Tela, c: R, v: Option<&Vidro>) {
+        let Some((n, _)) = self.nova.clone() else { return };
+        let (meio, leve) = (cor(0, 0.66), cor(0, 0.14));
+        t.vidro(c, self.canto(26.0), v, com_alfa(midia::CORAL, 0.80));
+        let (x, w) = (c.x + 24.0, c.w - 48.0);
+        t.texto("Versão nova disponível", R::new(x, c.y + 18.0, w, 20.0), Fonte::Forte, 13.0, Lado::Esq, meio);
+        t.texto(&format!("Prisma {}", n.versao), R::new(x, c.y + 38.0, w, 42.0), Fonte::Titulo, 31.0, Lado::Esq, PRETO);
+        let mut y = c.y + 94.0;
+        for (nome, resto) in &n.resumo {
+            t.caixa(R::new(x, y + 8.0, 6.0, 6.0), 3.0, PRETO);
+            t.texto(nome, R::new(x + 18.0, y, w - 18.0, if resto.is_empty() { 22.0 } else { 20.0 }), Fonte::Forte, 13.5, Lado::Esq, PRETO);
+            t.texto(resto, R::new(x + 18.0, y + 18.0, w - 18.0, 18.0), Fonte::Normal, 12.0, Lado::Esq, meio);
+            y += 42.0;
+        }
+        let y = c.y + c.h - 100.0;
+        let parte = PARTE.load(Ordering::Relaxed);
+        if parte >= 0 {
+            let k = self.suave("versao_parte".into(), parte.min(100) as f32 / 100.0);
+            let tr = R::new(x, y + 34.0, w, 7.0);
+            t.texto(if parte > 100 { "Instalando" } else { "Baixando" }, R::new(x, y + 4.0, w, 22.0), Fonte::Forte, 13.5, Lado::Esq, PRETO);
+            t.texto(&format!("{}%", parte.min(100)), R::new(x, y + 4.0, w, 22.0), Fonte::Forte, 13.5, Lado::Dir, PRETO);
+            t.caixa(tr, 3.5, cor(0, 0.24));
+            t.caixa(R::new(x, tr.y, (w * k).max(7.0), 7.0), 3.5, PRETO);
+        } else {
+            let b = R::new(x, y, w - 112.0, 46.0);
+            self.botao(1, b, 23.0, PRETO, cor(0xFFFFFF, 0.14), Acao::Atualizar);
+            t.texto("Instalar agora", b, Fonte::Forte, 14.0, Lado::Centro, BRANCO);
+            let b = R::new(x + w - 104.0, y, 104.0, 46.0);
+            self.botao(1, b, 23.0, leve, leve, Acao::FecharPainel);
+            t.texto("Depois", b, Fonte::Forte, 14.0, Lado::Centro, PRETO);
+        }
+        t.texto("O Prisma baixa, confere e reabre sozinho", R::new(x, c.y + c.h - 42.0, w, 20.0), Fonte::Normal, 12.0, Lado::Esq, meio);
     }
 }
 
@@ -123,13 +197,19 @@ mod testes {
         assert!(mais_nova(&j("v0.3.0", "https://exemplo.com/prisma.exe"), "0.2.0").is_none());
     }
     #[test]
+    fn resumo_das_notas() {
+        let r = resumir("Intro\r\n\r\n## Novidades\r\n- **Pesquisa própria:** a lupa abre `ela`.\r\n- Só texto\r\n\r\n## Como atualizar\r\n- **Da 0.3.0:** clique\r\n");
+        assert_eq!(r, [("Pesquisa própria".to_string(), "A lupa abre ela.".to_string()), ("Só texto".into(), String::new())]);
+        assert!(resumir("").is_empty());
+    }
+    #[test]
     fn troca_de_arquivo() {
         let d = std::env::temp_dir().join(format!("prisma-troca-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let exe = d.join("prisma.exe");
         std::fs::write(&exe, "velho").unwrap();
         // Com a conferência errada, o programa instalado não muda.
-        let n = Nova { versao: "9.9.9".into(), url: format!("{ORIGEM}v0.2.0/prisma.exe"), sha: "0".repeat(64), tamanho: 5552640 };
+        let n = Nova { versao: "9.9.9".into(), resumo: vec![], url: format!("{ORIGEM}v0.2.0/prisma.exe"), sha: "0".repeat(64), tamanho: 5552640 };
         assert!(baixar(&n, &exe).is_err());
         assert_eq!(std::fs::read(&exe).unwrap(), b"velho");
         let n = Nova { sha: "010efa87be1e972fe099b26324ddf4e46aabbe19e18b2d1d3aaefa5c6e523a0b".into(), ..n };

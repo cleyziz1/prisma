@@ -23,6 +23,8 @@ pub enum Carta {
     Avisos(usize),
     /// Se a chamada foi desligada, e o programa dela (chave e caminho).
     Desligou(bool, String, String),
+    /// Botão direito em um pet: qual, e onde ele está na tela.
+    MenuPet(usize, f32),
 }
 static CAIXA: Mutex<Vec<Carta>> = Mutex::new(vec![]);
 static BARRA: AtomicIsize = AtomicIsize::new(0);

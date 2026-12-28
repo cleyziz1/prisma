@@ -6,9 +6,11 @@ mod atualizar;
 mod apps;
 mod avisos;
 mod baixando;
+mod bandeja;
 mod busca;
 mod calc;
 mod cartoes;
+mod central;
 mod config;
 mod copias;
 mod correio;
@@ -27,8 +29,10 @@ mod midia;
 mod mosaico;
 mod nitidez;
 mod notas;
+mod onda;
 mod paineis;
 mod pesquisa;
+mod pets;
 mod pessoal;
 mod ponteiro;
 mod previas;
@@ -74,6 +78,7 @@ use windows::core::{Result, w};
 // ---------- Aparência: mexa aqui para mudar o visual ----------
 const ALTURA: f32 = 48.0; // faixa reservada no rodapé
 const PILULA: f32 = 38.0;
+const FOLGA: f32 = 26.0; // espaço transparente além da barra, para os ícones que crescem
 const VAO: f32 = 6.0;
 const CARTAO: Cor = cor(0xFFFFFF, 0.08);
 const BRANCO: Cor = cor(0xFFFFFF, 1.0);
@@ -87,6 +92,8 @@ const SOMBRA: f32 = 20.0; // margem em volta dos painéis
 const CLASSE: &str = "PrismaBarra";
 const T_RITMO: usize = 2;
 const T_LEITURA: usize = 3;
+const T_SOBE: usize = 41; // o mouse parou na música da barra
+const T_CENA: usize = 40; // quadros dos pets na central
 const WM_MIDIA: u32 = WM_APP + 1;
 const WM_COMANDO: u32 = WM_APP + 2;
 const WM_SOM: u32 = WM_APP + 3;
@@ -96,11 +103,11 @@ const WM_VOLUME: u32 = WM_APP + 7;
 const WM_FONTES: u32 = WM_APP + 8;
 const WM_QUADRO: u32 = WM_APP + 9;
 const WM_CODIGO: u32 = WM_APP + 10;
-const COMANDOS: [&str; 24] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central", "espacos", "retomar", "auto", "atualizar", "relogio", "busca", "copias", "roda", "texto", "copiou", "sem-texto"];
+const COMANDOS: [&str; 26] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central", "espacos", "retomar", "auto", "atualizar", "relogio", "busca", "copias", "roda", "texto", "copiou", "sem-texto", "pets", "bandeja"];
 
 #[derive(Clone, PartialEq, Debug)]
 enum Acao {
-    Iniciar, Busca, Tarefas, App(usize), Musica, Original, Rapido, Relogio,
+    Iniciar, Busca, Tarefas, App(usize), Musica, Bandeja, NaBandeja(isize, u32), MinimizarCentral, Rapido, Relogio,
     PlayPause, Proxima, Anterior, Aleatorio, Repetir, Posicao, Volume, Mudo,
     Abrir(String), FecharJanelas(String), Organizar, Desfazer, Sair, Ilha, LigarIlha,
     Chamada, MicMudo, Padrao(String), IrPara(String, String), Ajuste(usize), LigarInicio, AbrirArquivo,
@@ -108,18 +115,20 @@ enum Acao {
     Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8),
     Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar, AbrirAviso(u32), ApagarAviso(u32), AbrirSel, TodosApps, Mostrar(String), Novidade, FecharPainel,
     Desligar, CopiarCodigo, VerAvisos, Janela(isize), FecharJanela(isize), Admin(String), MinimizarJanelas(String), Ferramenta(&'static str),
+    PetGesto(usize), PetMuda(usize, i32), AbrirSecao(usize), VerAjuste(usize, &'static str),
 }
 
 /// Parte da barra ou widget sendo arrastado: onde o mouse pegou e se já saiu do lugar.
 struct Arraste { parte: usize, widget: Option<&'static str>, x0: f32, pega: f32, ativo: bool }
 
 #[derive(Clone, PartialEq)]
-enum Tipo { Musica, Rapido, Chamada, Menu(Vec<Item>), Cartao(cartoes::Cartao), Versao, Previas(String) }
+enum Tipo { Musica, Rapido, Chamada, Menu(Vec<Item>), Cartao(cartoes::Cartao), Versao, Previas(String), Bandeja }
 
 #[derive(Clone, PartialEq)]
 struct Item { icone: &'static str, nome: String, atalho: &'static str, acao: Acao }
 
-struct Painel { tipo: Tipo, centro: f32, w: f32, h: f32, inicio: Instant, fechando: Option<Instant>, vidro: Option<Vidro>, mexia: bool }
+struct Painel { tipo: Tipo, centro: f32, w: f32, h: f32, inicio: Instant, fechando: Option<Instant>, vidro: Option<Vidro>, mexia: bool, /// Aberto só de passar o mouse: sobe da barra e some quando ele sai.
+    sobe: bool }
 
 struct Grupo { chave: String, abrir: String, nome: String, janelas: Vec<HWND> }
 
@@ -140,6 +149,11 @@ struct App {
     capinhas: Vec<(Arc<desenho::Imagem>, u32, ID2D1Bitmap)>, do_video: bool,
     wd: widgets::Widgets, tom: temas::Tom, realce_antes: Option<u8>,
     papel_pronto: Arc<Mutex<Option<(String, (Imagem, f32), temas::Tom, Imagem)>>>, vol_lido: Arc<Mutex<(f32, bool)>>, vol_meu: Instant,
+    /// Quanto a barra está aberta (de 0 a 1) e se a janela dela ainda está na tela.
+    abre: f32, barra_na_tela: bool,
+    /// Painel que abriu com o mouse, e quando ele esteve em cima pela última vez.
+    por_mouse: Option<Instant>, vem_do_mouse: bool,
+    bandeja: HashMap<(isize, u32), (u32, Icone)>, bandeja_clique: Option<(isize, u32, Instant)>, mica: Option<Vidro>,
     livre: bool, recolhida: bool, recolher_em: Instant, // livre: nada em tela cheia; recolhida: modo automático
     mouse: Option<(usize, f32, f32)>, apertado: Option<(usize, Acao)>, arraste: f32,
     anim: HashMap<String, f32>, animando: bool,
@@ -148,7 +162,8 @@ struct App {
     vol_app: (String, String, f32), vol_tx: std::sync::mpsc::Sender<(String, String, f32)>,
     previas: Vec<previas::Previa>, arr: Option<Arraste>, partes: Vec<(usize, f32, f32)>, mudou_ordem: Instant, usado_em: Option<Instant>,
     nova: Option<(atualizar::Nova, bool)>, procurou: Option<Instant>, // versão nova e se já perguntou
-    foco: HWND, original_ate: Option<Instant>, visivel: bool, filtro: Option<String>, inicio: Instant, resumo: String, tinha_rede: bool,
+    onda_x: f32, pets_img: HashMap<(usize, usize, usize), ID2D1Bitmap>,
+    foco: HWND, visivel: bool, filtro: Option<String>, inicio: Instant, resumo: String, tinha_rede: bool,
 }
 
 /// Ritmo dos quadros: uma linha de execução espera cada atualização do monitor e pede um quadro, na
@@ -188,6 +203,9 @@ impl App {
     pub fn esc_ilha(&self) -> f32 { self.esc * self.cfg.escala_ilha() }
     /// Escala da barra, que tem tamanho próprio.
     fn esc_barra(&self) -> f32 { self.esc * self.cfg.escala_barra() }
+    /// Altura da barra em pixels, e a do espaço transparente da janela dela.
+    fn barra_px(&self) -> i32 { (ALTURA * self.esc_barra()) as i32 }
+    fn folga_px(&self) -> i32 { (FOLGA * self.esc_barra()).ceil() as i32 }
     /// Quanto a barra ocupa no rodapé.
     pub fn altura_barra(&self) -> f32 {
         match self.cfg.op(Op::Barra) { 2 => 0.0, 3 => ALTURA, _ => ALTURA * self.cfg.escala_barra() }
@@ -216,7 +234,12 @@ impl App {
 
     fn desenhar_barra(&mut self) {
         let _m = medir("desenho barra");
-        let recuo = self.suave("recuo".into(), if self.recolhida { 1.0 } else { 0.0 });
+        let quer = if self.visivel && !self.recolhida { 1.0 } else { 0.0 };
+        if self.abre != quer {
+            let s = self.dt.min(0.034);
+            self.abre = if self.cfg.op(Op::Movimento) == 2 { quer } else if quer > 0.0 { (self.abre + s / 0.50).min(1.0) } else { (self.abre - s / 0.32).max(0.0) };
+            self.animando |= self.abre != quer;
+        }
         let t = self.tela.clone();
         self.alvos[0].clear();
         let eb = self.esc_barra();
@@ -270,6 +293,7 @@ impl App {
         let larguras = [w_apps, if w_mus > 1.0 { w_mus } else { 0.0 }, w_wid - VAO, if w_bai > 1.0 { w_bai } else { 0.0 }, if ver_estado { w_est } else { 0.0 }, if ver_relogio { w_rel } else { 0.0 }, if w_nova > 1.0 { w_nova } else { 0.0 }, if w_avi > 1.0 { w_avi } else { 0.0 }];
         let mut lugar = vec![];
         let mut dx = 0.0;
+        let antes_apps = self.partes.iter().find(|p| p.0 == 0).copied();
         for p in self.cfg.ordem {
             if larguras[p] <= 0.0 { continue; }
             let k = format!("pt{p}");
@@ -277,6 +301,21 @@ impl App {
             lugar.push((p, inicio + o, larguras[p]));
             dx += larguras[p] + VAO;
         }
+        // Onda: os botões perto do mouse crescem, e o que está dos lados abre espaço.
+        let forca = [0.0, 0.4, 0.75, 1.1][self.cfg.op(Op::Onda) as usize & 3];
+        let segura = self.arr.as_ref().is_some_and(|a| a.ativo);
+        let dentro = self.mouse.filter(|m| m.0 == 0 && !segura && !self.recolhida && forca > 0.0 && antes_apps.is_some_and(|p| (p.1..=p.1 + p.2).contains(&m.1)));
+        if let Some(m) = dentro { self.onda_x = m.1; }
+        let forca = forca * self.suave("onda".into(), if dentro.is_some() { 1.0 } else { 0.0 });
+        let risco = (11.0 * eb).round() / eb;
+        let k0 = lugar.iter().position(|l| l.0 == 0).unwrap_or(0);
+        let px0 = ((lugar[k0].1 + 4.0) * eb).round() / eb;
+        let casas: Vec<f32> = (0..botoes + self.grupos.len()).map(|i| px0 + passo * i as f32 + if i >= botoes { risco } else { 0.0 }).collect();
+        let fim = lugar.iter().map(|l| l.1 + l.2).fold(0.0, f32::max);
+        let onda = onda::onda(&casas, passo, l_icone, forca, self.onda_x, ((lugar[0].1 - 4.0).max(0.0), (self.sw as f32 / eb - 4.0 - fim).max(0.0)));
+        let cresceu = onda.total();
+        for (i, l) in lugar.iter_mut().enumerate() { l.1 += onda.desvio + if i > k0 { cresceu } else { 0.0 }; if i == k0 { l.2 += cresceu; } }
+        let (inicio, w_apps, dx) = (inicio + onda.desvio, w_apps + cresceu, dx + cresceu);
         self.partes = lugar.clone();
         // A que está sendo arrastada segue o mouse e fica por cima.
         if let Some(a) = self.arr.as_ref().filter(|a| a.ativo && a.widget.is_none()) && let Some(i) = lugar.iter().position(|l| l.0 == a.parte) {
@@ -286,8 +325,28 @@ impl App {
         }
 
         t.comecar(&self.barra, eb);
+        if !self.no_topo() { t.deslocar((0.0, self.folga_px() as f32 / eb)); }
         let v = self.v_barra.clone();
         let fundo = self.cfg.fundo();
+        let (abre, anima, chega) = (self.abre, self.cfg.op(Op::BarraAnima), |k: f32| 1.0 - (1.0 - k.clamp(0.0, 1.0)).powi(3));
+        let mut camadas = 0;
+        if anima == 0 && abre < 1.0 {
+            // Do centro: nasce uma gota no meio, ela se estica e o conteúdo aparece dentro. Ao sumir, o contrário.
+            let (a, b) = if formato == 3 { (0.0, self.sw as f32 / eb) } else { (inicio, inicio + (dx - VAO).max(PILULA)) };
+            let (nasce, estica) = (chega(abre / 0.34), chega((abre - 0.16) / 0.84));
+            let alto = if formato == 3 { ALTURA } else { PILULA };
+            let (w, h) = ((PILULA + (b - a - PILULA) * estica) * nasce, alto * nasce);
+            let gota = R::new((a + b - w) / 2.0, cy - h / 2.0, w, h);
+            let raio = if formato == 3 { h / 2.0 * (1.0 - estica) } else { (canto * nasce).min(h / 2.0) };
+            let dentro = ((estica - 0.2) / 0.6).clamp(0.0, 1.0);
+            t.recortar_suave(gota, raio, nasce);
+            if dentro < 1.0 { t.recortar_suave(gota, 0.0, 1.0 - dentro); t.vidro(gota, raio, v.as_ref(), fundo); t.soltar(); }
+            t.recortar_suave(gota, 0.0, dentro);
+            camadas = 2;
+        }
+        // Cascata: cada parte sobe (ou desce) um pouco depois da vizinha.
+        let base = t.desvio();
+        let quantas = lugar.len();
         let chamada = self.som.chamada.is_some();
         let pilula = |x: f32, w: f32| if formato == 0 { t.vidro(R::new(x, y, w, PILULA), canto, v.as_ref(), fundo) };
         if formato == 3 { t.vidro(R::new(0.0, 0.0, self.sw as f32 / eb, ALTURA), 0.0, v.as_ref(), fundo); }
@@ -295,43 +354,62 @@ impl App {
         // Um risco fino separa as partes que ficam na mesma peça.
         if formato != 0 { for l in &lugar { if l.1 > inicio + 1.0 { t.caixa(R::new(l.1 - VAO / 2.0 - 0.5, cy - 8.0, 1.0, 16.0), 0.0, LINHA); } } }
 
-        for (parte, x, _) in lugar {
+        for (i, (parte, x, _)) in lugar.into_iter().enumerate() {
         let mut x = x;
+        if anima == 2 && abre < 1.0 {
+            let k = chega(abre * (1.0 + 0.14 * quantas as f32) - 0.14 * i as f32);
+            t.deslocar((base.0, base.1 + ((ALTURA + 2.0) * (1.0 - k) * if self.no_topo() { -1.0 } else { 1.0 } * eb).round() / eb));
+        }
         match parte {
         // Sistema e apps
         0 => {
         pilula(x, w_apps);
-        t.recortar(R::new(x, 0.0, w_apps, ALTURA), if formato == 3 { 0.0 } else { canto });
-        let mut bx = ((x + 4.0) * eb).round() / eb;
-        for (acao, g) in [(Acao::Iniciar, ""), (Acao::Busca, "\u{E721}"), (Acao::Tarefas, "\u{E7C4}")].into_iter().take(botoes) {
-            let r = R::new(bx + folga, topo, lado, lado);
-            self.botao(0, r, 10.0, cor(0, 0.0), hover, acao);
+        // O recorte só limita os lados: os ícones da onda passam da borda da cápsula.
+        t.recortar(R::new(x, -FOLGA, w_apps, ALTURA + 2.0 * FOLGA), 0.0);
+        let (cima, viva) = (self.no_topo(), forca > 0.0);
+        let hover = if self.cfg.op(Op::Onda) > 0 { cor(0, 0.0) } else { hover };
+        // Cada um cresce para dentro da tela, apoiado na linha dos outros.
+        let cresce = |s: f32| (s - 1.0) * l_icone / 2.0 * if cima { 1.0 } else { -1.0 };
+        let mut andou = onda.desvio;
+        let mut bx = casas[0];
+        for (i, (acao, g)) in [(Acao::Iniciar, ""), (Acao::Busca, "\u{E721}"), (Acao::Tarefas, "\u{E7C4}")].into_iter().take(botoes).enumerate() {
+            let (s, sobra) = (onda.escala[i], onda.sobra[i]);
+            bx = casas[i] + andou;
+            let r = R::new(bx + folga, topo, lado + sobra, lado);
+            let e = self.botao(0, r, 10.0, cor(0, 0.0), hover, acao);
+            let s = if viva { s * e } else { s };
+            let (mx, my, px) = (r.x + r.w / 2.0, topo + lado / 2.0 + cresce(s), |v: f32| if viva { v } else { (v * eb).round() / eb });
             if g.is_empty() {
-                let (mx, my, px) = (r.x + lado / 2.0, topo + lado / 2.0, |v: f32| (v * eb).round() / eb);
-                let (l, m) = (px(7.0), px(8.0));
-                for (dx, dy) in [(-m, -m), (m - l, -m), (-m, m - l), (m - l, m - l)] { t.caixa(R::new(mx + dx, my + dy, l, l), 1.5, REALCE); }
-            } else { t.icone(g, r, 15.0, BRANCO); }
-            bx += passo;
+                let (l, m) = (px(7.0 * s), px(8.0 * s));
+                for (dx, dy) in [(-m, -m), (m - l, -m), (-m, m - l), (m - l, m - l)] { t.caixa(R::new(mx + dx, my + dy, l, l), 1.5 * s, REALCE); }
+            } else { t.icone(g, R::new(mx - 30.0, my - 30.0, 60.0, 60.0), 15.0 * s, BRANCO); }
+            andou += sobra;
+            bx += passo + sobra;
         }
         t.caixa(R::new(bx + 5.0, cy - 8.0, 1.0, 16.0), 0.0, LINHA);
-        bx += (11.0 * eb).round() / eb;
         let mut lugares = vec![];
         for i in 0..self.grupos.len() {
-            let r = R::new(bx + folga, topo, lado, lado);
-            let meio = r.x + lado / 2.0;
-            let (px, py) = ((meio * eb) as i32, if self.no_topo() { (ALTURA / 2.0 * eb) as i32 } else { self.sh - (ALTURA / 2.0 * eb) as i32 });
+            let (casa, s, sobra) = (casas[botoes + i], onda.escala[botoes + i], onda.sobra[botoes + i]);
+            let r = R::new(casa + andou + folga, topo, lado + sobra, lado);
+            let meio = r.x + r.w / 2.0;
+            let (px, py) = (((casa + folga + lado / 2.0) * eb) as i32, if cima { (ALTURA / 2.0 * eb) as i32 } else { self.sh - (ALTURA / 2.0 * eb) as i32 });
             lugares.extend(self.grupos[i].janelas.iter().map(|h| (h.0 as isize, px, py)));
-            self.botao(0, r, 10.0, cor(0, 0.0), hover, Acao::App(i));
+            let e = self.botao(0, r, 10.0, cor(0, 0.0), hover, Acao::App(i));
+            // O que passa da barra também é clicável.
+            if s > 1.05 { let a = l_icone * s; self.alvos[0].push((R::new(r.x, if cima { topo } else { cy + l_icone / 2.0 - a }, r.w, a), Acao::App(i))); }
+            let s = if viva { s * e } else { s };
             let chave = self.grupos[i].chave.clone();
             let (n, ativo) = (self.grupos[i].janelas.len(), self.grupos[i].janelas.contains(&self.foco));
-            let c = R::new(meio - l_icone / 2.0, topo + (lado - l_icone) / 2.0, l_icone, l_icone);
+            let l = l_icone * s;
+            let c = R::new(meio - l / 2.0, topo + (lado - l) / 2.0 + cresce(s), l, l);
             match self.icone(&self.grupos[i].chave.clone(), &self.grupos[i].abrir.clone()) {
-                Some(b) => t.icone_app(&b, c),
-                None => t.icone("\u{ECAA}", c, 18.0, SUAVE),
+                Some(b) => if viva { t.icone_vivo(&b, c) } else { t.icone_app(&b, c) },
+                None => t.icone("\u{ECAA}", c, 18.0 * s, SUAVE),
             }
             let w = self.suave(format!("i{chave}"), if n == 0 { 0.0 } else if ativo { 12.0 } else { 4.0 });
-            if w > 0.5 { t.caixa(R::new(meio - w / 2.0, topo + lado - 3.5, w, 2.5), 1.25, if ativo { REALCE } else { SUAVE }); }
-            bx += passo;
+            let marca = if cima { (topo + lado - 3.5).max(c.y + l + 1.0) } else { topo + lado - 3.5 };
+            if w > 0.5 { t.caixa(R::new(meio - w / 2.0, marca, w, 2.5), 1.25, if ativo { REALCE } else { SUAVE }); }
+            andou += sobra;
         }
         *animacao::ICONES.lock().unwrap() = lugares;
         t.soltar();
@@ -376,7 +454,7 @@ impl App {
         pilula(x, w_est);
         let mut bx = x + 6.0;
         let r = R::new(bx, cy - 15.0, 30.0, 30.0);
-        let e = self.botao(0, r, 15.0, cor(0, 0.0), hover, Acao::Original);
+        let e = self.botao(0, r, 15.0, cor(0, 0.0), hover, Acao::Bandeja);
         t.icone("\u{E70E}", r, 10.0 * e, SUAVE);
         bx += 30.0;
         if chamada {
@@ -436,9 +514,14 @@ impl App {
         }
         }
         }
+        t.deslocar(base);
+        for _ in 0..camadas { t.soltar(); }
         t.terminar();
-        let some = (self.barra.h as f32 * recuo) as i32;
-        self.barra.mostrar(0, if self.no_topo() { -some } else { self.sh - self.barra.h + some }, 1.0);
+        let alto = self.barra_px() as f32;
+        let some = if abre <= 0.0 { alto } else { match anima { 1 => alto * (1.0 - chega(abre)), 3 => 16.0 * eb * (1.0 - chega(abre)), _ => 0.0 } } as i32;
+        self.barra.mostrar(0, if self.no_topo() { -some } else { self.sh - self.barra_px() - self.folga_px() + some }, if anima == 3 || abre <= 0.0 { chega(abre) } else { 1.0 });
+        if abre <= 0.0 && !self.visivel { self.barra_na_tela = false; unsafe { let _ = ShowWindow(self.barra.hwnd, SW_HIDE); } }
+        self.situar_pets();
     }
 
     /// Uma notificação por programa, da mais nova para a mais velha, e o total.
@@ -553,8 +636,12 @@ impl App {
     fn abrir_painel(&mut self, tipo: Tipo, centro: f32) {
         // Clicar de novo no mesmo botão fecha.
         if self.painel.as_ref().is_some_and(|p| p.fechando.is_none() && std::mem::discriminant(&p.tipo) == std::mem::discriminant(&tipo) && !matches!(tipo, Tipo::Menu(_)) && (p.tipo == tipo || !matches!(tipo, Tipo::Cartao(_) | Tipo::Previas(_)))) {
+            // Já tinha aberto com o mouse: o clique o deixa fixo.
+            if self.por_mouse.take().is_some() { sistema::frente(self.sup.hwnd); return; }
             return self.fechar_painel();
         }
+        let com_mouse = std::mem::take(&mut self.vem_do_mouse);
+        self.por_mouse = com_mouse.then(Instant::now);
         if !matches!(tipo, Tipo::Menu(_)) { self.esconder_lancador(); }
         self.nt.guardar(true);
         if let Tipo::Cartao(c) = tipo { self.preparar_cartao(c); }
@@ -563,6 +650,7 @@ impl App {
             Tipo::Rapido => self.tamanho_rapido(),
             Tipo::Chamada => (340.0, self.altura_chamada()),
             Tipo::Versao => self.tamanho_versao(),
+            Tipo::Bandeja => self.tamanho_bandeja(),
             Tipo::Previas(c) => self.tamanho_previas(c),
             Tipo::Menu(i) => (276.0, 12.0 + 34.0 * i.len() as f32),
             // Em telas baixas, a lista de notificações encolhe.
@@ -581,10 +669,10 @@ impl App {
         }
         let (x, y) = self.posicao_painel(centro, w, h);
         // O aviso de versão nova chega sozinho: não pode tirar o teclado do que você está usando.
-        let quieto = tipo == Tipo::Versao;
+        let quieto = tipo == Tipo::Versao || com_mouse;
         let vidro = vidro::capturar((x * self.esc) as i32, (y * self.esc) as i32, px(w), px(h)).and_then(|f| Vidro::novo(&self.tela, &f, self.esc, self.cfg.raio()));
         let _ = self.sup.redimensionar(px(w), px(h));
-        self.painel = Some(Painel { tipo, centro, w, h, inicio: Instant::now(), fechando: None, vidro, mexia: false });
+        self.painel = Some(Painel { tipo, centro, w, h, inicio: Instant::now(), fechando: None, vidro, mexia: false, sobe: com_mouse });
         self.fundos[1] = None;
         self.anim.retain(|k, _| !k.starts_with("h1") && !k.starts_with("p1"));
         self.pedir_fontes();
@@ -643,6 +731,7 @@ impl App {
             Tipo::Versao => { t.cru(true); self.cartao_versao(&t, c, v.as_ref()); t.cru(false); }
             Tipo::Cartao(k) => self.desenhar_cartao(&t, c, k),
             Tipo::Previas(k) => self.desenhar_previas(&t, c, &k),
+            Tipo::Bandeja => self.painel_bandeja(&t, c),
             Tipo::Menu(itens) => {
                 for (i, it) in itens.into_iter().enumerate() {
                     self.linha(&t, R::new(c.x + 6.0, c.y + 6.0 + 34.0 * i as f32, w - 12.0, 34.0), it.icone, BRANCO, &it.nome, it.atalho, it.acao);
@@ -654,9 +743,10 @@ impl App {
     /// Entrada e saída só movem o painel pronto, sem redesenhar; devolve se ainda está em movimento.
     fn mover_painel(&mut self, desenhou: bool) -> bool {
         let Some(p) = &self.painel else { return false };
+        let dura = if p.sobe { 0.42 } else { 0.30 };
         let (alfa, dy) = match p.fechando {
-            Some(i) => { let k = (i.elapsed().as_secs_f32() / 0.13).min(1.0); (1.0 - k, 22.0 * k * k) }
-            None => { let k = (p.inicio.elapsed().as_secs_f32() / 0.30).min(1.0); ((k * 2.6).min(1.0), 40.0 * (1.0 - self.entrada(k))) }
+            Some(i) => { let k = (i.elapsed().as_secs_f32() / if p.sobe { 0.20 } else { 0.13 }).min(1.0); (1.0 - k, if p.sobe { 60.0 } else { 22.0 } * k * k) }
+            None => { let k = (p.inicio.elapsed().as_secs_f32() / dura).min(1.0); ((k * 2.6).min(1.0), if p.sobe { 84.0 } else { 40.0 } * (1.0 - self.entrada(k))) }
         };
         let dy = if self.no_topo() { -dy } else { dy };
         if p.fechando.is_some() && alfa <= 0.0 {
@@ -672,7 +762,7 @@ impl App {
             }
             return false;
         }
-        let mexe = p.fechando.is_some() || p.inicio.elapsed() < Duration::from_millis(300);
+        let mexe = p.fechando.is_some() || p.inicio.elapsed().as_secs_f32() < dura;
         if mexe || p.mexia || desenhou {
             let (x, y) = self.posicao_painel(p.centro, p.w, p.h);
             let (px, py) = ((x * self.esc) as i32, ((y + dy) * self.esc) as i32);
@@ -830,7 +920,7 @@ impl App {
             self.animando = false;
             if desenha {
                 match j {
-                    0 => if self.visivel { self.desenhar_barra() },
+                    0 => if self.visivel || self.barra_na_tela { self.desenhar_barra() },
                     1 => self.desenhar_painel(),
                     2 => self.desenhar_ilha(),
                     3 => self.desenhar_lancador(),
@@ -850,12 +940,12 @@ impl App {
         let _m = medir("leitura total");
         unsafe {
             (self.sw, self.sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-            let _ = self.barra.redimensionar(self.sw, (ALTURA * self.esc_barra()) as i32);
+            let _ = self.barra.redimensionar(self.sw, self.barra_px() + self.folga_px());
             // Janelas auxiliares (diálogos, controles do vídeo) contam como a janela dona.
             let f = GetAncestor(GetForegroundWindow(), GA_ROOTOWNER);
             let mut pid = 0;
             GetWindowThreadProcessId(f, Some(&mut pid));
-            if pid != std::process::id() { self.foco = f; }
+            if pid != std::process::id() || self.janela_central().is_some_and(|c| c.0 == f) { self.foco = f; }
         }
         let b = sistema::bateria();
         let trocou = b.map(|x| x.1) != self.bat.map(|x| x.1);
@@ -869,11 +959,11 @@ impl App {
         let caminho = vidro::caminho_do_papel();
         let data = std::fs::metadata(&caminho).and_then(|m| m.modified()).ok();
         let topo = self.no_topo();
-        let papel = format!("{caminho}{data:?}{}x{}/{}/{}/{topo}", self.sw, self.sh, self.barra.h, self.cfg.raio());
+        let papel = format!("{caminho}{data:?}{}x{}/{}/{}/{topo}", self.sw, self.sh, self.barra_px(), self.cfg.raio());
         if papel != self.papel {
             self.papel = papel.clone();
             // Abrir e desfocar o papel de parede leva mais de 100 ms: fica para outra linha de execução.
-            let (saida, alvo, sw, sh, alt, raio) = (self.papel_pronto.clone(), self.barra.hwnd.0 as isize, self.sw, self.sh, self.barra.h, self.cfg.raio());
+            let (saida, alvo, sw, sh, alt, raio) = (self.papel_pronto.clone(), self.barra.hwnd.0 as isize, self.sw, self.sh, self.barra_px(), self.cfg.raio());
             std::thread::spawn(move || unsafe {
                 let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
                 if let Ok(mut f) = vidro::faixa_do_papel(&caminho, sw, sh, sh) {
@@ -896,6 +986,8 @@ impl App {
         let abertas = self.enumera.listar();
         drop(_j);
         self.guardar_sessao(&abertas);
+        let mut abertas = abertas;
+        abertas.extend(self.janela_central());
         let velhos = std::mem::take(&mut self.grupos);
         for f in &self.fixados {
             self.grupos.push(Grupo { chave: f.chave.clone(), abrir: f.alvo.clone(), nome: f.nome.clone(), janelas: vec![] });
@@ -905,7 +997,7 @@ impl App {
         }
         for (h, p) in abertas {
             let i = self.grupos.iter().position(|g| g.chave == p.chave).unwrap_or_else(|| {
-                let nome = std::path::Path::new(&p.exe).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+                let nome = if p.chave == central::CHAVE { "Personalizar".into() } else { std::path::Path::new(&p.exe).file_stem().unwrap_or_default().to_string_lossy().into_owned() };
                 let abrir = if p.pacote { format!(r"shell:AppsFolder\{}", p.chave) } else { p.exe.clone() };
                 self.grupos.push(Grupo { chave: p.chave.clone(), abrir, nome, janelas: vec![] });
                 self.grupos.len() - 1
@@ -913,8 +1005,7 @@ impl App {
             self.grupos[i].janelas.push(h);
         }
 
-        if self.original_ate.is_some_and(|t| Instant::now() >= t) { self.original_ate = None; }
-        self.livre = self.original_ate.is_none() && !sistema::tela_cheia(self.sw, self.sh);
+        self.livre = !sistema::tela_cheia(self.sw, self.sh);
         avisos::LIVRE.store(self.livre, Ordering::Relaxed);
         let modo = self.cfg.op(Op::Barra);
         let mostrar = self.livre && modo <= 1;
@@ -922,9 +1013,9 @@ impl App {
             sistema::mostrar_original();
             sistema::area_original(None);
         } else {
-            if self.original_ate.is_none() { sistema::esconder_original(); }
+            sistema::esconder_original();
             // Barra oculta ou automática não reserva espaço: as janelas usam a tela toda.
-            let b = if modo == 0 { self.barra.h } else { 0 };
+            let b = if modo == 0 { self.barra_px() } else { 0 };
             if self.no_topo() { sistema::definir_area(b, self.sh); } else { sistema::definir_area(0, self.sh - b); }
         }
         self.conferir_previas();
@@ -936,13 +1027,12 @@ impl App {
         }
         if mostrar != self.visivel {
             self.visivel = mostrar;
-            unsafe { let _ = ShowWindow(self.barra.hwnd, if mostrar { SW_SHOWNA } else { SW_HIDE }); }
+            // Ao sumir, a janela só sai depois da animação.
+            if mostrar { self.barra_na_tela = true; unsafe { let _ = ShowWindow(self.barra.hwnd, SW_SHOWNA); } }
+            self.pedir(0);
         }
-        if mostrar {
-            for h in [self.barra.hwnd, self.ilha.sup.hwnd] {
-                unsafe { let _ = SetWindowPos(h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
-            }
-        }
+        self.situar_pets();
+        if mostrar { self.empilhar(); }
         // Só redesenha quando algo visível mudou.
         let janelas: Vec<_> = self.grupos.iter().map(|g| (&g.chave, g.janelas.len(), g.janelas.contains(&self.foco))).collect();
         let nova = format!("{janelas:?}{:?}{:?}{:?}{}{mostrar}{}{}", self.vol, self.bat, relogio(), self.rede.load(Ordering::Relaxed), self.sw, self.livre);
@@ -954,8 +1044,8 @@ impl App {
         let mut p = POINT::default();
         unsafe { let _ = GetCursorPos(&mut p); }
         let y = if self.no_topo() { self.sh - 1 - p.y } else { p.y };
-        let perto = y >= self.sh - 2 || (!self.recolhida && y >= self.sh - self.barra.h);
-        if perto || self.arr.is_some() || self.painel.is_some() || self.lanc.aberto { self.recolher_em = Instant::now() + Duration::from_millis(600); }
+        let perto = y >= self.sh - 2 || (!self.recolhida && self.mouse.is_some_and(|m| m.0 == 0)) || (!self.recolhida && y >= self.sh - self.barra_px());
+        if perto || self.arr.is_some() || self.painel.is_some() || self.lanc_por_cima() { self.recolher_em = Instant::now() + Duration::from_millis(600); }
         let quer = self.cfg.op(Op::Barra) == 1 && Instant::now() >= self.recolher_em;
         if quer != self.recolhida { self.recolhida = quer; self.pedir_quadro(); }
     }
@@ -980,8 +1070,9 @@ impl App {
             i(if self.wd.t.acordado { "\u{E73E}" } else { "\u{EC32}" }, "Manter o PC acordado", "", Acao::Widget("acordado")),
             i("\u{E8B9}", "Abrir vídeo ou foto", "", Acao::AbrirArquivo),
             i("\u{E720}", "Som e chamada", "", Acao::Chamada),
+            i("\u{E771}", "Personalizar", "", Acao::Launcher(1)),
+            i("\u{E76E}", "Escolher pets", "", Acao::AbrirSecao(central::PETS)),
             i("\u{F246}", "Escolher widgets", "", Acao::Launcher(2)),
-            i("\u{E771}", "Configurações do Prisma", "", Acao::Launcher(1)),
             i("\u{E9D9}", "Gerenciador de Tarefas", "", Acao::Abrir("taskmgr.exe".into())),
             i("\u{E713}", "Configurações do Windows", "", Acao::Abrir("ms-settings:".into())),
             i("\u{E7E8}", "Sair do Prisma", "", Acao::Sair),
@@ -1007,13 +1098,9 @@ impl App {
             Acao::App(i) => self.clicar_app(i),
             Acao::Musica => self.abrir_painel(Tipo::Musica, centro),
             Acao::Rapido => self.abrir_painel(Tipo::Rapido, centro),
-            Acao::Original => {
-                // Os ícones da bandeja vivem na barra original; ela volta por alguns segundos.
-                self.original_ate = Some(Instant::now() + Duration::from_secs(10));
-                self.visivel = false;
-                unsafe { let _ = ShowWindow(self.barra.hwnd, SW_HIDE); }
-                sistema::mostrar_original();
-            }
+            Acao::Bandeja => self.abrir_painel(Tipo::Bandeja, centro),
+            Acao::NaBandeja(dono, id) => self.clicar_bandeja(dono, id, false),
+            Acao::MinimizarCentral => unsafe { let _ = ShowWindow(self.lanc.sup.hwnd, SW_MINIMIZE); },
             Acao::PlayPause => { self.m.tocando = !self.m.tocando; toca(Cmd::PlayPause) }
             Acao::Proxima => toca(Cmd::Proxima),
             Acao::Anterior => toca(Cmd::Anterior),
@@ -1053,7 +1140,7 @@ impl App {
             Acao::Desligar => if let Some(c) = self.som.chamada.clone() {
                 let hs = self.grupos.iter().filter(|g| g.chave == c.chave).flat_map(|g| g.janelas.iter().map(|h| h.0 as isize)).collect();
                 self.recado_curto("\u{E778}", "Desligando...");
-                desligar::desligar(hs, c.chave.clone(), move |ok| correio::enviar(correio::Carta::Desligou(ok, c.chave, c.caminho)));
+                desligar::desligar(hs, move |ok| correio::enviar(correio::Carta::Desligou(ok, c.chave, c.caminho)));
             },
             Acao::CopiarCodigo => self.copiar_codigo(),
             Acao::VerAvisos => self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Dia), centro),
@@ -1071,11 +1158,23 @@ impl App {
             Acao::Ilha => self.abrir_ilha(Duration::from_secs(3)),
             Acao::LigarIlha => { self.cfg.ilha = !self.cfg.ilha; self.cfg.salvar(); self.atualizar_ilha(); }
             Acao::Chamada => self.abrir_painel(Tipo::Chamada, centro_painel),
+            Acao::AbrirSecao(s) => self.abrir_secao(s),
+            Acao::VerAjuste(s, nome) => self.ver_ajuste(s, nome),
+            Acao::PetGesto(e) => { if self.painel.as_ref().is_some_and(|p| matches!(p.tipo, Tipo::Menu(_))) { self.fechar_painel(); } pets::gesto(e); }
+            Acao::PetMuda(e, d) => { if self.painel.as_ref().is_some_and(|p| matches!(p.tipo, Tipo::Menu(_))) { self.fechar_painel(); } self.mudar_pet(e, d); }
+            Acao::Launcher(2) => self.abrir_secao(central::WIDGETS),
+            Acao::Launcher(1) | Acao::Aba(1) => { if !self.lanc.aberto || self.lanc.aba != 1 { self.lanc.secao = central::INICIO; } self.abrir_lancador(1); }
             Acao::Launcher(aba) => self.abrir_lancador(aba),
-            Acao::FecharLauncher => self.fechar_lancador(),
+            Acao::FecharLauncher => self.fechar_mesmo(),
             Acao::Aba(i) => self.ir_para_aba(i),
-            Acao::Secao(i) => self.lanc.secao = i,
-            Acao::Opcao(o, v) => { self.cfg.mudar(o, v); self.aplicar_opcoes(); }
+            Acao::Secao(i) => { self.lanc.busca.clear(); self.lanc.secao = i; }
+            Acao::Opcao(o, v) => {
+                self.cfg.mudar(o, v);
+                self.aplicar_opcoes();
+                // Mostra na hora como ficou.
+                if matches!(o, Op::IlhaLugar | Op::IlhaEstilo | Op::IlhaForma) { self.ver_ilha(); }
+                if o == Op::BarraAnima { self.abre = 0.0; self.pedir(0); }
+            }
             Acao::TemaWindows(claro) => if sistema::windows_claro() != claro { sistema::tema_windows(claro); self.aplicar_tema(); },
             Acao::Padroes => {
                 self.cfg = Config::default();
@@ -1157,12 +1256,14 @@ impl App {
     fn mouse_mexeu(&mut self, j: usize, x: f32, y: f32) {
         self.mouse = Some((j, x, y));
         if j == 0 && self.arr.is_some() { self.arrastar(x); }
+        if j == 3 && self.levar_central() { return; }
         if j == 3 && self.lanc_arrastar(y) { self.apertado = None; return; }
         // Mover dentro do mesmo botão não muda nada na tela.
         let sob = self.alvo(j, x, y).map(|a| (j, a));
-        if sob == self.sob && self.apertado.is_none() { return; }
+        if sob == self.sob && self.apertado.is_none() { if j == 0 && self.cfg.op(Op::Onda) > 0 { self.pedir(0); } return; }
         if let Some((k, _)) = &self.sob && *k != j { self.pedir(*k); }
         self.sob = sob;
+        if self.sob == Some((0, Acao::Musica)) && self.cfg.op(Op::MusicaMouse) == 1 { unsafe { SetTimer(Some(self.barra.hwnd), T_SOBE, 110, None); } }
         if let Some((q, a @ (Acao::Volume | Acao::Brilho | Acao::Posicao | Acao::Ajuste(_)))) = self.apertado.clone() {
             // Um controle em pé enche de baixo para cima.
             if let Some((r, _)) = self.alvos[q].iter().find(|(_, b)| *b == a) { self.arraste = if r.h > r.w * 1.5 { 1.0 - (y - r.y) / r.h } else { (x - r.x) / r.w }.clamp(0.0, 1.0); }
@@ -1172,6 +1273,21 @@ impl App {
         }
         self.pedir(j);
     }
+    /// O mouse parou na música da barra: o painel dela sobe, sem tirar o foco do que está em uso.
+    fn subir_musica(&mut self) {
+        let em_cima = self.mouse.is_some_and(|m| m.0 == 0) && self.sob == Some((0, Acao::Musica));
+        if !em_cima || self.apertado.is_some() || self.painel.is_some() || self.lanc_por_cima() || !self.m.ativa || self.recolhida { return; }
+        self.vem_do_mouse = true;
+        self.executar(Acao::Musica);
+        self.vem_do_mouse = false;
+    }
+    /// Fecha o que abriu com o mouse pouco depois de ele sair do painel e da música.
+    fn conferir_mouse(&mut self) {
+        let Some(t) = self.por_mouse else { return };
+        if self.painel.as_ref().is_none_or(|p| p.fechando.is_some()) { self.por_mouse = None; return; }
+        let em_cima = self.apertado.is_some() || self.mouse.is_some_and(|m| m.0 == 1 || m.0 == 0 && self.sob == Some((0, Acao::Musica)));
+        if em_cima { self.por_mouse = Some(Instant::now()); } else if t.elapsed() > Duration::from_millis(320) { self.por_mouse = None; self.fechar_painel(); }
+    }
     fn alvo(&self, j: usize, x: f32, y: f32) -> Option<Acao> {
         self.alvos[j].iter().rev().find(|(r, _)| r.contem((x, y))).map(|(_, a)| a.clone())
     }
@@ -1179,13 +1295,17 @@ impl App {
     fn mensagem(&mut self, h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
         let j = if h == self.barra.hwnd { 0 } else if h == self.ilha.sup.hwnd { 2 } else if h == self.lanc.sup.hwnd { 3 } else if h == self.troca.sup.hwnd { 4 } else { 1 };
         let e = match j { 0 => self.esc_barra(), 2 => self.esc_ilha(), _ => self.esc };
-        let (x, y) = ((lp.0 & 0xFFFF) as i16 as f32 / e, ((lp.0 >> 16) & 0xFFFF) as i16 as f32 / e);
+        let (x, y) = ((lp.0 & 0xFFFF) as i16 as f32 / e, (((lp.0 >> 16) & 0xFFFF) as i16 as i32 - if j == 0 && !self.no_topo() { self.folga_px() } else { 0 }) as f32 / e);
         match msg {
             WM_TIMER => match wp.0 {
                 T_LEITURA => self.ler_sistema(),
+                T_SOBE => { unsafe { let _ = KillTimer(Some(self.barra.hwnd), T_SOBE); } self.subir_musica(); }
+                T_CENA => if self.central_viva() { self.pedir(3); },
                 T_RITMO => {
                     self.atualizar_ilha();
                     self.atualizar_recuo();
+                    self.conferir_mouse();
+                    self.voltar_central();
                     self.tique();
                     if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Chamada) { self.pedir(1); }
                     if self.por_video() { self.pedir(0); if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Musica) { self.pedir(1); } }
@@ -1194,7 +1314,7 @@ impl App {
                         if self.tem("letra") && !self.wd.x.letra.is_empty() { self.conferir_widgets(); }
                         if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Cartao(cartoes::Cartao::Letra)) { self.pedir(1); }
                         if self.visivel && !self.recolhida && self.cfg.op(Op::MostraMusica) == 1 { self.pedir(0); }
-                        if !matches!(self.ilha.modo, ilha::Modo::Nada | ilha::Modo::Fio) { self.pedir(2); }
+                        if !matches!(self.ilha.modo, ilha::Modo::Nada | ilha::Modo::Fio) || self.ilha.modo == ilha::Modo::Fio && self.cfg.op(Op::IlhaRepouso) == 1 { self.pedir(2); }
                     }
                 }
                 _ => {}
@@ -1232,6 +1352,8 @@ impl App {
                 if let Some((qual, f, tom, inteira)) = pronto && qual == self.papel {
                     self.v_barra = Vidro::pronto(&self.tela, &f, self.esc_barra());
                     self.papel_img = self.tela.bitmap(&inteira);
+                    // Vem com metade do tamanho da tela: cada ponto vale o dobro.
+                    self.mica = Vidro::pronto(&self.tela, &vidro::desfocar(&inteira, self.cfg.raio().max(4)), self.esc / 2.0);
                     self.fundos = Default::default();
                     self.tom = tom;
                     self.aplicar_tema();
@@ -1239,6 +1361,7 @@ impl App {
                 }
             }
             WM_FONTES => self.receber_fontes(),
+            bandeja::WM_BANDEJA => if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Bandeja) { self.pedir(1); },
             WM_CODIGO => if let Some((c, n)) = avisos::CHEGOU.lock().unwrap().take() { self.icone_do_aviso(&n); (self.wd.x.codigo, self.wd.x.codigo_de) = (Some(c), n); self.avisar(Aviso::Codigo); },
             WM_VOLUME => {
                 let v = *self.vol_lido.lock().unwrap();
@@ -1256,7 +1379,7 @@ impl App {
                 7 => self.executar(Acao::Launcher(4)),
                 6 => { if self.lanc.aberto { self.fechar_lancador(); } self.executar(Acao::Relogio); if self.painel.is_some() { sistema::frente(self.sup.hwnd); } }
                 // O menu nativo conseguiu abrir: o launcher toma o lugar dele.
-                5 => if self.cfg.op(Op::Barra) != 3 && (!self.lanc.aberto || self.lanc.fechando.is_some()) { self.lanc.aberto = false; self.abrir_lancador(0); },
+                5 => if self.cfg.op(Op::Barra) != 3 && (!self.lanc_por_cima() || self.lanc.fechando.is_some()) { if self.lanc.aba != 1 { self.lanc.aberto = false; } self.abrir_lancador(0); },
                 n => self.trocar(n),
             },
             WM_COMANDO => match COMANDOS.get(wp.0) {
@@ -1264,7 +1387,7 @@ impl App {
                 Some(&"sem-texto") => self.recado_curto("\u{E783}", "Nenhum texto encontrado"),
                 Some(&"menu") => self.menu_geral(self.sw as f32 / self.esc / 2.0),
                 Some(c) => {
-                    let a = match *c { "copias" => Acao::Widget("transferencia"), "roda" => Acao::Ferramenta("roda"), "texto" => Acao::Ferramenta("texto"), "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => { self.lanc.secao = 1; Acao::Launcher(1) } "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), "espacos" => Acao::Launcher(3), "retomar" => Acao::Responder(1), "auto" => Acao::Auto, "atualizar" => Acao::Atualizar, "relogio" => Acao::Relogio, "busca" => Acao::Launcher(4), _ => Acao::Sair };
+                    let a = match *c { "bandeja" => Acao::Bandeja, "copias" => Acao::Widget("transferencia"), "roda" => Acao::Ferramenta("roda"), "texto" => Acao::Ferramenta("texto"), "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => Acao::AbrirSecao(1), "pets" => Acao::AbrirSecao(central::PETS), "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), "espacos" => Acao::Launcher(3), "retomar" => Acao::Responder(1), "auto" => Acao::Auto, "atualizar" => Acao::Atualizar, "relogio" => Acao::Relogio, "busca" => Acao::Launcher(4), _ => Acao::Sair };
                     self.executar(a)
                 }
                 None => if let Some(w) = wp.0.checked_sub(100).and_then(|i| widgets::TODOS.get(i)) && w.cartao.is_some() { self.executar(Acao::Widget(w.id)) },
@@ -1277,24 +1400,34 @@ impl App {
                 }
                 self.mouse_mexeu(j, x, y);
             }
+            // Nos testes o mouse é simulado, e o Windows diria na hora que ele saiu.
+            WM_MOUSELEAVE if std::env::var_os("PRISMA_TESTE_MOUSE").is_some() => {}
             WM_MOUSELEAVE => { if self.mouse.is_some_and(|m| m.0 == j) { self.mouse = None; self.sob = None; } self.pedir(j); }
             WM_LBUTTONDOWN => {
                 self.apertado = self.alvo(j, x, y).map(|a| (j, a));
                 if j == 0 { self.pegar(x); }
                 if j == 3 { self.lanc_pegar(x, y); }
+                if j == 3 && self.lanc.aba == 1 && self.apertado.is_none() {
+                    let (mut p, mut r) = (POINT::default(), RECT::default());
+                    unsafe { let _ = GetCursorPos(&mut p); let _ = GetWindowRect(h, &mut r); }
+                    self.lanc.leva = Some((p.x - r.left, p.y - r.top));
+                }
                 unsafe { SetCapture(h); }
                 self.mouse_mexeu(j, x, y);
             }
             WM_LBUTTONUP => {
                 unsafe { let _ = ReleaseCapture(); }
                 if self.largar() { self.apertado = None; }
-                if j == 3 { self.lanc_soltar(); }
+                if j == 3 { self.lanc_soltar(); self.soltar_central(); }
                 if let Some((k, a)) = self.apertado.take() {
                     let arrasto = matches!(a, Acao::Volume | Acao::Brilho | Acao::Posicao | Acao::Ajuste(_));
                     if k == j && (arrasto || self.alvo(j, x, y).as_ref() == Some(&a)) { self.executar(a); }
                 }
                 self.pedir_quadro();
             }
+            WM_RBUTTONUP if j == 1 => { if let Some(Acao::NaBandeja(d, i)) = self.alvo(1, x, y) { self.clicar_bandeja(d, i, true); } }
+            // Restaurada pela barra: a janela volta com o desenho de agora.
+            WM_SIZE if j == 3 => { self.pedir(3); return false; }
             WM_MBUTTONUP if j == 0 => {
                 match self.alvo(0, x, y) { Some(Acao::App(i)) => sistema::abrir(&self.grupos[i].abrir), Some(Acao::Widget(id)) => self.meio_widget(id), _ => {} }
             }
@@ -1398,6 +1531,7 @@ impl App {
             Carta::Letra(k, v) => if k == self.letra && self.wd.x.letra.is_empty() { self.wd.x.letra = v; self.pedir_quadro(); },
             Carta::Desligou(true, ..) => { self.fechar_painel(); self.recado_curto("\u{E778}", "Chamada desligada"); }
             Carta::Desligou(false, chave, caminho) => { self.executar(Acao::IrPara(chave, caminho)); self.recado("\u{E783}", "Desligue pela janela do programa", false); }
+            Carta::MenuPet(e, x) => self.menu_pet(e, x),
             Carta::Aprendi(a, c) => self.aprender(&a, &c),
         }
     }
@@ -1429,7 +1563,7 @@ unsafe extern "system" fn janela(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
     if msg == WM_MOUSEACTIVATE && unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0 != 0 { return LRESULT(MA_NOACTIVATE as isize); }
     if msg == WM_CLOSE && sistema::classe(h) != CLASSE {
         // Alt+F4 no launcher ou em um painel fecha só ele.
-        APP.with(|a| if let Ok(mut a) = a.try_borrow_mut() && let Some(a) = a.as_mut() { a.fechar_lancador(); a.fechar_painel(); });
+        APP.with(|a| if let Ok(mut a) = a.try_borrow_mut() && let Some(a) = a.as_mut() { if h == a.lanc.sup.hwnd { a.fechar_mesmo(); } a.fechar_painel(); });
         return LRESULT(0);
     }
     // O PC está desligando: a partir daqui os programas fecham e a sessão guardada não muda mais.
@@ -1540,6 +1674,7 @@ fn main() -> Result<()> {
     let apps = apps::Apps::iniciar(move || unsafe { let _ = PostMessageW(Some(HWND(alvo as *mut _)), WM_APPS, WPARAM(0), LPARAM(0)); });
     let wd = widgets::Widgets::novo(fontes::Fontes::iniciar(move || unsafe { let _ = PostMessageW(Some(HWND(alvo as *mut _)), WM_FONTES, WPARAM(0), LPARAM(0)); }));
     teclado::iniciar(hwnd);
+    bandeja::iniciar(alvo);
     correio::iniciar(hwnd);
     atualizar::limpar(args.first() == Some(&"--depois"));
     iniciar_ritmo(alvo);
@@ -1551,7 +1686,7 @@ fn main() -> Result<()> {
     let app = App {
         tela: Rc::new(Tela::nova()?), esc, sw, sh: 0, barra, sup, painel: None, ilha: Ilha::nova(sup_ilha), v_barra: None, papel: String::new(), cfg, inicia: config::inicia_com_windows(),
         som: Default::default(), som_lido, medidores: Default::default(),
-        enumera: Default::default(), fixados: sistema::fixados(), grupos: vec![], icones: Default::default(),
+        enumera: Default::default(), fixados: sistema::fixados(), grupos: vec![], icones: HashMap::from([(central::CHAVE.to_string(), Some(Icone::novo(central::icone_central())))]),
         midia, m: Estado::default(), capa: None, vol: sistema::volume(), bat: None, rede,
         suja: Cell::new([true; 5]), quente: [false; 5], correndo: Cell::new(false), ultimo: Cell::new(Instant::now()), passo: 0.26, passos_mola: 2, resto_mola: 0.0, dt: 0.0156,
         fundos: Default::default(), sob: None, carregador, capinhas: vec![], do_video: false, wd, tom: None, realce_antes: None, papel_pronto: Default::default(), vol_lido, vol_meu: Instant::now() - Duration::from_secs(1),
@@ -1559,7 +1694,8 @@ fn main() -> Result<()> {
         alvos: Default::default(), mouse: None, apertado: None, arraste: 0.0, anim: Default::default(), animando: false,
         esp: espacos::Espacos::ler(), nt, auto: Default::default(), letra: Default::default(), ver_letra: false, papel_img: None, capa_fundo: None,
         vol_app: Default::default(), vol_tx: som::volume_dos_apps(), previas: vec![], arr: None, partes: vec![], mudou_ordem: Instant::now() - Duration::from_secs(1), usado_em: None, nova: None, procurou: None,
-        foco: HWND::default(), original_ate: None, visivel: false,
+        abre: 0.0, barra_na_tela: false, por_mouse: None, vem_do_mouse: false, bandeja: Default::default(), bandeja_clique: None, mica: None,
+        onda_x: 0.0, pets_img: Default::default(), foco: HWND::default(), visivel: false,
         filtro: args.iter().position(|a| *a == "--filtro").and_then(|i| args.get(i + 1)).map(|s| s.to_string()), inicio: Instant::now(), resumo: String::new(), tinha_rede: true,
     };
     APP.with(|a| *a.borrow_mut() = Some(app));

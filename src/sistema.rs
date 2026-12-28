@@ -28,23 +28,30 @@ pub fn classe(h: HWND) -> String {
 
 // ---------- Barra original: só é escondida, nunca alterada ----------
 
-fn barras_originais() -> Vec<HWND> {
-    let mut v = vec![];
+/// A barra do Windows deve ficar fora da tela? Quem vigia o Explorer consulta aqui.
+pub static ESCONDIDA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn barras_originais() -> Vec<HWND> {
+    let (mut v, meu) = (vec![], std::process::id());
     for c in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
         let mut ant = None;
         while let Ok(h) = unsafe { FindWindowExW(None, ant, c, None) } {
-            v.push(h);
             ant = Some(h);
+            // A bandeja do Prisma tem uma janela com o mesmo nome.
+            let mut pid = 0;
+            unsafe { GetWindowThreadProcessId(h, Some(&mut pid)); }
+            if pid != meu { v.push(h); }
         }
     }
     v
 }
 pub fn esconder_original() {
+    ESCONDIDA.store(true, std::sync::atomic::Ordering::Relaxed);
     for h in barras_originais() {
         unsafe { if IsWindowVisible(h).as_bool() { let _ = ShowWindow(h, SW_HIDE); } }
     }
 }
 pub fn mostrar_original() {
+    ESCONDIDA.store(false, std::sync::atomic::Ordering::Relaxed);
     for h in barras_originais() { unsafe { if !IsWindowVisible(h).as_bool() { let _ = ShowWindow(h, SW_SHOWNA); } } }
 }
 
@@ -62,7 +69,7 @@ fn topo_original() -> Option<i32> {
         let mut a = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, ..Default::default() };
         if SHAppBarMessage(ABM_GETSTATE, &mut a) as u32 & ABS_AUTOHIDE != 0 { return None; }
         let mut r = RECT::default();
-        GetWindowRect(FindWindowW(w!("Shell_TrayWnd"), None).ok()?, &mut r).ok()?;
+        GetWindowRect(barras_originais().into_iter().next()?, &mut r).ok()?;
         (r.top > tela().1 / 2).then_some(r.top)
     }
 }

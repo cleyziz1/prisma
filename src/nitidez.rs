@@ -14,8 +14,8 @@ impl Icone {
         let mut v = self.0.1.borrow_mut();
         if let Some(x) = v.iter().find(|x| x.0 == n) { return Some(x.1.clone()); }
         let b = t.bitmap(&reduzir(&self.0.0, n as usize))?;
-        // Barra, launcher e Alt+Tab usam tamanhos fixos: poucos bastam.
-        if v.len() >= 6 { v.remove(0); }
+        // Os tamanhos fixos são poucos; a onda da barra passa por todos entre o menor e o maior.
+        if v.len() >= 48 { v.remove(0); }
         v.push((n, b.clone()));
         Some(b)
     }
@@ -27,6 +27,10 @@ impl Tela {
         let n = (r.w * e).round().max(1.0);
         let Some(b) = i.em(self, n as u32) else { return };
         self.pixels(&b, ((r.x + r.w / 2.0) * e - n / 2.0).round(), ((r.y + r.h / 2.0) * e - n / 2.0).round());
+    }
+    /// Em qualquer tamanho e posição, sem pular de pixel em pixel: para ícones que crescem e andam.
+    pub fn icone_vivo(&self, i: &Icone, r: R) {
+        if let Some(b) = i.em(self, (r.w * self.escala_atual()).ceil().max(1.0) as u32) { self.imagem(&b, r); }
     }
 }
 

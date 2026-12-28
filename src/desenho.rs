@@ -56,7 +56,7 @@ pub struct Tela {
     ponta: ID2D1StrokeStyle, // linhas com pontas e curvas redondas
     tema: Cell<Paleta>,
     cru: Cell<bool>,
-    escala: Cell<f32>,
+    escala: Cell<f32>, desvio: Cell<(f32, f32)>,
     cortes: RefCell<Vec<bool>>, // cada recorte aberto: camada (true) ou corte simples
     formatos: RefCell<HashMap<(Fonte, u32, Lado), IDWriteTextFormat>>,
 }
@@ -79,7 +79,7 @@ impl Tela {
             let pincel = rt.CreateSolidColorBrush(&d2([1.0; 4]), None)?;
             let redonda = D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 1.0, ..Default::default() };
             let ponta = fab.CreateStrokeStyle(&redonda, None)?;
-            Ok(Tela { fab, dw, rt, pincel, ponta, tema: Cell::new(paleta(0, None, false)), cru: Cell::new(false), escala: Cell::new(1.0), cortes: Default::default(), formatos: Default::default() })
+            Ok(Tela { fab, dw, rt, pincel, ponta, tema: Cell::new(paleta(0, None, false)), cru: Cell::new(false), escala: Cell::new(1.0), desvio: Default::default(), cortes: Default::default(), formatos: Default::default() })
         }
     }
 
@@ -89,9 +89,16 @@ impl Tela {
             let _ = self.rt.BindDC(s.dc, &RECT { left: 0, top: 0, right: s.w, bottom: s.h });
             let _ = self.rt.BeginDraw();
             let _ = self.rt.Clear(Some(&d2([0.0; 4])));
-            self.rt.SetTransform(&Matrix3x2 { m11: escala, m12: 0.0, m21: 0.0, m22: escala, m31: 0.0, m32: 0.0 });
         }
+        self.deslocar((0.0, 0.0));
     }
+    fn base(&self) -> Matrix3x2 {
+        let (e, (x, y)) = (self.escala.get(), self.desvio.get());
+        Matrix3x2 { m11: e, m12: 0.0, m21: 0.0, m22: e, m31: x * e, m32: y * e }
+    }
+    /// Desloca tudo o que for desenhado em seguida, até a próxima chamada.
+    pub fn deslocar(&self, d: (f32, f32)) { self.desvio.set(d); unsafe { self.rt.SetTransform(&self.base()); } }
+    pub fn desvio(&self) -> (f32, f32) { self.desvio.get() }
     /// Copia o que já foi desenhado, para reaproveitar nos próximos quadros.
     pub fn guardar(&self, s: &Superficie) -> Option<ID2D1Bitmap> {
         let p = D2D1_BITMAP_PROPERTIES {
@@ -111,7 +118,7 @@ impl Tela {
             let t = b.GetSize();
             self.rt.SetTransform(&m(1.0));
             let _ = self.rt.DrawBitmap(b, Some(&D2D_RECT_F { left: 0.0, top: 0.0, right: t.width, bottom: t.height }), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None);
-            self.rt.SetTransform(&m(self.escala.get()));
+            self.rt.SetTransform(&self.base());
         }
     }
     pub fn tema_atual(&self) -> Paleta { self.tema.get() }
@@ -280,11 +287,23 @@ impl Tela {
     /// Desenha na posição exata, em pixels da tela, sem redimensionar.
     pub fn pixels(&self, b: &ID2D1Bitmap, x: f32, y: f32) {
         let m = |e: f32| Matrix3x2 { m11: e, m12: 0.0, m21: 0.0, m22: e, m31: 0.0, m32: 0.0 };
+        let (dx, dy) = self.desvio.get();
+        let (x, y) = (x + (dx * self.escala.get()).round(), y + (dy * self.escala.get()).round());
         unsafe {
             self.rt.SetTransform(&m(1.0));
             let t = b.GetSize();
             let _ = self.rt.DrawBitmap(b, Some(&D2D_RECT_F { left: x, top: y, right: x + t.width, bottom: y + t.height }), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None);
-            self.rt.SetTransform(&m(self.escala.get()));
+            self.rt.SetTransform(&self.base());
+        }
+    }
+    /// Pixel art: cada ponto vira um quadrado, sem suavizar; `vira` espelha.
+    pub fn pixelado(&self, b: &ID2D1Bitmap, r: R, vira: bool) {
+        let mut m = self.base();
+        if vira { m.m31 += m.m11 * (2.0 * r.x + r.w); m.m11 = -m.m11; }
+        unsafe {
+            self.rt.SetTransform(&m);
+            let _ = self.rt.DrawBitmap(b, Some(&r.d2d()), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None);
+            self.rt.SetTransform(&self.base());
         }
     }
     pub fn imagem(&self, b: &ID2D1Bitmap, r: R) {
@@ -405,6 +424,21 @@ impl Superficie {
             (self.w, self.h) = (w, h);
         }
         Ok(())
+    }
+    /// Põe uma imagem pronta, do tamanho da janela.
+    pub fn pintar(&self, i: &Imagem) {
+        if (i.w as i32, i.h as i32) != (self.w, self.h) { return; }
+        let bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: self.w, biHeight: -self.h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        unsafe { SetDIBits(Some(self.dc), self.bmp, 0, i.h, i.px.as_ptr() as _, &bi, DIB_RGB_COLORS); }
+    }
+    /// Destrói a janela e o que ela guardava.
+    pub fn fechar(self) {
+        unsafe {
+            let _ = DestroyWindow(self.hwnd);
+            SelectObject(self.dc, self.antigo);
+            let _ = DeleteObject(self.bmp.into());
+            let _ = DeleteDC(self.dc);
+        }
     }
     /// O que foi desenhado, para conferir nos testes.
     #[cfg(test)]

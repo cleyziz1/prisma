@@ -1,5 +1,6 @@
 //! Preferências salvas em `prisma.cfg`, ao lado do programa, e o início com o Windows.
 use crate::desenho::{Cor, cor};
+use crate::pets::{self, QUANTOS};
 use crate::temas::{Corpo, NOMES, corpo};
 use std::path::PathBuf;
 use windows::Win32::System::Com::*;
@@ -15,8 +16,10 @@ pub enum Op {
     Contorno, Cantos, Acabamento, Atualizar, Avisos, Pesquisa, Aplicativos,
     Formato, Espaco, BarraCantos, Video,
     Previas, Pilha, IlhaForma, Copias,
+    Pets, PetTam, PetVel, PetGesto, PetLugar, PetMouse, Onda,
+    BarraAnima, MusicaMouse, IlhaLugar, IlhaEstilo, IlhaRepouso,
 }
-const OPS: [(&str, u8, u8); 50] = [
+const OPS: [(&str, u8, u8); 62] = [
     ("barra", 0, 4), ("lado", 0, 2), ("tamanho_barra", 2, 5), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
     ("tema", 0, NOMES.len() as u8), ("realce", 0, 9), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 2), ("energia", 1, 2),
     ("animacao", 0, 3), ("minimizar", 0, 3), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 9), ("tab_minimizadas", 1, 2),
@@ -24,7 +27,9 @@ const OPS: [(&str, u8, u8); 50] = [
     ("painel_rapido", 0, 3), ("painel_musica", 0, 3), ("fundo_painel", 0, 3), ("disposicao", 0, 4), ("busca_arquivos", 1, 2), ("movimento", 0, 3), ("arrastar", 1, 2),
     ("contorno", 0, 3), ("cantos", 0, 3), ("acabamento", 0, 4), ("atualizar", 0, 3), ("notificacoes", 0, 3), ("pesquisa", 0, 2), ("aplicativos", 0, 2),
     ("formato", 0, 4), ("espaco_icones", 1, 3), ("cantos_barra", 0, 3), ("video", 1, 2),
-    ("previas", 1, 2), ("pilha_avisos", 1, 2), ("forma_ilha", 0, 2), ("copias", 0, 2),
+    ("previas", 1, 2), ("pilha_avisos", 1, 2), ("forma_ilha", 0, 3), ("copias", 0, 2),
+    ("mostra_pets", 1, 2), ("tamanho_pets", 1, 4), ("passeio_pets", 2, 4), ("gestos_pets", 1, 3), ("lugar_pets", 0, 2), ("mouse_pets", 1, 2), ("onda", 2, 4),
+    ("anima_barra", 0, 4), ("musica_mouse", 1, 2), ("lugar_ilha", 0, 5), ("estilo_ilha", 0, 4), ("repouso_ilha", 0, 3),
 ];
 /// Partes da barra que mudam de lugar, com o nome no arquivo.
 pub const PARTES: [&str; 8] = ["apps", "musica", "widgets", "downloads", "estado", "relogio", "versao", "avisos"];
@@ -42,11 +47,23 @@ pub struct Config {
     pub widgets: Vec<&'static str>,
     /// Ordem das partes da barra, pelos índices de `PARTES`.
     pub ordem: [usize; PARTES.len()],
+    /// Quantos de cada pet passeiam na barra.
+    pub pets: [u8; QUANTOS],
     ops: [u8; OPS.len()],
 }
 impl Default for Config {
-    fn default() -> Self { Config { transparencia: 0.5, desfoque: 0.35, tamanho_ilha: 0.4, ilha: true, widgets: crate::widgets::PADRAO.to_vec(), ordem: ORDEM, ops: OPS.map(|o| o.1) } }
+    fn default() -> Self { Config { transparencia: 0.5, desfoque: 0.35, tamanho_ilha: 0.4, ilha: true, widgets: crate::widgets::PADRAO.to_vec(), ordem: ORDEM, pets: [1, 0, 0, 0, 0], ops: OPS.map(|o| o.1) } }
 }
+
+/// "kiko:2,mochi:1"; o que passar do limite da barra fica de fora.
+fn ler_pets(s: &str) -> [u8; QUANTOS] {
+    let (mut v, mut resta) = ([0; QUANTOS], pets::MAX);
+    for (id, n) in s.split(',').filter_map(|p| p.split_once(':')) {
+        if let (Some(i), Ok(n)) = (pets::todos().iter().position(|p| p.id == id.trim()), n.trim().parse::<u8>()) { let n = n.min(resta); resta -= n; v[i] += n; }
+    }
+    v
+}
+fn gravar_pets(v: &[u8; QUANTOS]) -> String { pets::todos().iter().zip(v).filter(|(_, n)| **n > 0).map(|(p, n)| format!("{}:{n}", p.id)).collect::<Vec<_>>().join(",") }
 
 fn arquivo() -> Option<PathBuf> { Some(std::env::current_exe().ok()?.with_extension("cfg")) }
 
@@ -75,6 +92,7 @@ impl Config {
                     c.widgets.clear();
                     for id in v.split(',').filter_map(crate::widgets::existe) { if !c.widgets.contains(&id) { c.widgets.push(id); } }
                 }
+                ("pets", _) => c.pets = ler_pets(v),
                 // Até a 0.5.1 eram três tamanhos, sem o menor e o maior de hoje.
                 ("tamanho", _) => if let Ok(n) = v.parse::<u8>() { c.mudar(Op::Tamanho, n.min(2) + 1); },
                 (k, _) => if let (Some(i), Ok(n)) = (OPS.iter().position(|o| o.0 == k), v.parse::<u8>()) && n < OPS[i].2 { c.ops[i] = n; },
@@ -83,8 +101,8 @@ impl Config {
         c
     }
     pub fn salvar(&self) {
-        let mut s = format!("transparencia={:.3}\ndesfoque={:.3}\ntamanho_ilha={:.3}\nilha={}\nwidgets={}\nordem={}\n",
-            self.transparencia, self.desfoque, self.tamanho_ilha, if self.ilha { "sim" } else { "nao" }, self.widgets.join(","), self.ordem.map(|i| PARTES[i]).join(","));
+        let mut s = format!("transparencia={:.3}\ndesfoque={:.3}\ntamanho_ilha={:.3}\nilha={}\nwidgets={}\nordem={}\npets={}\n",
+            self.transparencia, self.desfoque, self.tamanho_ilha, if self.ilha { "sim" } else { "nao" }, self.widgets.join(","), self.ordem.map(|i| PARTES[i]).join(","), gravar_pets(&self.pets));
         for (o, v) in OPS.iter().zip(self.ops) { s += &format!("{}={v}\n", o.0); }
         if let Some(a) = arquivo() { let _ = std::fs::write(a, s); }
     }
@@ -127,5 +145,17 @@ pub fn alternar_inicio() -> Result<()> {
         l.SetPath(&HSTRING::from(exe.as_os_str()))?;
         if let Some(p) = exe.parent() { l.SetWorkingDirectory(&HSTRING::from(p.as_os_str()))?; }
         l.cast::<IPersistFile>()?.Save(&HSTRING::from(a.as_os_str()), true)
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn pets_no_arquivo() {
+        assert_eq!(ler_pets("kiko:2, puff:1,lobo:3,byte:x"), [2, 0, 0, 0, 1]);
+        assert_eq!(gravar_pets(&[2, 0, 0, 0, 1]), "kiko:2,puff:1");
+        assert_eq!(ler_pets("mochi:200,kiko:4"), [0, 0, 0, pets::MAX, 0]);
+        assert_eq!(ler_pets(&gravar_pets(&[0; QUANTOS])), [0; QUANTOS]);
     }
 }

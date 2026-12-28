@@ -4,6 +4,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 use windows::core::Result;
 
 /// Só nomes inteiros, para nunca apertar algo parecido, como "Sair da conta".
@@ -12,6 +13,8 @@ const CLAROS: [&str; 24] = ["sair da chamada", "encerrar chamada", "encerrar a c
 /// Em um navegador estes nomes podem ser de qualquer página; só valem nos outros programas.
 const CURTOS: [&str; 5] = ["desconectar", "disconnect", "desligar", "desconectarse", "se deconnecter"];
 const NAVEGADORES: [&str; 9] = ["chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe", "vivaldi.exe", "arc.exe", "zen.exe", "chromium.exe"];
+
+fn e_navegador(exe: &str) -> bool { let n = exe.rsplit('\\').next().unwrap_or_default().to_lowercase(); n.is_empty() || NAVEGADORES.contains(&n.as_str()) }
 
 fn serve(nome: &str, id: &str, navegador: bool) -> bool {
     let n = crate::apps::simples(nome.trim());
@@ -36,15 +39,16 @@ fn apertar(uia: &IUIAutomation, h: HWND, navegador: bool) -> Result<bool> {
 }
 
 /// Procura nas janelas do programa em outra linha de execução e conta se conseguiu.
-pub fn desligar(janelas: Vec<isize>, chave: String, pronto: impl FnOnce(bool) + Send + 'static) {
+pub fn desligar(janelas: Vec<isize>, pronto: impl FnOnce(bool) + Send + 'static) {
     std::thread::spawn(move || {
-        let navegador = NAVEGADORES.iter().any(|n| chave.ends_with(n));
+        // Os da Store têm outra chave: vale o arquivo de quem abriu a janela. Sem descobrir, é tratado como navegador.
+        let navegador = |h: HWND| { let mut pid = 0; unsafe { GetWindowThreadProcessId(h, Some(&mut pid)); } e_navegador(&crate::sistema::identificar(pid).exe) };
         let ok = unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             CoCreateInstance::<_, IUIAutomation>(&CUIAutomation, None, CLSCTX_INPROC_SERVER).is_ok_and(|uia| (0..4).any(|n| {
                 // Programas feitos com Chromium só montam a lista de botões depois da primeira pergunta.
                 if n > 0 { std::thread::sleep(std::time::Duration::from_millis(450)); }
-                janelas.iter().any(|h| apertar(&uia, HWND(*h as *mut _), navegador).unwrap_or(false))
+                janelas.iter().map(|h| HWND(*h as *mut _)).any(|h| apertar(&uia, h, navegador(h)).unwrap_or(false))
             }))
         };
         pronto(ok);
@@ -53,7 +57,11 @@ pub fn desligar(janelas: Vec<isize>, chave: String, pronto: impl FnOnce(bool) + 
 
 #[cfg(test)]
 mod testes {
-    use super::serve;
+    use super::{e_navegador, serve};
+    #[test]
+    fn reconhece_navegadores() {
+        assert!(e_navegador(r"C:\Program Files\WindowsApps\Mozilla.Firefox_1\Firefox.exe") && e_navegador("") && !e_navegador(r"C:\Discord\Discord.exe"));
+    }
     #[test]
     fn so_o_botao_certo() {
         for (n, nav) in [("Desconectar", false), ("Sair da chamada", true), ("Leave call", true), ("Sair (Ctrl+Shift+H)", false), ("Encerrar ligação", false), ("Leave (Ctrl+Shift+H)", true)] { assert!(serve(n, "", nav), "{n}"); }

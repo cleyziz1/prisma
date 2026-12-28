@@ -143,7 +143,9 @@ impl App {
         let com_min = self.cfg.op(Op::TabMinimizadas) == 1;
         let max = if estilo == 1 { ((self.sh as f32 / self.esc - 80.0) / 164.0) as usize * 6 } else { 30 };
         // A lista já vem na ordem de uso, da mais recente para a mais antiga.
-        self.troca.cartoes = self.enumera.listar().into_iter().filter(|(h, _)| com_min || unsafe { !IsIconic(*h).as_bool() }).take(max).map(|(h, p)| {
+        let mut abertas = self.enumera.listar();
+        if let Some(c) = self.janela_central() { let i = if unsafe { GetForegroundWindow() } == c.0 { 0 } else { abertas.len() }; abertas.insert(i, c); }
+        self.troca.cartoes = abertas.into_iter().filter(|(h, _)| com_min || unsafe { !IsIconic(*h).as_bool() }).take(max).map(|(h, p)| {
             let mut b = [0u16; 200];
             let n = unsafe { GetWindowTextW(h, &mut b) } as usize;
             let abrir = if p.pacote { format!(r"shell:AppsFolder\{}", p.chave) } else { p.exe };

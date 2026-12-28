@@ -1,5 +1,6 @@
 //! Dynamic Island: cápsula no topo que cresce com música, volume, energia e rede.
-//! Sem nada acontecendo ela some; com música tocando vira um fio fino, para não cobrir as abas.
+//! Sem nada acontecendo ela some; com música tocando vira um fio fino (ou uma cápsula pequena).
+//! Fica no topo ou nos lados da tela, com estilo e forma à escolha.
 use super::*;
 
 pub const LARG: f32 = 480.0; // área máxima da janela
@@ -81,7 +82,7 @@ impl App {
     pub fn atualizar_ilha(&mut self) {
         let agora = Instant::now();
         let dentro = self.mouse.is_some_and(|m| m.0 == 2);
-        let (e, topo) = (self.esc_ilha(), self.topo_ilha());
+        let (e, (x0, topo), repouso) = (self.esc_ilha(), self.ilha_canto(), self.cfg.op(Op::IlhaRepouso));
         let i = &mut self.ilha;
         if dentro {
             let desde = *i.dentro.get_or_insert(agora);
@@ -107,13 +108,12 @@ impl App {
             else if self.wd.pergunta.is_some() { Modo::Pergunta }
             else if i.aberta && self.m.ativa && !codigo { Modo::Aberta }
             else if let Some((a, _)) = i.aviso { Modo::Aviso(a) }
-            else if self.m.tocando { Modo::Fio }
+            else if self.m.tocando && repouso != 2 { Modo::Fio }
             else { Modo::Nada };
         if modo == i.modo { return; }
         // Saindo do repouso, fotografa o que está atrás para fazer o vidro.
         if matches!(i.modo, Modo::Nada | Modo::Fio) && !matches!(modo, Modo::Nada | Modo::Fio) {
-            let x = (self.sw - i.sup.w) / 2;
-            i.vidro = vidro::capturar(x, topo, i.sup.w, i.sup.h).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
+            i.vidro = vidro::capturar(x0, topo, i.sup.w, i.sup.h).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
         }
         i.modo = modo;
         self.anim.insert("ilha".into(), 0.0);
@@ -122,9 +122,14 @@ impl App {
 
     pub fn desenhar_ilha(&mut self) {
         let modo = self.ilha.modo;
+        let (lugar, capsula) = (self.cfg.op(Op::IlhaLugar), self.cfg.op(Op::IlhaRepouso) == 1);
+        // Nos lados ela cresce a partir da borda, e o repouso fica em pé.
+        let lado = lugar >= 3;
+        // `y` é a distância até a borda da tela.
         let (w, h, y) = match modo {
-            Modo::Nada => (60.0, 0.0, 0.0),
-            Modo::Fio => (96.0, 5.0, 0.0),
+            Modo::Nada => if lado { (0.0, 60.0, 0.0) } else { (60.0, 0.0, 0.0) },
+            Modo::Fio if capsula => if lado { (34.0, 96.0, 7.0) } else { (132.0, 32.0, 7.0) },
+            Modo::Fio => if lado { (5.0, 96.0, 0.0) } else { (96.0, 5.0, 0.0) },
             Modo::Aviso(Aviso::Faixa) => (300.0, 46.0, 7.0),
             Modo::Aviso(Aviso::Recado | Aviso::Curto) => (280.0, 42.0, 7.0),
             Modo::Aviso(Aviso::Codigo) => (340.0, 176.0, 7.0),
@@ -134,37 +139,57 @@ impl App {
             // Lives não informam duração: sem a linha do tempo, a ilha fica mais baixa.
             Modo::Aberta => (360.0, if self.m.dur > 0.0 { 142.0 } else { 122.0 } + if self.wd.x.letra.is_empty() { 0.0 } else { 26.0 }, 7.0),
         };
-        // Entalhe: colada no topo, com os cantos só embaixo.
-        let entalhe = self.cfg.op(Op::IlhaForma) == 1;
+        // Entalhe: colada na borda, com os cantos só do outro lado.
+        let (entalhe, estilo) = (self.cfg.op(Op::IlhaForma) == 1, self.cfg.op(Op::IlhaEstilo));
         let y = if entalhe { 0.0 } else { y };
-        let (n, mv, topo) = (self.passos_mola, self.cfg.op(Op::Movimento), self.topo_ilha());
+        let (n, mv, canto) = (self.passos_mola, self.cfg.op(Op::Movimento), self.ilha_canto());
         let i = &mut self.ilha;
         if modo == Modo::Nada && !i.na_tela { return; }
         let _m = medir("desenho ilha");
         let mexe = i.w.passo(w, n, mv) | i.h.passo(h, n, mv) | i.y.passo(y, n, mv);
-        let r = R::new((LARG - i.w.x) / 2.0, i.y.x.max(0.0), i.w.x, i.h.x.max(0.0));
+        let (w, h, y) = (i.w.x.max(0.0), i.h.x.max(0.0), i.y.x.max(0.0));
+        let r = match lugar {
+            1 => R::new(12.0, y, w, h),
+            2 => R::new(LARG - 12.0 - w, y, w, h),
+            3 => R::new(y, (ALT - h) / 2.0, w, h),
+            4 => R::new(LARG - y - w, (ALT - h) / 2.0, w, h),
+            _ => R::new((LARG - w) / 2.0, y, w, h),
+        };
         self.animando |= mexe;
         self.alvos[2].clear();
-        if modo == Modo::Nada && r.h < 1.0 {
+        if modo == Modo::Nada && r.h.min(r.w) < 1.0 {
             self.ilha.na_tela = false;
             unsafe { let _ = ShowWindow(self.ilha.sup.hwnd, SW_HIDE); }
             return;
         }
         let t = self.tela.clone();
         let v = self.ilha.vidro.clone();
+        // Preta, colorida e neon são sempre escuras, com qualquer tema.
+        let tema = t.tema_atual();
+        let tom = if self.m.ativa { self.m.cor } else { tema.realce };
+        if estilo > 0 { t.tema(temas::Paleta { claro: false, painel: if estilo == 2 { [tom[0] * 0.34, tom[1] * 0.34, tom[2] * 0.34, 1.0] } else { cor(0, 1.0) }, ..tema }); }
         t.comecar(&self.ilha.sup, self.esc_ilha());
-        let raio = (r.h / 2.0).min(32.0);
-        if modo == Modo::Fio && r.h < 12.0 {
+        let fina = r.h.min(r.w);
+        let raio = (fina / 2.0).min(if self.cfg.op(Op::IlhaForma) == 2 { 11.0 } else { 32.0 });
+        let area = match lugar { _ if !entalhe => r, 3 => R::new(r.x - 40.0, r.y, r.w + 40.0, r.h), 4 => R::new(r.x, r.y, r.w + 40.0, r.h), _ => R::new(r.x, r.y - 40.0, r.w, r.h + 40.0) };
+        if modo == Modo::Fio && !capsula && fina < 12.0 {
             t.caixa(r, raio, cor(0x222327, 0.9));
             t.caixa(r.folga(-1.5), raio, self.m.cor);
         } else {
-            t.vidro(if entalhe { R::new(r.x, r.y - 40.0, r.w, r.h + 40.0) } else { r }, raio, v.as_ref(), cor(0x050506, 0.80));
+            t.cru(true);
+            // O brilho do neon fica por fora, bem suave.
+            if estilo == 3 { for (d, a) in [(5.0, 0.07), (3.5, 0.11), (2.0, 0.17)] { t.caixa(area.folga(d), raio + d, com_alfa(tom, a)); } }
+            if estilo == 1 { t.caixa(area, raio, cor(0, 1.0)); }
+            t.cru(false);
+            if estilo != 1 { t.vidro(area, raio, v.as_ref(), cor(0x050506, [0.80, 1.0, 0.74, 0.88][estilo as usize & 3])); }
+            if estilo == 3 { t.cru(true); t.contorno(area, raio, 1.5, tom); t.cru(false); }
         }
         self.alvos[2].push((r, Acao::Ilha));
         let a = self.suave("ilha".into(), 1.0);
-        if !matches!(modo, Modo::Nada | Modo::Fio) {
-            if entalhe { t.recortar_suave(R::new(r.x, r.y - 40.0, r.w, r.h + 40.0), raio, a); } else { t.recortar_suave(r, raio, a); }
+        if !matches!(modo, Modo::Nada | Modo::Fio) || modo == Modo::Fio && capsula {
+            t.recortar_suave(area, raio, a);
             match modo {
+                Modo::Fio => self.ilha_capsula(&t, r, lado),
                 Modo::Aviso(Aviso::Faixa) => self.ilha_faixa(&t, r),
                 Modo::Aviso(Aviso::Notif) => self.ilha_notif(&t, r),
                 Modo::Aviso(Aviso::Codigo) => self.ilha_codigo(&t, r),
@@ -175,11 +200,31 @@ impl App {
             t.soltar();
         }
         t.terminar();
-        self.ilha.sup.mostrar((self.sw - self.ilha.sup.w) / 2, topo, 1.0);
+        t.tema(tema);
+        self.ilha.sup.mostrar(canto.0, canto.1, 1.0);
         if !self.ilha.na_tela {
             self.ilha.na_tela = true;
             unsafe { let _ = ShowWindow(self.ilha.sup.hwnd, SW_SHOWNA); }
         }
+    }
+    /// Em repouso: só a capa e as ondas, como no iPhone.
+    fn ilha_capsula(&mut self, t: &Tela, r: R, em_pe: bool) {
+        let l = (r.w.min(r.h) - 10.0).max(4.0);
+        self.capa_em(t, R::new(r.x + 5.0, r.y + 5.0, l, l), l / 2.0);
+        if em_pe { self.ondas(t, r.x + r.w / 2.0 - 8.0, r.y + r.h - 18.0); } else { self.ondas(t, r.x + r.w - 28.0, r.y + r.h / 2.0); }
+    }
+    /// Onde a janela da ilha começa, em pixels.
+    fn ilha_canto(&self) -> (i32, i32) {
+        let (w, h) = (self.ilha.sup.w, self.ilha.sup.h);
+        match self.cfg.op(Op::IlhaLugar) { 1 => (0, self.topo_ilha()), 2 => (self.sw - w, self.topo_ilha()), 3 => (0, (self.sh - h) / 2), 4 => (self.sw - w, (self.sh - h) / 2), _ => ((self.sw - w) / 2, self.topo_ilha()) }
+    }
+    /// Mostra a ilha por alguns segundos, para ver como ficou.
+    pub fn ver_ilha(&mut self) {
+        self.ilha.vidro = None;
+        if !self.cfg.ilha { return self.pedir(2); }
+        self.ilha.modo = Modo::Nada;
+        self.ilha.aviso = None;
+        if self.m.ativa { self.abrir_ilha(Duration::from_millis(2600)); } else { self.avisar(Aviso::Volume); }
     }
 
     /// Com a barra em cima, a ilha fica logo abaixo dela.

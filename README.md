@@ -3,13 +3,20 @@
 Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 
 - Barra em cápsulas, com música, estado do PC e relógio; pode se esconder sozinha
-- Quatro formatos de barra, cinco tamanhos, espaço entre os ícones e cantos à escolha
+- Quatro formatos de barra, cinco tamanhos, espaço entre os ícones e cantos à escolha; os ícones crescem em onda sob o mouse, como no macOS
+- A barra some e volta com animação: fecha no centro e se abre dele, desliza, em cascata ou suave
+- Bandeja própria na seta da barra: os ícones dos programas em segundo plano, com clique, clique duplo e o menu de cada um, sem trazer a barra do Windows de volta
+- O painel de música sobe só de passar o mouse por cima dela na barra (dá para desligar)
+- Ilha dinâmica no topo, nos cantos de cima ou nos lados da tela, em quatro estilos (vidro, preta, colorida e neon), três formas e três jeitos de repousar
+- A central de personalização é uma janela comum: dá para mover e minimizar, e só fecha quando você quiser
 - Painel de chamada: tempo, níveis de som, microfone, som, abrir e desligar, e por onde falar e ouvir
 - Prévias ao vivo ao clicar em um aplicativo com várias janelas, e ícones empilhados de quem mandou notificações
 - Ferramentas: roda que encaixa janelas (Win+Alt+W), copiar o texto da tela (Win+Alt+O), conta-gotas (Win+Alt+P) e histórico do que você copiou (Win+Alt+V, desligado de fábrica)
 - 114 widgets (relógios, clima, tarefas, timer, sistema, mercado, notícias...) e uma central que junta os principais
 - 21 temas, inclusive com as cores do papel de parede; painéis com acabamento, contorno e cantos à escolha, e ponteiro próprio
-- Launcher na tecla Windows, com os aplicativos que você mais usa, configurações e galeria de widgets
+- Pets em pixel art que passeiam na barra: Kiko, Boba, Byte, Mochi e Puff, com quantidade, tamanho, passeio e gestos à escolha. Clique para o gesto, arraste para mudar de lugar e botão direito para o menu
+- Central de personalização com todos os ajustes, prévia da barra, busca e páginas que deslizam
+- Launcher na tecla Windows, com os aplicativos que você mais usa e os seus espaços
 - Pesquisa própria na lupa da barra e em Win+S: aplicativos, arquivos, ajustes do Windows, contas e medidas ("10 km em milhas") em um campo só; "fechar" e o nome fecha um programa
 - Alt+Tab em 9 estilos, painel rápido, ilha dinâmica e janelas organizadas em quatro desenhos (repita Ctrl+Alt+T) ou sozinhas
 - Espaços: Win+Alt+1 a 9 abre um conjunto de programas e páginas, cada um no seu lugar; Win+Alt+0 traz a última sessão
@@ -18,13 +25,13 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - Letra das músicas, dos seus arquivos .lrc ou, se você ligar, da internet
 - Notificações do Windows na ilha: aparecem por alguns segundos, uma por vez, e o clique abre a mensagem. Chamadas e alarmes com botões voltam para a lateral depois de alguns segundos, para você responder
 - Painel do relógio (clique nele ou Win+N) com as notificações, o calendário e o tempo de foco
-- Código de verificação das notificações em números grandes, com botão de copiar (nada é gravado nem enviado; dá para desligar em Configurações, Ilha e avisos)
+- Código de verificação das notificações em números grandes, com botão de copiar (nada é gravado nem enviado; respeita o "Não perturbe"; dá para desligar em Personalizar, Avisos)
 
 F1, com um painel aberto, mostra todos os atalhos.
 
 ## Instalar e atualizar
 
-Baixe o `prisma.exe` da [versão mais nova](https://github.com/cleyziz1/prisma/releases/latest) e coloque em uma pasta só dele. A partir da 0.3.0, o Prisma avisa quando sai uma versão e se troca sozinho com um clique; em Configurações, Geral, dá para deixar automático ou desligar.
+Baixe o `prisma.exe` da [versão mais nova](https://github.com/cleyziz1/prisma/releases/latest) e coloque em uma pasta só dele. A partir da 0.3.0, o Prisma avisa quando sai uma versão e se troca sozinho com um clique; em Personalizar, Geral, dá para deixar automático ou desligar.
 
 ## Compilar
 
@@ -38,7 +45,7 @@ O `prisma.exe` aparece nesta pasta. Se o Prisma estiver aberto, feche antes com 
 
 ## Comandos
 
-Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`, `--config`, `--widgets`, `--central`, `--busca`, `--widget=clima`, `--atualizar` e `--sair`, entre outros.
+Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`, `--config`, `--widgets`, `--pets`, `--central`, `--busca`, `--widget=clima`, `--atualizar` e `--sair`, entre outros.
 
 ## Arquivos pessoais
 
@@ -46,7 +53,7 @@ Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`
 
 ## Notificações
 
-O Prisma lê as notificações na memória para mostrá-las; nada é gravado nem enviado. Elas precisam estar ligadas nas Configurações do Windows, e o "Não perturbe" e as faixas desligadas por programa continuam valendo. Em Configurações, Ilha e avisos, dá para deixar só no painel ou voltar ao jeito do Windows.
+O Prisma lê as notificações na memória para mostrá-las; nada é gravado nem enviado. Elas precisam estar ligadas nas Configurações do Windows, e o "Não perturbe" e as faixas desligadas por programa continuam valendo. Em Personalizar, Avisos, dá para deixar só no painel ou voltar ao jeito do Windows.
 
 ## Ferramentas de tela e chamadas
 
@@ -54,7 +61,7 @@ O texto é lido pelo leitor que já vem no Windows, no próprio PC, e a imagem d
 
 ## Internet
 
-A cada 10 minutos o Prisma pergunta ao GitHub qual é a versão mais nova e, se houver uma, mostra o que mudou e o botão de instalar. Isso se desliga em Configurações, Geral.
+A cada 10 minutos o Prisma pergunta ao GitHub qual é a versão mais nova e, se houver uma, mostra o que mudou e o botão de instalar. Isso se desliga em Personalizar, Geral.
 
 Só os widgets em uso consultam a internet: Open-Meteo (clima), Yahoo Finanças (cotações), g1 e ge (notícias). A letra das músicas vem desligada; ligada, envia título e artista ao lrclib.net.
 

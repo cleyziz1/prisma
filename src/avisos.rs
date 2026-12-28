@@ -79,8 +79,9 @@ fn ouvir(rx: Receiver<Pedido>, avisar: impl Fn()) {
                 for n in novas {
                     DESDE.fetch_max(if DESDE.load(Relaxed) > 0 { agora() } else { 0 }, Relaxed);
                     let c = if CODIGOS.load(Relaxed) { codigo(&format!("{}\n{}", n.titulo, n.texto)) } else { None };
+                    if nao_perturbe() || sem_faixa(&n.aumid) { continue; }
                     if let Some(c) = c { *CHEGOU.lock().unwrap() = Some((c, n)); avisar(); }
-                    else if MODO.load(Relaxed) == 0 && !nao_perturbe() && !sem_faixa(&n.aumid) { enviar(Carta::Notif(n)); }
+                    else if MODO.load(Relaxed) == 0 { enviar(Carta::Notif(n)); }
                 }
             }
             Err(_) => FALTA.store(if falta == 1 { 1 } else { 2 }, Relaxed),

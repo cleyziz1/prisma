@@ -114,7 +114,7 @@ impl App {
             self.procurou = Some(Instant::now());
             procurar(false);
         }
-        if PARTE.load(Ordering::Relaxed) >= 0 || !self.livre || self.painel.is_some() || self.lanc.aberto { return; }
+        if PARTE.load(Ordering::Relaxed) >= 0 || !self.livre || self.painel.is_some() || self.lanc_por_cima() { return; }
         let Some((n, false)) = &self.nova else { return };
         let versao = n.versao.clone();
         if let Some(n) = &mut self.nova { n.1 = true; }

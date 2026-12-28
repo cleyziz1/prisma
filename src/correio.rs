@@ -18,6 +18,9 @@ pub enum Carta {
     Nova(crate::atualizar::Nova, bool),
     Trocado(std::path::PathBuf),
     NaoTrocou(&'static str),
+    Notif(crate::avisos::Notif),
+    /// A lista de notificações mudou; quantas são novas.
+    Avisos(usize),
 }
 static CAIXA: Mutex<Vec<Carta>> = Mutex::new(vec![]);
 static BARRA: AtomicIsize = AtomicIsize::new(0);

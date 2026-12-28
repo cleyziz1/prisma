@@ -179,7 +179,7 @@ pub fn parar_alarme() { unsafe { let _ = windows::Win32::Media::Audio::PlaySound
 
 /// O que os cartões de cadernos, agenda e letra e o código recebido precisam lembrar.
 #[derive(Default)]
-pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apagar: Option<(bool, i32)>, pub dia: i32, pub codigo: Option<String>, pub letra: Vec<(f64, String)> }
+pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apagar: Option<(bool, i32)>, pub dia: i32, pub codigo: Option<String>, pub letra: Vec<(f64, String)>, pub nao_vistos: usize, pub rola_avisos: f32 }
 
 pub struct Widgets {
     pub pergunta: Option<Pergunta>, pub adiar: String, pub x: Extra,
@@ -471,6 +471,7 @@ impl App {
     fn na_barra(&self) -> Vec<&'static str> {
         let mut v = self.cfg.widgets.clone();
         if self.wd.t.timer.anda() && !self.tem("timer") { v.insert(0, "timer"); }
+        if self.wd.t.pomo.anda() && !self.tem("pomodoro") { v.insert(0, "pomodoro"); }
         v
     }
     /// Os widgets que cabem no espaço dado, com a largura de cada um.

@@ -5,11 +5,12 @@ use super::*;
 pub const LARG: f32 = 480.0; // área máxima da janela
 pub const ALT: f32 = 170.0;
 const DURACAO_AVISO: Duration = Duration::from_millis(3200);
+const DURACAO_NOTIF: Duration = Duration::from_secs(5);
 const ESPERA_ABRIR: Duration = Duration::from_millis(250); // evita abrir só de passar o mouse
 const ESPERA_FECHAR: Duration = Duration::from_millis(700);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado, Curto, Codigo, App }
+pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado, Curto, Codigo, App, Notif }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Modo { Nada, Fio, Aviso(Aviso), Aberta, Pergunta }
@@ -36,13 +37,17 @@ pub struct Ilha {
     pub sup: Superficie, pub modo: Modo,
     aberta: bool, aviso: Option<(Aviso, Instant)>, dentro: Option<Instant>, fecha_em: Instant,
     w: Mola, h: Mola, y: Mola, vidro: Option<Vidro>, na_tela: bool,
+    /// Notificações à espera da vez; a primeira é a que está à mostra.
+    fila: std::collections::VecDeque<avisos::Notif>,
 }
 
 impl Ilha {
     pub fn nova(sup: Superficie) -> Ilha {
         Ilha { sup, modo: Modo::Nada, aberta: false, aviso: None, dentro: None, fecha_em: Instant::now(),
-            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false }
+            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false, fila: Default::default() }
     }
+    /// Tira da ilha a notificação que está à mostra.
+    pub fn soltar_notif(&mut self) -> Option<avisos::Notif> { self.aviso = None; self.fila.pop_front() }
 }
 
 impl App {
@@ -51,9 +56,19 @@ impl App {
         if self.inicio.elapsed() < Duration::from_secs(2) { return; }
         // Um código à espera do clique não dá lugar a avisos menores.
         if a != Aviso::Codigo && self.wd.x.codigo.is_some() { return; }
-        self.ilha.aviso = Some((a, Instant::now() + match a { Aviso::Recado => DURACAO_AVISO * 3, Aviso::Codigo => DURACAO_AVISO * 6, _ => DURACAO_AVISO }));
+        // Uma notificação só dá lugar ao que você está mudando agora, e volta depois.
+        if matches!(self.ilha.aviso, Some((Aviso::Notif, _))) && matches!(a, Aviso::Faixa | Aviso::Energia | Aviso::Rede | Aviso::Chamada) { return; }
+        self.ilha.aviso = Some((a, Instant::now() + match a { Aviso::Notif => DURACAO_NOTIF, Aviso::Recado => DURACAO_AVISO * 3, Aviso::Codigo => DURACAO_AVISO * 6, _ => DURACAO_AVISO }));
         self.atualizar_ilha();
         self.pedir_quadro();
+    }
+    pub fn notificar(&mut self, n: avisos::Notif) {
+        if !self.livre { return; }
+        // Muitas de uma vez: ficam as últimas, e todas estão no painel.
+        while self.ilha.fila.len() >= 4 { self.ilha.fila.remove(1); }
+        self.icone_do_aviso(&n);
+        self.ilha.fila.push_back(n);
+        self.atualizar_ilha();
     }
     pub fn abrir_ilha(&mut self, por: Duration) {
         self.ilha.aberta = true;
@@ -76,13 +91,17 @@ impl App {
             i.dentro = None;
             if agora >= i.fecha_em { i.aberta = false; }
         }
-        if i.aviso.is_some_and(|(_, ate)| agora >= ate) { i.aviso = None; }
+        // Com o mouse em cima, a notificação espera.
+        if dentro && let Some((Aviso::Notif, ate)) = &mut i.aviso { *ate = (*ate).max(agora + Duration::from_millis(1500)); i.aberta = false; }
+        if let Some((a, ate)) = i.aviso && agora >= ate { i.aviso = None; if a == Aviso::Notif { i.fila.pop_front(); } }
+        if !self.livre { i.fila.clear(); }
+        if i.aviso.is_none() && !i.fila.is_empty() && !i.aberta { i.aviso = Some((Aviso::Notif, agora + DURACAO_NOTIF)); i.modo = Modo::Nada; }
         // O tempo de uma pergunta só começa a contar quando ela aparece.
         if self.livre && let Some(p) = &mut self.wd.pergunta { let ate = *p.ate.get_or_insert(agora + p.dura); if dentro { p.ate = Some(ate.max(agora + Duration::from_secs(3))); } else if agora >= ate { self.wd.pergunta = None; } }
         let codigo = matches!(i.aviso, Some((Aviso::Codigo, _)));
         if !codigo { self.wd.x.codigo = None; }
         // Alarmes, timers e respostas a algo que você fez aparecem mesmo com a ilha desligada.
-        let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto | Aviso::Codigo | Aviso::App, _))) || self.wd.pergunta.is_some();
+        let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto | Aviso::Codigo | Aviso::App | Aviso::Notif, _))) || self.wd.pergunta.is_some();
         let modo = if !(self.cfg.ilha || recado) || !self.livre { Modo::Nada }
             else if self.wd.pergunta.is_some() { Modo::Pergunta }
             else if i.aberta && self.m.ativa && !codigo { Modo::Aberta }
@@ -107,6 +126,7 @@ impl App {
             Modo::Fio => (96.0, 5.0, 0.0),
             Modo::Aviso(Aviso::Faixa) => (300.0, 46.0, 7.0),
             Modo::Aviso(Aviso::Recado | Aviso::Curto | Aviso::Codigo) => (280.0, 42.0, 7.0),
+            Modo::Aviso(Aviso::Notif) => (380.0, 66.0, 7.0),
             Modo::Aviso(_) => (236.0, 38.0, 7.0),
             Modo::Pergunta => (self.largura_pergunta(), 52.0, 7.0),
             // Lives não informam duração: sem a linha do tempo, a ilha fica mais baixa.
@@ -141,6 +161,7 @@ impl App {
             t.recortar_suave(r, raio, a);
             match modo {
                 Modo::Aviso(Aviso::Faixa) => self.ilha_faixa(&t, r),
+                Modo::Aviso(Aviso::Notif) => self.ilha_notif(&t, r),
                 Modo::Aviso(x) => self.ilha_aviso(&t, r, x),
                 Modo::Pergunta => self.ilha_pergunta(&t, r),
                 _ => self.ilha_aberta(&t, r),
@@ -229,6 +250,19 @@ impl App {
                 t.texto(if ok { "Conectado à internet" } else { "Sem internet" }, meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
             }
         }
+    }
+
+    fn ilha_notif(&mut self, t: &Tela, r: R) {
+        let Some(n) = self.ilha.fila.front().cloned() else { return };
+        let i = R::new(r.x + 16.0, r.y + r.h / 2.0 - 18.0, 36.0, 36.0);
+        match self.icone_do_aviso(&n) { Some(b) => t.icone_app(&b, i), None => t.icone("\u{EA8F}", i, 20.0, REALCE) }
+        let x = R::new(r.x + 64.0, r.y, r.w - 64.0 - 24.0, r.h);
+        let app = if n.app == n.titulo { "" } else { &n.app };
+        let la = if app.is_empty() { 0.0 } else { t.medir(app, Fonte::Normal, 11.0, 110.0).0 + 10.0 };
+        t.texto(app, R::new(x.x + x.w - la, r.y + 13.0, la, 20.0), Fonte::Normal, 11.0, Lado::Dir, SUAVE);
+        if n.texto.is_empty() { t.texto(&n.titulo, R::new(x.x, r.y, x.w - la, r.h), Fonte::Forte, 13.5, Lado::Esq, BRANCO); return; }
+        t.texto(&n.titulo, R::new(x.x, r.y + 12.0, x.w - la, 21.0), Fonte::Forte, 13.5, Lado::Esq, BRANCO);
+        t.texto(&n.texto, R::new(x.x, r.y + 33.0, x.w, 20.0), Fonte::Normal, 12.5, Lado::Esq, SUAVE);
     }
 
     fn ilha_faixa(&mut self, t: &Tela, r: R) {

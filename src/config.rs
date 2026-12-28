@@ -12,15 +12,15 @@ pub enum Op {
     Barra, Lado, Tamanho, MostraBusca, MostraMusica, MostraEstado, MostraRelogio, Tema, Realce,
     Iniciar, TeclaWin, LancLugar, Energia, Animacao, Minimizar, Maximizar, Fechar, Velocidade, AltTab, TabMinimizadas,
     BarraLugar, Atalhos, Retomar, Downloads, VolumeApp, Codigos, Letras, Ponteiro, Rapido, PainelMusica, FundoPainel, Disposicao, Arquivos, Movimento, Arrastar,
-    Contorno, Cantos, Acabamento, Atualizar,
+    Contorno, Cantos, Acabamento, Atualizar, Avisos,
 }
-const OPS: [(&str, u8, u8); 39] = [
+const OPS: [(&str, u8, u8); 40] = [
     ("barra", 0, 4), ("lado", 0, 2), ("tamanho", 1, 3), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
     ("tema", 0, NOMES.len() as u8), ("realce", 0, 9), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 2), ("energia", 1, 2),
     ("animacao", 0, 3), ("minimizar", 0, 3), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 9), ("tab_minimizadas", 1, 2),
     ("barra_lugar", 0, 2), ("atalhos", 1, 2), ("retomar", 1, 2), ("mostra_downloads", 1, 2), ("volume_app", 1, 2), ("codigos", 0, 2), ("letras", 0, 2), ("ponteiro", 0, 4),
     ("painel_rapido", 0, 3), ("painel_musica", 0, 3), ("fundo_painel", 0, 3), ("disposicao", 0, 4), ("busca_arquivos", 1, 2), ("movimento", 0, 3), ("arrastar", 1, 2),
-    ("contorno", 0, 3), ("cantos", 0, 3), ("acabamento", 0, 4), ("atualizar", 0, 3),
+    ("contorno", 0, 3), ("cantos", 0, 3), ("acabamento", 0, 4), ("atualizar", 0, 3), ("notificacoes", 0, 3),
 ];
 /// Partes da barra que mudam de lugar, com o nome no arquivo.
 pub const PARTES: [&str; 6] = ["apps", "musica", "widgets", "downloads", "estado", "relogio"];

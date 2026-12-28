@@ -88,7 +88,7 @@ const WM_VOLUME: u32 = WM_APP + 7;
 const WM_FONTES: u32 = WM_APP + 8;
 const WM_QUADRO: u32 = WM_APP + 9;
 const WM_CODIGO: u32 = WM_APP + 10;
-const COMANDOS: [&str; 17] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central", "espacos", "retomar", "auto", "atualizar"];
+const COMANDOS: [&str; 18] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central", "espacos", "retomar", "auto", "atualizar", "relogio"];
 
 #[derive(Clone, PartialEq, Debug)]
 enum Acao {
@@ -98,7 +98,7 @@ enum Acao {
     Chamada, MicMudo, Padrao(String), IrPara(String, String), Ajuste(usize), LigarInicio, AbrirArquivo,
     Launcher(usize), FecharLauncher, Aba(usize), Secao(usize), Opcao(Op, u8), TemaWindows(bool), Padroes, Energia(u8), TrocarPara(usize),
     Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8),
-    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar,
+    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar, AbrirAviso(u32), ApagarAviso(u32),
 }
 
 /// Parte da barra ou widget sendo arrastado: onde o mouse pegou e se já saiu do lugar.
@@ -374,6 +374,8 @@ impl App {
         self.botao(0, R::new(x, y, w_rel, PILULA), PILULA / 2.0, cor(0, 0.0), cor(0xFFFFFF, 0.08), Acao::Relogio);
         t.texto(&hora, R::new(x + 14.0, y, l_hora + 2.0, PILULA), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
         t.texto(&data, R::new(x + 22.0 + l_hora, y, l_data + 2.0, PILULA), Fonte::Normal, 12.5, Lado::Esq, SUAVE);
+        // Ponto: há notificações que você ainda não viu.
+        if self.wd.x.nao_vistos > 0 { t.caixa(R::new(x + w_rel - 11.0, y + 5.0, 6.0, 6.0), 3.0, REALCE); }
         }
         }
         }
@@ -481,7 +483,8 @@ impl App {
             Tipo::Rapido => self.tamanho_rapido(),
             Tipo::Chamada => (340.0, self.altura_chamada()),
             Tipo::Menu(i) => (276.0, 12.0 + 34.0 * i.len() as f32),
-            Tipo::Cartao(c) => c.tamanho(),
+            // Em telas baixas, a lista de notificações encolhe.
+            Tipo::Cartao(c) => { let (w, h) = c.tamanho(); (w, h.min(self.sh as f32 / self.esc - self.altura_barra() - 14.0)) }
         };
         if tipo == Tipo::Chamada {
             self.medidores = som::medidores();
@@ -818,6 +821,7 @@ impl App {
 
         if self.original_ate.is_some_and(|t| Instant::now() >= t) { self.original_ate = None; }
         self.livre = self.original_ate.is_none() && !sistema::tela_cheia(self.sw, self.sh);
+        avisos::LIVRE.store(self.livre, Ordering::Relaxed);
         let modo = self.cfg.op(Op::Barra);
         let mostrar = self.livre && modo <= 1;
         if modo == 3 {
@@ -894,7 +898,13 @@ impl App {
             Acao::Iniciar => if self.cfg.op(Op::Iniciar) == 0 { self.abrir_lancador(0) } else { sistema::tecla_win(None) },
             Acao::Busca => sistema::tecla_win(Some(VK_S)),
             Acao::Tarefas => sistema::tecla_win(Some(VK_TAB)),
-            Acao::Relogio => sistema::tecla_win(Some(VK_N)),
+            Acao::Relogio if self.cfg.op(Op::Avisos) == 2 => sistema::tecla_win(Some(VK_N)),
+            Acao::Relogio => self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Dia), centro),
+            Acao::AbrirAviso(id) => {
+                let n = avisos::LISTA.lock().unwrap().iter().find(|n| n.id == id).cloned();
+                if let Some(n) = n { self.fechar_painel(); avisos::abrir(&n); }
+            }
+            Acao::ApagarAviso(id) => { avisos::apagar(id); self.pedir(1); }
             Acao::App(i) => self.clicar_app(i),
             Acao::Musica => self.abrir_painel(Tipo::Musica, centro),
             Acao::Rapido => self.abrir_painel(Tipo::Rapido, centro),
@@ -941,6 +951,7 @@ impl App {
             Acao::Atualizar => self.atualizar(),
             Acao::Baixando => self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Baixando), centro),
             Acao::Ilha if self.ilha.modo == ilha::Modo::Aviso(Aviso::Codigo) => self.copiar_codigo(),
+            Acao::Ilha if self.ilha.modo == ilha::Modo::Aviso(Aviso::Notif) => if let Some(n) = self.ilha.soltar_notif() { avisos::abrir(&n); self.atualizar_ilha(); },
             Acao::Ilha => self.abrir_ilha(Duration::from_secs(3)),
             Acao::LigarIlha => { self.cfg.ilha = !self.cfg.ilha; self.cfg.salvar(); self.atualizar_ilha(); }
             Acao::Chamada => self.abrir_painel(Tipo::Chamada, centro_painel),
@@ -1117,6 +1128,7 @@ impl App {
             teclado::WM_TECLA => match wp.0 {
                 20.. => self.atalho(wp.0 - 20),
                 4 => self.executar(Acao::Launcher(0)),
+                6 => { if self.lanc.aberto { self.fechar_lancador(); } self.executar(Acao::Relogio); if self.painel.is_some() { sistema::frente(self.sup.hwnd); } }
                 // O menu nativo conseguiu abrir: o launcher toma o lugar dele.
                 5 => if self.cfg.op(Op::Barra) != 3 && (!self.lanc.aberto || self.lanc.fechando.is_some()) { self.lanc.aberto = false; self.abrir_lancador(0); },
                 n => self.trocar(n),
@@ -1124,7 +1136,7 @@ impl App {
             WM_COMANDO => match COMANDOS.get(wp.0) {
                 Some(&"menu") => self.menu_geral(self.sw as f32 / self.esc / 2.0),
                 Some(c) => {
-                    let a = match *c { "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => { self.lanc.secao = 1; Acao::Launcher(1) } "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), "espacos" => Acao::Launcher(3), "retomar" => Acao::Responder(1), "auto" => Acao::Auto, "atualizar" => Acao::Atualizar, _ => Acao::Sair };
+                    let a = match *c { "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => { self.lanc.secao = 1; Acao::Launcher(1) } "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), "espacos" => Acao::Launcher(3), "retomar" => Acao::Responder(1), "auto" => Acao::Auto, "atualizar" => Acao::Atualizar, "relogio" => Acao::Relogio, _ => Acao::Sair };
                     self.executar(a)
                 }
                 None => if let Some(w) = wp.0.checked_sub(100).and_then(|i| widgets::TODOS.get(i)) && w.cartao.is_some() { self.executar(Acao::Widget(w.id)) },
@@ -1182,6 +1194,7 @@ impl App {
                     self.pedir(1);
                     return true;
                 }
+                if j == 1 && self.cartao_aberto() == Some(cartoes::Cartao::Dia) { self.wd.x.rola_avisos = (self.wd.x.rola_avisos - passos * 58.0).max(0.0); self.pedir(1); return true; }
                 // Sobre um aplicativo, muda só o volume dele.
                 if j == 0 && self.cfg.op(Op::VolumeApp) == 1 && let Some((0, mx, my)) = self.mouse && let Some(Acao::App(i)) = self.alvo(0, mx, my) && let Some(g) = self.grupos.get(i) && !g.janelas.is_empty() {
                     let _ = self.vol_tx.send((g.chave.clone(), g.nome.clone(), 0.04 * passos));
@@ -1233,6 +1246,14 @@ impl App {
             Carta::Nova(n, pedido) => { self.nova = Some((n, false)); if pedido { self.atualizar(); } else { self.conferir_versao(); } }
             Carta::Trocado(exe) => if atualizar::reabrir(&exe) { self.executar(Acao::Sair); } else { self.recado("\u{E783}", "A versão nova não abriu; a anterior continua", false); },
             Carta::NaoTrocou(e) => self.recado("\u{E783}", e, false),
+            Carta::Notif(n) => self.notificar(n),
+            Carta::Avisos(novas) => {
+                let aberto = self.cartao_aberto() == Some(cartoes::Cartao::Dia);
+                let total = avisos::LISTA.lock().unwrap().len();
+                self.wd.x.nao_vistos = if aberto { 0 } else { (self.wd.x.nao_vistos + novas).min(total) };
+                self.pedir(0);
+                if aberto { self.pedir(1); }
+            }
             Carta::VolumeApp(c, n, v) => { self.vol_app = (c, n, v); self.avisar(Aviso::App); }
             // O programa não está tocando nada: a roda volta a mudar o volume geral.
             Carta::SemVolume(d) => { sistema::mudar_volume(self.vol.0 + d / 2.0); self.vol = sistema::volume(); self.avisar(Aviso::Volume); }
@@ -1415,6 +1436,7 @@ fn main() -> Result<()> {
         while GetMessageW(&mut m, None, 0, 0).as_bool() { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
     }
     devolver(anim_windows);
+    avisos::devolver();
     medir::gravar();
     // Libera os objetos graficos agora: no fim da thread seria tarde e o processo falharia ao sair.
     let mut app = APP.with(|a| a.borrow_mut().take());

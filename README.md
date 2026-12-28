@@ -11,6 +11,8 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - Notas em pastas, cadernos com páginas, agenda por dia com lembretes que se repetem e calculadora
 - Barra embaixo ou em cima, com partes que se arrastam, volume por aplicativo e downloads em andamento
 - Letra das músicas, dos seus arquivos .lrc ou, se você ligar, da internet
+- Notificações do Windows na ilha: aparecem por alguns segundos, uma por vez, e o clique abre a mensagem. Chamadas e alarmes com botões voltam para a lateral depois de alguns segundos, para você responder
+- Painel do relógio (clique nele ou Win+N) com as notificações, o calendário e o tempo de foco
 - Código de verificação das notificações a um clique (desligado de fábrica; nada é gravado nem enviado)
 
 F1, com um painel aberto, mostra todos os atalhos.
@@ -36,6 +38,10 @@ Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`
 ## Arquivos pessoais
 
 `prisma.cfg` (ajustes), `prisma-dados.txt` (tarefas, lembretes, cadernos, cidade), `prisma-notas` (suas notas, em .txt) e `prisma-espacos.txt`, `prisma-sessao.txt` e `prisma-ontem.txt` (programas dos espaços e das sessões) ficam ao lado do executável e não entram no repositório.
+
+## Notificações
+
+O Prisma lê as notificações na memória para mostrá-las; nada é gravado nem enviado. Elas precisam estar ligadas nas Configurações do Windows, e o "Não perturbe" e as faixas desligadas por programa continuam valendo. Em Configurações, Painéis, dá para deixar só no painel ou voltar ao jeito do Windows.
 
 ## Internet
 

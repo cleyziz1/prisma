@@ -8,7 +8,7 @@ use widgets::*;
 pub enum Cartao {
     Central, Relogio, Mundo, Calendario, Ano, Sol, Lua, Clima, Ar, Tarefas, Timer, Pomodoro, Cronometro, Alarme, Expediente, Habitos, Nota, Agua, Contador, Pausa,
     Sistema, Processos, Discos, Rede, Mercado, Conversor, Noticias(usize), Recentes, Baixados, Calculadora, Espacos, Agenda, Cadernos, Letra,
-    Notas, Baixando, Atalhos,
+    Notas, Baixando, Atalhos, Dia,
 }
 use Cartao::*;
 impl Cartao {
@@ -16,7 +16,7 @@ impl Cartao {
         match self { Central | Clima | Ar | Sol => CLIMA, Sistema => CPU | GPU, Processos => PROCS, Discos => DISCOS, Rede => REDE | PING | LIGACAO, Recentes => ARQUIVOS, Baixados => ARQUIVOS | BAIXANDO, _ => NADA }
     }
     /// Muda a cada segundo enquanto está aberto.
-    pub fn anda(self) -> bool { matches!(self, Baixando | Central | Relogio | Mundo | Timer | Pomodoro | Cronometro | Alarme | Expediente | Pausa | Sistema | Letra) }
+    pub fn anda(self) -> bool { matches!(self, Dia | Baixando | Central | Relogio | Mundo | Timer | Pomodoro | Cronometro | Alarme | Expediente | Pausa | Sistema | Letra) }
     pub fn tamanho(self) -> (f32, f32) {
         match self {
             Central => (880.0, 456.0), Relogio => (280.0, 300.0), Mundo => (300.0, 406.0), Calendario => (300.0, 306.0), Ano => (300.0, 232.0), Sol => (320.0, 236.0), Lua => (300.0, 250.0),
@@ -24,7 +24,7 @@ impl Cartao {
             Alarme => (290.0, 216.0), Expediente => (290.0, 206.0), Habitos => (300.0, 356.0), Nota => (340.0, 330.0), Agua => (290.0, 280.0), Contador => (290.0, 182.0), Pausa => (290.0, 206.0),
             Sistema => (320.0, 296.0), Processos => (320.0, 326.0), Discos => (320.0, 240.0), Rede => (320.0, 290.0), Mercado => (360.0, 452.0), Conversor => (300.0, 316.0),
             Noticias(_) => (440.0, 452.0), Recentes | Baixados => (380.0, 330.0), Calculadora => (300.0, 506.0), Espacos => (380.0, 496.0), Agenda => (320.0, 500.0), Cadernos => (700.0, 440.0), Letra => (380.0, 360.0),
-            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (620.0, 400.0),
+            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (620.0, 400.0), Dia => (350.0, 640.0),
         }
     }
     fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos | Notas) }
@@ -140,7 +140,7 @@ impl App {
                 self.passo(t, R::new(r.x, r.y + 122.0, r.w, 32.0), "Minuto", &format!("{:02}", f % 60), "expediente", 5);
             }
             Habitos => self.c_habitos(t, r),
-            Notas => self.c_notas(t, r), Baixando => self.c_baixando(t, r), Atalhos => self.c_atalhos(t, r),
+            Notas => self.c_notas(t, r), Baixando => self.c_baixando(t, r), Atalhos => self.c_atalhos(t, r), Dia => self.c_dia(t, r),
             Nota => {
                 self.titulo(t, r, "Nota");
                 self.escrita(t, R::new(r.x, r.y + 34.0, r.w, r.h - 34.0), "Escreva aqui. Salva sozinho.");
@@ -334,6 +334,68 @@ impl App {
         t.texto(&format!("{:02}:{:02}", h.wHour, h.wMinute), R::new(r.x, r.y + r.h - 50.0, r.w, 28.0), Fonte::Forte, 21.0, Lado::Centro, BRANCO);
         t.texto(&data_longa(), R::new(r.x, r.y + r.h - 20.0, r.w, 18.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE);
     }
+    /// O painel do relógio: notificações em cima, calendário e tempo de foco embaixo.
+    fn c_dia(&mut self, t: &Tela, r: R) {
+        const LINHA_AVISO: f32 = 60.0;
+        self.titulo(t, r, "Notificações");
+        let v = avisos::LISTA.lock().unwrap().clone();
+        let silencio = self.cfg.op(Op::Avisos) == 1;
+        self.glifo(t, R::new(r.x + r.w - 30.0, r.y - 3.0, 30.0, 30.0), if silencio { "\u{E7ED}" } else { "\u{EA8F}" }, if silencio { REALCE } else { SUAVE }, "avisos_silencio", 0);
+        if !v.is_empty() { self.faz(t, R::new(r.x + r.w - 104.0, r.y - 1.0, 68.0, 26.0), "Limpar", false, "avisos_limpa", 0); }
+        let baixo = 322.0;
+        let area = R::new(r.x - 6.0, r.y + 36.0, r.w + 12.0, r.h - baixo - 46.0);
+        if v.is_empty() {
+            let m = area.y + area.h / 2.0;
+            match avisos::FALTA.load(Ordering::Relaxed) {
+                0 => { t.icone("\u{EA8F}", R::new(area.x, m - 34.0, area.w, 30.0), 22.0, SUAVE); self.aviso(t, R::new(r.x, m + 2.0, r.w, 24.0), if silencio { "Nada novo. A ilha está em silêncio." } else { "Nenhuma notificação nova" }); }
+                f => {
+                    self.aviso(t, R::new(r.x, m - 40.0, r.w, 24.0), if f == 1 { "As notificações estão desligadas no Windows" } else { "O Windows não deixou ler as notificações" });
+                    self.faz(t, R::new(r.x + r.w / 2.0 - 80.0, m - 4.0, 160.0, 34.0), "Abrir no Windows", true, "avisos_liga", f as i32);
+                }
+            }
+        }
+        let total = v.len() as f32 * LINHA_AVISO;
+        self.wd.x.rola_avisos = self.wd.x.rola_avisos.clamp(0.0, (total - area.h).max(0.0));
+        let rola = self.wd.x.rola_avisos;
+        t.recortar(area, 14.0);
+        for (i, n) in v.iter().enumerate() {
+            let q = R::new(area.x, area.y + LINHA_AVISO * i as f32 - rola, area.w, LINHA_AVISO - 4.0);
+            if q.y + q.h < area.y || q.y > area.y + area.h { continue; }
+            // Só a parte visível responde ao clique.
+            let (y0, y1) = (q.y.max(area.y), (q.y + q.h).min(area.y + area.h));
+            self.botao(1, R::new(q.x, y0, q.w, (y1 - y0).max(0.0)), 14.0, CARTAO, LEVE, Acao::AbrirAviso(n.id));
+            let i = R::new(q.x + 12.0, q.y + 13.0, 30.0, 30.0);
+            match self.icone_do_aviso(n) { Some(b) => t.icone_app(&b, i), None => t.icone("\u{EA8F}", i, 18.0, REALCE) }
+            let x = R::new(q.x + 54.0, q.y + 8.0, q.w - 54.0 - 40.0, 20.0);
+            let quando = avisos::ha_quanto(n.quando);
+            t.texto(&n.titulo, x, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+            let baixo = if n.texto.is_empty() { &n.app } else { &n.texto };
+            t.texto(baixo, R::new(x.x, q.y + 28.0, q.w - 54.0 - 56.0, 18.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+            t.texto(&quando, R::new(q.x, q.y + 28.0, q.w - 12.0, 18.0), Fonte::Normal, 11.0, Lado::Dir, SUAVE);
+            let b = R::new(q.x + q.w - 32.0, q.y + 5.0, 24.0, 24.0);
+            if b.y >= area.y && b.y + b.h <= area.y + area.h {
+                let e = self.botao(1, b, 12.0, NENHUMA, cor(0xFFFFFF, 0.16), Acao::ApagarAviso(n.id));
+                t.icone("\u{E711}", b, 9.5 * e, SUAVE);
+            }
+        }
+        t.soltar();
+        let y = r.y + r.h - baixo;
+        t.caixa(R::new(r.x, y - 2.0, r.w, 1.0), 0.0, LINHA);
+        t.texto(&data_longa(), R::new(r.x, y + 6.0, r.w, 22.0), Fonte::Normal, 12.5, Lado::Esq, SUAVE);
+        self.c_calendario(t, R::new(r.x, y + 32.0, r.w, 240.0));
+        // Tempo de foco, o mesmo do Pomodoro.
+        let p = R::new(r.x, r.y + r.h - 34.0, r.w, 34.0);
+        let x = &self.wd.t.pomo;
+        let (anda, resta) = (x.anda(), relogio_de(x.resta()));
+        if anda { t.texto(&format!("{resta} de {}", if self.wd.t.pausa { "pausa" } else { "foco" }), R::new(p.x, p.y, 180.0, p.h), Fonte::Forte, 14.0, Lado::Esq, BRANCO); } else {
+            let f = self.wd.p.n("foco", 25);
+            self.glifo(t, R::new(p.x, p.y + 2.0, 30.0, 30.0), "\u{E738}", BRANCO, "foco", -5);
+            t.texto(&format!("{f} min"), R::new(p.x + 30.0, p.y, 64.0, p.h), Fonte::Forte, 13.0, Lado::Centro, BRANCO);
+            self.glifo(t, R::new(p.x + 94.0, p.y + 2.0, 30.0, 30.0), "\u{E710}", BRANCO, "foco", 5);
+        }
+        self.faz(t, R::new(p.x + p.w - 96.0, p.y, 96.0, p.h), if anda { "Pausar" } else { "Foco" }, !anda, "pomo", 0);
+    }
+    pub fn icone_do_aviso(&mut self, n: &avisos::Notif) -> Option<Icone> { if n.aumid.is_empty() { None } else { self.icone(&format!("aviso {}", n.aumid), &avisos::caminho(n)) } }
     fn c_agenda(&mut self, t: &Tela, r: R) {
         self.c_calendario(t, R::new(r.x, r.y, r.w, 250.0));
         let dia = Data::de_dias(self.wd.x.dia);
@@ -747,6 +809,7 @@ impl App {
         if c == Notas { self.nt.guardar(true); self.nt.aberta = None; self.nt.foco = notas::Foco::Texto; self.nt.busca.clear(); let n = self.wd.p.s("nota"); self.nt.ler(&n); }
         (self.wd.mes, self.wd.erro) = (0, false);
         if c == Agenda { self.wd.x.dia = Data::hoje().dias(); }
+        if c == Dia { (self.wd.x.nao_vistos, self.wd.x.rola_avisos) = (0, 0.0); avisos::ler(); self.pedir(0); }
         if c == Cadernos { self.abrir_pagina(); }
         if c == Letra && self.wd.x.letra.is_empty() { self.buscar_letra(); }
         self.wd.editando = c == Clima && self.wd.p.lugar().is_none();
@@ -891,6 +954,9 @@ impl App {
                 self.atualizar_ilha();
                 return;
             }
+            "avisos_limpa" => return avisos::limpar(),
+            "avisos_silencio" => { let v = 1 - self.cfg.op(Op::Avisos).min(1); return self.executar(Acao::Opcao(Op::Avisos, v)); }
+            "avisos_liga" => { self.fechar_painel(); return self.executar(Acao::Abrir(if n == 1 { "ms-settings:notifications" } else { "ms-settings:privacy-notifications" }.into())); }
             "calc_windows" => return self.executar(Acao::Abrir("calc.exe".into())),
             "pasta_downloads" => return self.executar(Acao::Abrir("shell:Downloads".into())),
             _ => {}

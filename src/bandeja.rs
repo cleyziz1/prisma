@@ -27,15 +27,25 @@ fn ler_pedido(b: &[u8]) -> Option<Pedido> {
         versao: n(808).unwrap_or(0), guid: (usa & 0x20 != 0).then(|| b.get(944..960).and_then(|g| g.try_into().ok())).flatten(),
     })
 }
+/// Só mensagens próprias de programas: as do sistema (fechar, comando...) nunca são enviadas em nome de um ícone.
+fn aceita(volta: u32) -> bool { (WM_USER..=0xFFFF).contains(&volta) }
+/// O processo dono da janela; 0 se ela não existe mais.
+fn processo(h: isize) -> u32 {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(HWND(h as *mut _), Some(&mut pid)); }
+    pid
+}
 /// Aplica o pedido à lista; devolve se ele valeu.
 fn anotar(v: &mut Vec<Item>, p: Pedido, imagem: impl Fn(isize) -> Option<Imagem>) -> bool {
     let i = v.iter().position(|x| if p.guid.is_some() { x.guid == p.guid } else { x.dono == p.dono && x.id == p.id });
+    // Um ícone com GUID não passa para outro programa enquanto o dono dele estiver aberto.
+    if let Some(x) = i.map(|i| &v[i]) && x.dono != p.dono && ![0, processo(p.dono)].contains(&processo(x.dono)) { return false; }
     match p.o_que {
         0 | 1 => {
             let i = i.unwrap_or_else(|| { v.push(Item { dono: p.dono, id: p.id, guid: p.guid, volta: 0, versao: 0, dica: String::new(), oculto: false, icone: None, serie: 0 }); v.len() - 1 });
             let x = &mut v[i];
             (x.dono, x.id) = (p.dono, p.id);
-            if p.usa & 1 != 0 { x.volta = p.volta; }
+            if p.usa & 1 != 0 && aceita(p.volta) { x.volta = p.volta; }
             if p.usa & 2 != 0 { x.icone = imagem(p.icone).map(Arc::new); x.serie = SERIE.fetch_add(1, Relaxed) + 1; }
             if p.usa & 4 != 0 { x.dica = p.dica.trim().into(); }
             if let Some(o) = p.oculto { x.oculto = o; }
@@ -140,7 +150,7 @@ pub fn iniciar(barra: isize) {
         let ex = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
         let Ok(h) = CreateWindowExW(ex, w!("Shell_TrayWnd"), w!(""), WS_POPUP, r.left, r.top, r.right - r.left, r.bottom - r.top, None, None, None, None) else { return };
         let _ = CreateWindowExW(Default::default(), w!("TrayNotifyWnd"), w!(""), WS_CHILD, 0, 0, 10, 10, Some(h), None, None, None);
-        let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
+        // Sem abrir exceção no filtro do Windows: programas com menos permissão que o Prisma não registram ícones aqui.
         conferir(h);
         SetTimer(Some(h), 1, 1000, None);
         SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(apareceu), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
@@ -189,7 +199,7 @@ impl App {
     }
     /// Entrega o clique ao programa dono do ícone; o menu ou a janela que abrir é dele.
     pub fn clicar_bandeja(&mut self, dono: isize, id: u32, direito: bool) {
-        let Some((volta, versao)) = LISTA.lock().unwrap().iter().find(|x| (x.dono, x.id) == (dono, id)).map(|x| (x.volta, x.versao)) else { return };
+        let Some((volta, versao)) = LISTA.lock().unwrap().iter().find(|x| (x.dono, x.id) == (dono, id)).map(|x| (x.volta, x.versao)).filter(|x| aceita(x.0)) else { return };
         let duplo = !direito && self.bandeja_clique.is_some_and(|(d, i, t)| (d, i) == (dono, id) && t.elapsed().as_millis() < unsafe { GetDoubleClickTime() } as u128);
         self.bandeja_clique = (!direito && !duplo).then(|| (dono, id, Instant::now()));
         unsafe {
@@ -226,6 +236,11 @@ mod testes {
         assert!(anotar(&mut v, ler_pedido(&bytes(4, 5, 0, "")).unwrap(), img) && v[0].versao == 4);
         assert!(!anotar(&mut v, ler_pedido(&bytes(2, 6, 0, "")).unwrap(), img) && v.len() == 1);
         assert!(anotar(&mut v, ler_pedido(&bytes(2, 5, 0, "")).unwrap(), img) && v.is_empty());
+        // Um ícone que pede para "devolver" WM_CLOSE fica sem mensagem, e por isso nem aparece.
+        let mut b = bytes(0, 5, 7, "Falso");
+        b[24..28].copy_from_slice(&WM_CLOSE.to_le_bytes());
+        assert!(anotar(&mut v, ler_pedido(&b).unwrap(), img) && v[0].volta == 0);
+        assert!(!aceita(WM_COMMAND) && aceita(WM_USER) && aceita(0xC123));
         assert!(ler_pedido(&[1, 2, 3]).is_none() && ler_pedido(&[0; 964]).is_none());
     }
     #[test]

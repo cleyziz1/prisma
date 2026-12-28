@@ -1,5 +1,6 @@
 //! A imagem do vídeo que está tocando, para quando o site não envia uma capa e o Windows só tem o ícone do
 //! navegador. Olha a janela que tem o título do vídeo e acha a parte dela que está em movimento.
+//! O navegador só desenha a aba da frente: com outra aba aberta, fica a última imagem do vídeo.
 //! As imagens ficam só na memória: nada é gravado nem enviado.
 use crate::desenho::{Cor, Imagem};
 use crate::{midia, nitidez};
@@ -42,21 +43,23 @@ fn laco() {
         let ritmo = RITMO.load(Relaxed);
         if ritmo == 0 { std::thread::park(); continue; }
         let (titulo, app) = TITULO.lock().unwrap().clone();
-        let (h, certa) = janela_com(&titulo, &app);
+        let h = janela_com(&titulo, &app);
         if (&titulo, h.0 as isize) != (&de.0, de.1) {
             if titulo != de.0 { cor = None; }
-            (r, de, sem) = (Rastro { exigente: !certa, ..Default::default() }, (titulo.clone(), h.0 as isize), 0);
+            (r, de, sem) = (Rastro::default(), (titulo.clone(), h.0 as isize), 0);
         }
         if let Some(i) = fotografar(h) {
             r.passo(&i);
             if let Some(q) = r.recorte(&i) {
                 sem = 0;
                 let c = *cor.get_or_insert_with(|| midia::cor_da_capa(&q));
-                if TITULO.lock().unwrap().0 == titulo && RITMO.load(Relaxed) > 0 { *QUADRO.lock().unwrap() = Some(Quadro { titulo, img: Arc::new(q), cor: c }); }
+                // Na troca de aba o título e a página não mudam juntos: a imagem só vale se o título continuar ali.
+                std::thread::sleep(Duration::from_millis(120));
+                if e_do_video(&titulo_de(h), &titulo) && TITULO.lock().unwrap().0 == titulo && RITMO.load(Relaxed) > 0 { *QUADRO.lock().unwrap() = Some(Quadro { titulo, img: Arc::new(q), cor: c }); }
             } else { sem += 1; }
         }
         // Enquanto procura olha mais vezes; se não achar em alguns segundos, desiste de insistir.
-        let ms = if h.is_invalid() || sem > 40 { 2000 } else if r.area.is_none() { 200 } else if ritmo == 2 { 160 } else { 1500 };
+        let ms = if h.is_invalid() { 800 } else if sem > 40 { 2000 } else if r.area.is_none() { 200 } else if ritmo == 2 { 40 } else { 1500 };
         std::thread::park_timeout(Duration::from_millis(ms));
     }
 }
@@ -75,30 +78,42 @@ fn mesmo_programa(h: HWND, app: &str) -> bool {
     }
 }
 
-/// A maior janela aberta com esse título, e se o título bate. Alguns sites dão outro nome à aba: aí vale a
-/// janela da frente do mesmo programa, com mais exigência sobre o que conta como vídeo.
-fn janela_com(titulo: &str, app: &str) -> (HWND, bool) {
-    struct Busca { titulo: String, app: String, melhor: (i64, HWND), outra: HWND }
+fn titulo_de(h: HWND) -> String {
+    let mut t = [0u16; 512];
+    let n = unsafe { GetWindowTextW(h, &mut t) } as usize;
+    String::from_utf16_lossy(&t[..n])
+}
+/// Tira o "(3) " de avisos não lidos que alguns sites põem antes do nome e que muda sozinho.
+fn sem_conta(t: &str) -> &str {
+    let t = t.trim();
+    match t.strip_prefix('(').and_then(|r| r.split_once(')')) {
+        Some((n, resto)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == '+') => resto.trim_start(),
+        _ => t,
+    }
+}
+/// A aba que essa janela mostra é a do vídeo? Um título curto pode aparecer no meio de outro: precisa vir no começo.
+fn e_do_video(janela: &str, titulo: &str) -> bool {
+    let (j, t) = (sem_conta(janela), sem_conta(titulo).chars().take(120).collect::<String>());
+    match t.chars().count() { 0..3 => false, 3..12 => j.starts_with(&t), _ => j.contains(&t) }
+}
+/// A janela que mostra o vídeo: primeiro as do programa que está tocando, depois a maior. Sem nenhuma, nada vale:
+/// outra janela do mesmo navegador mostraria outra aba.
+fn janela_com(titulo: &str, app: &str) -> HWND {
+    struct Busca<'a> { titulo: &'a str, app: &'a str, melhor: ((bool, i64), HWND) }
     unsafe extern "system" fn ver(h: HWND, l: LPARAM) -> BOOL {
         unsafe {
             let b = &mut *(l.0 as *mut Busca);
-            if !IsWindowVisible(h).as_bool() || IsIconic(h).as_bool() { return true.into(); }
-            let mut t = [0u16; 512];
-            let n = GetWindowTextW(h, &mut t) as usize;
             let mut r = RECT::default();
-            if n == 0 { return true.into(); }
-            // As janelas vêm da mais recente para a mais antiga.
-            if b.outra.is_invalid() && mesmo_programa(h, &b.app) { b.outra = h; }
-            if String::from_utf16_lossy(&t[..n]).contains(&b.titulo) && GetClientRect(h, &mut r).is_ok() {
-                let a = r.right as i64 * r.bottom as i64;
-                if a > b.melhor.0 { b.melhor = (a, h); }
+            if IsWindowVisible(h).as_bool() && !IsIconic(h).as_bool() && e_do_video(&titulo_de(h), b.titulo) && GetClientRect(h, &mut r).is_ok() {
+                let nota = (mesmo_programa(h, b.app), r.right as i64 * r.bottom as i64);
+                if nota > b.melhor.0 { b.melhor = (nota, h); }
             }
             true.into()
         }
     }
-    let mut b = Busca { titulo: titulo.trim().chars().take(120).collect(), app: app.into(), melhor: (0, HWND::default()), outra: HWND::default() };
-    if b.titulo.chars().count() >= 3 { unsafe { let _ = EnumWindows(Some(ver), LPARAM(&mut b as *mut _ as isize)); } }
-    if b.melhor.1.is_invalid() { (b.outra, false) } else { (b.melhor.1, true) }
+    let mut b = Busca { titulo, app, melhor: ((false, 0), HWND::default()) };
+    unsafe { let _ = EnumWindows(Some(ver), LPARAM(&mut b as *mut _ as isize)); }
+    b.melhor.1
 }
 
 fn fotografar(h: HWND) -> Option<Imagem> {
@@ -130,7 +145,7 @@ fn fotografar(h: HWND) -> Option<Imagem> {
 
 /// Acompanha quais pedaços da janela mudam sem parar: um vídeo muda sempre; rolar a página, só por um instante.
 #[derive(Default)]
-struct Rastro { tam: (usize, usize), antes: Vec<u8>, muda: Vec<f32>, area: Option<[usize; 4]>, outra: u32, exigente: bool }
+struct Rastro { tam: (usize, usize), antes: Vec<u8>, muda: Vec<f32>, area: Option<[usize; 4]>, outra: u32 }
 impl Rastro {
     fn passo(&mut self, i: &Imagem) {
         let (w, h) = (i.w as usize, i.h as usize);
@@ -140,7 +155,7 @@ impl Rastro {
             let q = ((y * LADO + 3 + p / PONTOS * 6) * w + x * LADO + 3 + p % PONTOS * 6) * 4;
             agora.push(((i.px[q] as u32 + 2 * i.px[q + 1] as u32 + i.px[q + 2] as u32) / 4) as u8);
         } } }
-        if self.tam != (w, h) { *self = Rastro { tam: (w, h), antes: agora, muda: vec![0.0; c * l], exigente: self.exigente, ..Default::default() }; return; }
+        if self.tam != (w, h) { *self = Rastro { tam: (w, h), antes: agora, muda: vec![0.0; c * l], ..Default::default() }; return; }
         for (k, m) in self.muda.iter_mut().enumerate() {
             let f = k * PONTOS * PONTOS..(k + 1) * PONTOS * PONTOS;
             let mudou = self.antes[f.clone()].iter().zip(&agora[f]).any(|(a, b)| a.abs_diff(*b) > 5);
@@ -181,8 +196,7 @@ impl Rastro {
         let (n, r) = melhor;
         let (w, h) = (r[2] - r[0], r[3] - r[1]);
         // Um anúncio pequeno, um texto piscando ou uma barra de progresso não são o vídeo.
-        let (mw, mh) = if self.exigente { (14, 8) } else { (6, 4) };
-        (w >= mw && h >= mh && n * 3 >= w * h).then_some(r)
+        (w >= 6 && h >= 4 && n * 3 >= w * h).then_some(r)
     }
     /// O quadrado do meio do vídeo, já no tamanho de uma capa.
     fn recorte(&self, i: &Imagem) -> Option<Imagem> {
@@ -236,11 +250,31 @@ mod testes {
             for n in 0..8 { r.passo(&pagina(n, v, 0)); }
             assert!(r.area.is_none());
         }
-        // Sem o título para confirmar, uma área pequena também não vale.
-        for (exigente, acha) in [(false, true), (true, false)] {
-            let mut r = Rastro { exigente, ..Default::default() };
-            for n in 0..8 { r.passo(&pagina(n, (240, 96, 240, 144), 0)); }
-            assert_eq!(r.area.is_some(), acha);
+    }
+    #[test]
+    fn so_a_aba_do_video() {
+        let v = "Canal - Ao vivo agora";
+        assert!(e_do_video("Canal - Ao vivo agora - Google Chrome", v) && e_do_video("(4) Canal - Ao vivo agora - Brave", &format!("(12) {v}")));
+        assert!(!e_do_video("Resposta B - Google Chrome", v) && !e_do_video("", v) && !e_do_video("Qualquer", ""));
+        // Curto demais para aparecer no meio de outro título.
+        assert!(e_do_video("Jornal - Edge", "Jornal") && !e_do_video("Ler o Jornal - Edge", "Jornal"));
+    }
+    /// Com janelas de verdade; precisa do script que troca o título e a cor: `cargo test troca_de_aba -- --ignored`.
+    #[test]
+    #[ignore]
+    fn troca_de_aba() {
+        let nome = "Prisma teste de video";
+        let (mut achou, mut depois) = (0, 0);
+        for _ in 0..220 {
+            pedir(nome, "powershell", 2);
+            std::thread::sleep(Duration::from_millis(100));
+            let certa = !janela_com(nome, "powershell").is_invalid();
+            let Some(q) = quadro(nome) else { continue };
+            // A aba do vídeo é vermelha e a outra é azul.
+            let p = &q.img.px[(q.img.px.len() / 8) * 4..][..4];
+            assert!(p[2] > 150 && p[0] < 100, "imagem da outra aba: {p:?}");
+            if certa { achou += 1 } else if achou > 0 { depois += 1 }
         }
+        assert!(achou > 20 && depois > 20, "{achou} {depois}");
     }
 }

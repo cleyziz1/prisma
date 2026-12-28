@@ -332,6 +332,12 @@ fn sem_moldura(i: Imagem) -> Imagem {
     Imagem { w: lado as u32, h: lado as u32, px: (m..m + lado).flat_map(|y| i.px[(y * l + m) * 4..][..lado * 4].iter().copied()).collect() }
 }
 
+/// Mostra um arquivo ou pasta já selecionado no Explorador, sem abrir. Mandar "abrir" o caminho de
+/// uma pasta poderia executar um programa de mesmo nome ao lado dela.
+pub fn mostrar(alvo: &str) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{alvo}\"")).spawn();
+}
 pub fn abrir(alvo: &str) {
     // Abrir um programa pode levar meio segundo; a barra não espera.
     let alvo = HSTRING::from(alvo);

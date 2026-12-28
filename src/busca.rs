@@ -16,6 +16,14 @@ pub const AJUSTES: [(&str, &str, &str); 40] = [
     ("Windows Update", "atualizacao atualizar", "ms-settings:windowsupdate"), ("Recuperação", "restaurar formatar", "ms-settings:recovery"), ("Painel de Controle", "classico", "control.exe"),
 ];
 
+/// Arquivos que executam algo ao abrir: a busca só mostra onde estão, porque podem ter vindo da internet.
+pub fn executa(caminho: &str) -> bool {
+    const TIPOS: [&str; 32] = ["exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "appinstaller", "com", "scr", "pif", "cpl", "msc", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "reg", "jar", "lnk", "url", "chm", "application", "py", "pyw", "scf"];
+    // O Windows ignora pontos e espaços no fim do nome.
+    let nome = caminho.trim_end_matches(['.', ' ']);
+    std::path::Path::new(nome).extension().is_some_and(|e| TIPOS.contains(&e.to_string_lossy().to_lowercase().as_str()))
+}
+
 /// Quanto menor, melhor: começo do nome, começo de palavra, qualquer lugar.
 pub fn nota(nome: &str, q: &str) -> Option<u8> {
     if nome.starts_with(q) { return Some(0); }
@@ -44,6 +52,8 @@ mod testes {
         assert_eq!(ajustes("papel")[0].1, "ms-settings:personalization-background");
         assert_eq!(ajustes("desinstalar")[0].0, "Aplicativos instalados");
         assert!(ajustes("x").is_empty());
+        for s in [r"C:\a\instala.EXE", r"C:\a\foto.png.scr", r"C:\a\x.bat."] { assert!(executa(s), "{s}"); }
+        for s in [r"C:\a\foto.png", r"C:\pasta.exe\nota.txt", r"C:\a\Fotos"] { assert!(!executa(s), "{s}"); }
         let l: Vec<_> = ["meu relatorio.docx", "relatorio.pdf", "foto.png", "preco relatorio final.xlsx"].iter().map(|n| AppInst { nome: n.to_string(), caminho: n.to_string(), busca: n.to_string() }).collect();
         assert_eq!(arquivos(&l, "relatorio", 9)[0].nome, "relatorio.pdf");
         assert_eq!(arquivos(&l, "final relatorio", 9).len(), 1);

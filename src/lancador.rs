@@ -296,7 +296,7 @@ impl App {
         if r.y + r.h > self.lanc.rol + GRADE { self.lanc.rol = r.y + r.h - GRADE; }
         self.pedir_quadro();
     }
-    pub fn ao_abrir(&self, a: &Achado) -> Acao { if a.que == Que::Conta { Acao::Copiar(self.lanc.busca.trim().into(), a.caminho.clone()) } else { Acao::Abrir(a.caminho.clone()) } }
+    pub fn ao_abrir(&self, a: &Achado) -> Acao { if a.que == Que::Conta { Acao::Copiar(self.lanc.busca.trim().into(), a.caminho.clone()) } else if a.que == Que::Arquivo && busca::executa(&a.caminho) { Acao::Mostrar(a.caminho.clone()) } else { Acao::Abrir(a.caminho.clone()) } }
     pub fn mostrar_atalhos(&mut self) {
         self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Atalhos), self.sw as f32 / self.esc / 2.0);
     }

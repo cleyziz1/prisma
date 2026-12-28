@@ -1042,9 +1042,8 @@ impl App {
             "recente" => if let Some((_, a)) = self.wd.l.recentes.get(n as usize) { let a = a.to_string_lossy().into_owned(); self.executar(Acao::Abrir(a)); },
             // Mostra o download na pasta em vez de abrir: pode ser um instalador.
             "baixado" => if let Some((_, a)) = self.wd.l.baixados.get(n as usize).cloned() {
-                use std::os::windows::process::CommandExt;
                 self.fechar_painel();
-                let _ = std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", a.display())).spawn();
+                sistema::mostrar(&a.to_string_lossy());
             },
             _ => {}
         }

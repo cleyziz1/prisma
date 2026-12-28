@@ -153,15 +153,16 @@ impl App {
             self.icone_achado(t, a, R::new(d.x + (d.w - 56.0) / 2.0, d.y + 42.0, 56.0, 56.0));
             let conta = a.que == Que::Conta;
             t.texto(if a.que == Que::Web { q.trim() } else { &a.nome }, R::new(d.x + 14.0, d.y + 114.0, d.w - 28.0, 34.0), Fonte::Forte, if conta { 24.0 } else { 15.0 }, Lado::Centro, BRANCO);
+            let executa = a.que == Que::Arquivo && busca::executa(&a.caminho);
             let pasta = (a.que == Que::Arquivo).then(|| std::path::Path::new(&a.caminho).parent()).flatten();
-            t.texto(match a.que { Que::Web => "Abre no seu navegador", Que::App => "Aplicativo", Que::Ajuste => "Ajuste do Windows", Que::Conta => "Conta", Que::Arquivo => "Arquivo ou pasta" }, R::new(d.x + 14.0, d.y + 148.0, d.w - 28.0, 20.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE);
+            t.texto(match a.que { Que::Web => "Abre no seu navegador", Que::App => "Aplicativo", Que::Ajuste => "Ajuste do Windows", Que::Conta => "Conta", Que::Arquivo if executa => "Programa ou atalho", Que::Arquivo => "Arquivo ou pasta" }, R::new(d.x + 14.0, d.y + 148.0, d.w - 28.0, 20.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE);
             if let Some(n) = pasta.and_then(|p| p.file_name()) { t.texto(&format!("em {}", n.to_string_lossy()), R::new(d.x + 14.0, d.y + 168.0, d.w - 28.0, 20.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE); }
             let r = R::new(d.x + 14.0, d.y + d.h - 54.0, d.w - 28.0, 40.0);
             self.botao(3, r, 20.0, REALCE, LEVE, Acao::AbrirSel);
-            t.texto(match a.que { Que::Conta => "Copiar o resultado", Que::Web => "Pesquisar", _ => "Abrir" }, r, Fonte::Forte, 13.0, Lado::Centro, ESCURO);
-            if let Some(p) = pasta {
+            t.texto(match a.que { Que::Conta => "Copiar o resultado", Que::Web => "Pesquisar", _ if executa => "Mostrar na pasta", _ => "Abrir" }, r, Fonte::Forte, 13.0, Lado::Centro, ESCURO);
+            if pasta.is_some() && !executa {
                 let r = R::new(r.x, r.y - 48.0, r.w, 40.0);
-                self.botao(3, r, 20.0, cor(0xFFFFFF, 0.10), LEVE, Acao::Abrir(p.to_string_lossy().into_owned()));
+                self.botao(3, r, 20.0, cor(0xFFFFFF, 0.10), LEVE, Acao::Mostrar(a.caminho.clone()));
                 t.texto("Abrir onde ele está", r, Fonte::Forte, 13.0, Lado::Centro, BRANCO);
             }
         }

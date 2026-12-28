@@ -100,7 +100,7 @@ enum Acao {
     Chamada, MicMudo, Padrao(String), IrPara(String, String), Ajuste(usize), LigarInicio, AbrirArquivo,
     Launcher(usize), FecharLauncher, Aba(usize), Secao(usize), Opcao(Op, u8), TemaWindows(bool), Padroes, Energia(u8), TrocarPara(usize),
     Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8),
-    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar, AbrirAviso(u32), ApagarAviso(u32), AbrirSel, TodosApps,
+    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar, AbrirAviso(u32), ApagarAviso(u32), AbrirSel, TodosApps, Mostrar(String),
 }
 
 /// Parte da barra ou widget sendo arrastado: onde o mouse pegou e se já saiu do lugar.
@@ -1014,6 +1014,7 @@ impl App {
                     unsafe { let _ = PostMessageW(Some(*h), WM_CLOSE, WPARAM(0), LPARAM(0)); }
                 }
             }
+            Acao::Mostrar(s) => { self.fechar_painel(); self.fechar_lancador(); sistema::mostrar(&s); }
             Acao::AbrirSel => self.abrir_escolhido(),
             Acao::TodosApps => self.lanc_todos(),
             Acao::Copiar(conta, v) => { self.anotar_conta(&conta, &v); self.copiar(&v); self.fechar_lancador(); }

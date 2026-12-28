@@ -15,6 +15,10 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 
 F1, com um painel aberto, mostra todos os atalhos.
 
+## Instalar e atualizar
+
+Baixe o `prisma.exe` da [versão mais nova](https://github.com/cleyziz1/prisma/releases/latest) e coloque em uma pasta só dele. A partir da 0.3.0, o Prisma avisa quando sai uma versão e se troca sozinho com um clique; em Configurações, Geral, dá para deixar automático ou desligar.
+
 ## Compilar
 
 Precisa do Rust com a ferramenta `stable-x86_64-pc-windows-gnu`.
@@ -27,13 +31,15 @@ O `prisma.exe` aparece nesta pasta. Se o Prisma estiver aberto, feche antes com 
 
 ## Comandos
 
-Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`, `--config`, `--widgets`, `--central`, `--widget=clima` e `--sair`, entre outros.
+Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`, `--config`, `--widgets`, `--central`, `--widget=clima`, `--atualizar` e `--sair`, entre outros.
 
 ## Arquivos pessoais
 
 `prisma.cfg` (ajustes), `prisma-dados.txt` (tarefas, lembretes, cadernos, cidade), `prisma-notas` (suas notas, em .txt) e `prisma-espacos.txt`, `prisma-sessao.txt` e `prisma-ontem.txt` (programas dos espaços e das sessões) ficam ao lado do executável e não entram no repositório.
 
 ## Internet
+
+Uma vez por dia o Prisma pergunta ao GitHub qual é a versão mais nova. Isso se desliga em Configurações, Geral.
 
 Só os widgets em uso consultam a internet: Open-Meteo (clima), Yahoo Finanças (cotações), g1 e ge (notícias). A letra das músicas vem desligada; ligada, envia título e artista ao lrclib.net.
 

@@ -333,7 +333,8 @@ fn da_internet(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn()
 }
 
 /// Baixa um endereço https inteiro, até 4 MB.
-fn baixar(url: &str) -> Option<Vec<u8>> {
+fn baixar(url: &str) -> Option<Vec<u8>> { baixar_ate(url, 4 << 20) }
+pub fn baixar_ate(url: &str, maximo: usize) -> Option<Vec<u8>> {
     let (host, resto) = url.strip_prefix("https://")?.split_once('/')?;
     let caminho = HSTRING::from(format!("/{resto}"));
     unsafe {
@@ -353,7 +354,7 @@ fn baixar(url: &str) -> Option<Vec<u8>> {
                 loop {
                     let mut n = 0;
                     if WinHttpReadData(r, p.as_mut_ptr() as _, p.len() as u32, &mut n).is_err() { v.clear(); break; }
-                    if n == 0 || v.len() > 4 << 20 { break; }
+                    if n == 0 || v.len() > maximo { break; }
                     v.extend_from_slice(&p[..n as usize]);
                 }
                 if !v.is_empty() { b = Some(v); }
@@ -371,7 +372,8 @@ pub fn letra(titulo: &str, artista: &str, dur: f64) -> Option<String> {
     // Outra versão da mesma música teria os tempos trocados: só vale com quase a mesma duração.
     j.lista().iter().filter(|x| x.em("duration").num().is_some_and(|d| (d - dur).abs() < 4.0)).find_map(|x| x.em("syncedLyrics").txt())
 }
-fn json(url: &str) -> Option<J> { let b = baixar(url)?; Leitor { b: &b, i: 0 }.valor(0) }
+pub fn json(url: &str) -> Option<J> { ler_json(&baixar(url)?) }
+pub fn ler_json(b: &[u8]) -> Option<J> { Leitor { b, i: 0 }.valor(0) }
 
 /// Texto seguro para entrar em um endereço.
 fn codificar(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
@@ -430,11 +432,11 @@ fn sem_codigos(s: &str) -> String {
 pub enum J { Nulo, Num(f64), Txt(String), Lista(Vec<J>), Obj(Vec<(String, J)>) }
 static NULO: J = J::Nulo;
 impl J {
-    fn em(&self, k: &str) -> &J { if let J::Obj(v) = self { v.iter().find(|x| x.0 == k).map_or(&NULO, |x| &x.1) } else { &NULO } }
-    fn item(&self, i: usize) -> &J { self.lista().get(i).unwrap_or(&NULO) }
-    fn lista(&self) -> &[J] { if let J::Lista(v) = self { v } else { &[] } }
-    fn num(&self) -> Option<f64> { if let J::Num(n) = self { Some(*n) } else { None } }
-    fn txt(&self) -> Option<String> { if let J::Txt(s) = self { Some(s.clone()) } else { None } }
+    pub fn em(&self, k: &str) -> &J { if let J::Obj(v) = self { v.iter().find(|x| x.0 == k).map_or(&NULO, |x| &x.1) } else { &NULO } }
+    pub fn item(&self, i: usize) -> &J { self.lista().get(i).unwrap_or(&NULO) }
+    pub fn lista(&self) -> &[J] { if let J::Lista(v) = self { v } else { &[] } }
+    pub fn num(&self) -> Option<f64> { if let J::Num(n) = self { Some(*n) } else { None } }
+    pub fn txt(&self) -> Option<String> { if let J::Txt(s) = self { Some(s.clone()) } else { None } }
 }
 struct Leitor<'a> { b: &'a [u8], i: usize }
 impl Leitor<'_> {

@@ -461,7 +461,7 @@ impl App {
         if s == 1 { return self.secao_tema(t, x, y, c.x + c.w - 20.0 - x); }
         if s == 4 { return self.secao_alttab(t, x, y, c.x + c.w - 20.0 - x); }
         let prisma = self.cfg.op(Op::Animacao) == 1;
-        let linhas = match s { 0 => 8, 2 => 4, 3 => if prisma { 6 } else { 2 }, 5 => 7, 6 => 6, 7 => 8, _ => 5 };
+        let linhas = match s { 0 => 8, 2 => 4, 3 => if prisma { 6 } else { 2 }, 5 => 7, 6 => 8, 7 => 8, _ => 5 };
         t.caixa(R::new(x, y, c.x + c.w - 20.0 - x, LINHA_CFG * linhas as f32), 18.0, CARTAO);
         for i in 1..linhas { t.caixa(R::new(x + 16.0, y + LINHA_CFG * i as f32, c.x + c.w - 52.0 - x, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
         let y = &mut y;
@@ -523,6 +523,8 @@ impl App {
                 self.cfg_desl(t, y, x, "Tamanho da ilha", 2, tam);
                 self.cfg_chave(t, y, x, "Abrir com o Windows", "", inicia, Acao::LigarInicio);
                 self.cfg_mostra(t, y, x, "Códigos de verificação", "Lê as notificações para achar o código", Op::Codigos);
+                self.cfg_op(t, y, x, "Quando sair versão nova", "Procura uma vez por dia no GitHub", Op::Atualizar, &["Perguntar", "Atualizar", "Nada"]);
+                self.cfg_botao(t, y, x, concat!("Versão ", env!("CARGO_PKG_VERSION")), "Baixa a mais nova, se houver", "Atualizar", Acao::Atualizar);
                 self.cfg_botao(t, y, x, "Voltar ao padrão", "Desfaz os ajustes do Prisma", "Restaurar", Acao::Padroes);
                 self.cfg_botao(t, y, x, "Fechar o Prisma", "A barra original volta", "Sair", Acao::Sair);
                 ""

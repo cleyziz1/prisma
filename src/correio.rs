@@ -14,6 +14,10 @@ pub enum Carta {
     Letra(String, Vec<(f64, String)>),
     /// O programa aberto por este caminho usa esta chave.
     Aprendi(String, String),
+    /// Versão nova do Prisma, e se foi você quem mandou procurar.
+    Nova(crate::atualizar::Nova, bool),
+    Trocado(std::path::PathBuf),
+    NaoTrocou(&'static str),
 }
 static CAIXA: Mutex<Vec<Carta>> = Mutex::new(vec![]);
 static BARRA: AtomicIsize = AtomicIsize::new(0);

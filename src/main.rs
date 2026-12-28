@@ -2,6 +2,7 @@
 #![windows_subsystem = "windows"]
 mod agenda;
 mod animacao;
+mod atualizar;
 mod apps;
 mod avisos;
 mod baixando;
@@ -87,7 +88,7 @@ const WM_VOLUME: u32 = WM_APP + 7;
 const WM_FONTES: u32 = WM_APP + 8;
 const WM_QUADRO: u32 = WM_APP + 9;
 const WM_CODIGO: u32 = WM_APP + 10;
-const COMANDOS: [&str; 16] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central", "espacos", "retomar", "auto"];
+const COMANDOS: [&str; 17] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central", "espacos", "retomar", "auto", "atualizar"];
 
 #[derive(Clone, PartialEq, Debug)]
 enum Acao {
@@ -97,7 +98,7 @@ enum Acao {
     Chamada, MicMudo, Padrao(String), IrPara(String, String), Ajuste(usize), LigarInicio, AbrirArquivo,
     Launcher(usize), FecharLauncher, Aba(usize), Secao(usize), Opcao(Op, u8), TemaWindows(bool), Padroes, Energia(u8), TrocarPara(usize),
     Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8),
-    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando,
+    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar,
 }
 
 /// Parte da barra ou widget sendo arrastado: onde o mouse pegou e se já saiu do lugar.
@@ -137,6 +138,7 @@ struct App {
     letra: String, ver_letra: bool, papel_img: Option<ID2D1Bitmap>, capa_fundo: Option<(usize, ID2D1Bitmap)>,
     vol_app: (String, String, f32), vol_tx: std::sync::mpsc::Sender<(String, String, f32)>,
     arr: Option<Arraste>, partes: Vec<(usize, f32, f32)>, mudou_ordem: Instant, usado_em: Option<Instant>,
+    nova: Option<(atualizar::Nova, bool)>, procurou: Option<Instant>, // versão nova e se já perguntou
     foco: HWND, original_ate: Option<Instant>, visivel: bool, filtro: Option<String>, inicio: Instant, resumo: String, tinha_rede: bool,
 }
 
@@ -828,6 +830,7 @@ impl App {
             if self.no_topo() { sistema::definir_area(b, self.sh); } else { sistema::definir_area(0, self.sh - b); }
         }
         self.conferir_auto();
+        self.conferir_versao();
         // Alguns segundos depois de abrir, oferece voltar ao ponto em que você parou.
         if self.livre && self.inicio.elapsed() > Duration::from_secs(5) && self.wd.pergunta.is_none() && self.cfg.op(Op::Retomar) == 1 && self.esp.perguntar(&mut self.wd.p) {
             self.perguntar(widgets::Pergunta::nova("\u{E777}", "Continuar de onde parou?".into(), 120, &[("Sim", Acao::Responder(1)), ("Não", Acao::Responder(0))]));
@@ -935,6 +938,7 @@ impl App {
             }
             Acao::Auto => { self.fechar_painel(); self.alternar_auto(); }
             Acao::VerAtalhos => self.mostrar_atalhos(),
+            Acao::Atualizar => self.atualizar(),
             Acao::Baixando => self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Baixando), centro),
             Acao::Ilha if self.ilha.modo == ilha::Modo::Aviso(Aviso::Codigo) => self.copiar_codigo(),
             Acao::Ilha => self.abrir_ilha(Duration::from_secs(3)),
@@ -1120,7 +1124,7 @@ impl App {
             WM_COMANDO => match COMANDOS.get(wp.0) {
                 Some(&"menu") => self.menu_geral(self.sw as f32 / self.esc / 2.0),
                 Some(c) => {
-                    let a = match *c { "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => { self.lanc.secao = 1; Acao::Launcher(1) } "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), "espacos" => Acao::Launcher(3), "retomar" => Acao::Responder(1), "auto" => Acao::Auto, _ => Acao::Sair };
+                    let a = match *c { "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => { self.lanc.secao = 1; Acao::Launcher(1) } "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), "espacos" => Acao::Launcher(3), "retomar" => Acao::Responder(1), "auto" => Acao::Auto, "atualizar" => Acao::Atualizar, _ => Acao::Sair };
                     self.executar(a)
                 }
                 None => if let Some(w) = wp.0.checked_sub(100).and_then(|i| widgets::TODOS.get(i)) && w.cartao.is_some() { self.executar(Acao::Widget(w.id)) },
@@ -1226,6 +1230,9 @@ impl App {
         use correio::Carta;
         match c {
             Carta::Recado(g, s) => self.recado(g, &s, false),
+            Carta::Nova(n, pedido) => { self.nova = Some((n, false)); if pedido { self.atualizar(); } else { self.conferir_versao(); } }
+            Carta::Trocado(exe) => if atualizar::reabrir(&exe) { self.executar(Acao::Sair); } else { self.recado("\u{E783}", "A versão nova não abriu; a anterior continua", false); },
+            Carta::NaoTrocou(e) => self.recado("\u{E783}", e, false),
             Carta::VolumeApp(c, n, v) => { self.vol_app = (c, n, v); self.avisar(Aviso::App); }
             // O programa não está tocando nada: a roda volta a mudar o volume geral.
             Carta::SemVolume(d) => { sistema::mudar_volume(self.vol.0 + d / 2.0); self.vol = sistema::volume(); self.avisar(Aviso::Volume); }
@@ -1313,6 +1320,7 @@ fn main() -> Result<()> {
             }
             return Ok(());
         }
+        ["--depois", pid] => atualizar::esperar(pid),
         _ => {}
     }
     if let Ok(h) = unsafe { FindWindowW(w!("PrismaBarra"), None) } && !h.is_invalid() {
@@ -1371,6 +1379,7 @@ fn main() -> Result<()> {
     let wd = widgets::Widgets::novo(fontes::Fontes::iniciar(move || unsafe { let _ = PostMessageW(Some(HWND(alvo as *mut _)), WM_FONTES, WPARAM(0), LPARAM(0)); }));
     teclado::iniciar(hwnd);
     correio::iniciar(hwnd);
+    atualizar::limpar(args.first() == Some(&"--depois"));
     iniciar_ritmo(alvo);
     avisos::iniciar(move || unsafe { let _ = PostMessageW(Some(HWND(alvo as *mut _)), WM_CODIGO, WPARAM(0), LPARAM(0)); });
     animacao::iniciar();
@@ -1387,7 +1396,7 @@ fn main() -> Result<()> {
         lanc, apps, troca, anim_windows, livre: false, recolhida: false, recolher_em: Instant::now() + Duration::from_secs(2),
         alvos: Default::default(), mouse: None, apertado: None, arraste: 0.0, anim: Default::default(), animando: false,
         esp: espacos::Espacos::ler(), nt, auto: Default::default(), letra: Default::default(), ver_letra: false, papel_img: None, capa_fundo: None,
-        vol_app: Default::default(), vol_tx: som::volume_dos_apps(), arr: None, partes: vec![], mudou_ordem: Instant::now() - Duration::from_secs(1), usado_em: None,
+        vol_app: Default::default(), vol_tx: som::volume_dos_apps(), arr: None, partes: vec![], mudou_ordem: Instant::now() - Duration::from_secs(1), usado_em: None, nova: None, procurou: None,
         foco: HWND::default(), original_ate: None, visivel: false,
         filtro: args.iter().position(|a| *a == "--filtro").and_then(|i| args.get(i + 1)).map(|s| s.to_string()), inicio: Instant::now(), resumo: String::new(), tinha_rede: true,
     };

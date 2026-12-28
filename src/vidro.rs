@@ -179,3 +179,14 @@ pub fn faixa_do_papel(caminho: &str, sw: i32, sh: i32, altura: i32) -> Result<Im
         Ok(Imagem { w: sw as u32, h: altura as u32, px })
     }
 }
+
+/// A imagem com metade do tamanho, para o fundo dos painéis ocupar pouca memória.
+pub fn metade(i: &Imagem) -> Imagem {
+    let (w, h, l) = ((i.w / 2).max(1), (i.h / 2).max(1), i.w as usize * 4);
+    let mut px = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h as usize { for x in 0..w as usize { for c in 0..4 {
+        let p = |dx: usize, dy: usize| i.px.get((2 * y + dy) * l + (2 * x + dx) * 4 + c).copied().unwrap_or(0) as u32;
+        px.push(((p(0, 0) + p(1, 0) + p(0, 1) + p(1, 1)) / 4) as u8);
+    } } }
+    Imagem { w, h, px }
+}

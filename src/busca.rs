@@ -1,0 +1,51 @@
+//! O que a busca do launcher acha além dos aplicativos: arquivos das suas pastas e páginas de ajuste.
+use crate::apps::{AppInst, simples};
+
+/// Nome, outras palavras que levam a ela e endereço.
+pub const AJUSTES: [(&str, &str, &str); 40] = [
+    ("Tela e brilho", "resolucao monitor escala", "ms-settings:display"), ("Luz noturna", "azul noite tela", "ms-settings:nightlight"), ("Som", "audio volume alto-falante fone microfone", "ms-settings:sound"),
+    ("Notificações", "avisos nao perturbe foco", "ms-settings:notifications"), ("Energia e bateria", "suspender economia", "ms-settings:powersleep"), ("Armazenamento", "disco espaco limpar", "ms-settings:storagesense"),
+    ("Área de transferência", "copiar colar historico", "ms-settings:clipboard"), ("Sobre este computador", "nome do pc versao especificacoes", "ms-settings:about"), ("Bluetooth e dispositivos", "fone mouse parear", "ms-settings:bluetooth"),
+    ("Impressoras e scanners", "imprimir", "ms-settings:printers"), ("Mouse", "ponteiro cursor velocidade", "ms-settings:mousetouchpad"), ("Touchpad", "gestos", "ms-settings:devices-touchpad"), ("Teclado", "digitacao atalhos", "ms-settings:easeofaccess-keyboard"),
+    ("Wi-Fi", "rede internet sem fio", "ms-settings:network-wifi"), ("Rede e internet", "conexao ethernet cabo", "ms-settings:network-status"), ("VPN", "rede privada", "ms-settings:network-vpn"), ("Ponto de acesso móvel", "hotspot compartilhar internet", "ms-settings:network-mobilehotspot"), ("Proxy", "rede", "ms-settings:network-proxy"),
+    ("Papel de parede", "fundo plano imagem personalizar", "ms-settings:personalization-background"), ("Cores", "tema escuro claro destaque", "ms-settings:personalization-colors"), ("Temas", "personalizar", "ms-settings:themes"), ("Tela de bloqueio", "senha imagem", "ms-settings:lockscreen"), ("Fontes", "letras tipografia", "ms-settings:fonts"),
+    ("Aplicativos instalados", "desinstalar remover programa", "ms-settings:appsfeatures"), ("Aplicativos padrão", "navegador abrir com", "ms-settings:defaultapps"), ("Inicialização", "iniciar com o windows ligar", "ms-settings:startupapps"),
+    ("Opções de entrada", "senha pin digital rosto hello", "ms-settings:signinoptions"), ("Contas", "usuario email", "ms-settings:yourinfo"), ("Data e hora", "relogio fuso", "ms-settings:dateandtime"), ("Idioma e região", "lingua portugues teclado", "ms-settings:regionlanguage"),
+    ("Modo de jogo", "jogos fps", "ms-settings:gaming-gamemode"), ("Acessibilidade", "lupa narrador contraste", "ms-settings:easeofaccess"), ("Tamanho do texto", "letra maior", "ms-settings:easeofaccess-display"), ("Privacidade e segurança", "permissoes", "ms-settings:privacy"),
+    ("Permissão do microfone", "privacidade", "ms-settings:privacy-microphone"), ("Permissão da câmera", "privacidade webcam", "ms-settings:privacy-webcam"), ("Segurança do Windows", "antivirus defender firewall virus", "windowsdefender:"),
+    ("Windows Update", "atualizacao atualizar", "ms-settings:windowsupdate"), ("Recuperação", "restaurar formatar", "ms-settings:recovery"), ("Painel de Controle", "classico", "control.exe"),
+];
+
+/// Quanto menor, melhor: começo do nome, começo de palavra, qualquer lugar.
+pub fn nota(nome: &str, q: &str) -> Option<u8> {
+    if nome.starts_with(q) { return Some(0); }
+    let i = nome.find(q)?;
+    Some(if nome[..i].ends_with(|c: char| !c.is_alphanumeric()) { 1 } else { 2 })
+}
+pub fn arquivos<'a>(l: &'a [AppInst], q: &str, max: usize) -> Vec<&'a AppInst> {
+    let palavras: Vec<&str> = q.split(' ').filter(|p| !p.is_empty()).collect();
+    if q.chars().count() < 2 || palavras.is_empty() { return vec![]; }
+    let mut v: Vec<_> = l.iter().filter(|a| palavras.iter().all(|p| a.busca.contains(p))).map(|a| ((nota(&a.busca, q).unwrap_or(3), a.busca.len()), a)).collect();
+    v.sort_by_key(|x| x.0);
+    v.into_iter().take(max).map(|x| x.1).collect()
+}
+pub fn ajustes(q: &str) -> Vec<(&'static str, &'static str)> {
+    if q.chars().count() < 2 { return vec![]; }
+    let mut v: Vec<_> = AJUSTES.iter().filter_map(|(n, p, u)| nota(&simples(n), q).or_else(|| nota(p, q).filter(|x| *x < 2).map(|x| x + 3)).map(|k| (k, (*n, *u)))).collect();
+    v.sort_by_key(|x| x.0);
+    v.into_iter().take(4).map(|x| x.1).collect()
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn acha() {
+        assert_eq!(ajustes("papel")[0].1, "ms-settings:personalization-background");
+        assert_eq!(ajustes("desinstalar")[0].0, "Aplicativos instalados");
+        assert!(ajustes("x").is_empty());
+        let l: Vec<_> = ["meu relatorio.docx", "relatorio.pdf", "foto.png", "preco relatorio final.xlsx"].iter().map(|n| AppInst { nome: n.to_string(), caminho: n.to_string(), busca: n.to_string() }).collect();
+        assert_eq!(arquivos(&l, "relatorio", 9)[0].nome, "relatorio.pdf");
+        assert_eq!(arquivos(&l, "final relatorio", 9).len(), 1);
+    }
+}

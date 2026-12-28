@@ -30,6 +30,8 @@ impl Leitor<'_> {
     }
     fn valor(&mut self) -> Option<f64> {
         if self.come('(') { let v = self.soma()?; return self.come(')').then_some(v); }
+        if self.s[self.i..].starts_with(&['r', 'a', 'i', 'z']) { self.i += 4; return self.valor().map(f64::sqrt); }
+        if self.s[self.i..].starts_with(&['p', 'i']) { self.i += 2; return Some(std::f64::consts::PI); }
         let ini = self.i;
         while self.ve().is_some_and(|c| c.is_ascii_digit() || c == ',' || c == '.') { self.i += 1; }
         numero(&self.s[ini..self.i].iter().collect::<String>())
@@ -48,8 +50,8 @@ fn numero(s: &str) -> Option<f64> {
 
 /// O resultado, se o texto for mesmo uma conta.
 pub fn conta(s: &str) -> Option<f64> {
-    let s: Vec<char> = s.to_lowercase().replace(" de ", "*").chars().filter(|c| !c.is_whitespace()).map(|c| match c { 'x' | '×' => '*', '÷' | ':' => '/', '−' => '-', c => c }).collect();
-    if s.len() > 120 || !s.iter().skip(1).any(|c| "+-*/^%".contains(*c)) { return None; }
+    let s: Vec<char> = s.to_lowercase().replace("raiz de", "raiz").replace(" de ", "*").chars().filter(|c| !c.is_whitespace()).map(|c| match c { 'x' | '×' => '*', '÷' | ':' => '/', '−' => '-', c => c }).collect();
+    if s.len() > 120 || !(s.iter().skip(1).any(|c| "+-*/^%".contains(*c)) || s.starts_with(&['r', 'a', 'i', 'z'])) { return None; }
     let mut l = Leitor { s: &s, i: 0 };
     let v = l.soma()?;
     (l.i == s.len() && v.is_finite()).then_some(v)
@@ -68,7 +70,7 @@ mod testes {
     use super::*;
     #[test]
     fn contas() {
-        for (s, r) in [("2+3*4", "14"), ("(2+3)^2", "25"), ("12,5 x 3", "37,5"), ("200 + 10%", "220"), ("200-10%", "180"), ("15% de 80", "12"), ("1.000/4", "250"), ("1.5*2", "3"), ("0.125*8", "1"), ("-3+1", "-2"), ("10/3", "3,33333333"), ("0,1+0,2", "0,3")] {
+        for (s, r) in [("2+3*4", "14"), ("(2+3)^2", "25"), ("12,5 x 3", "37,5"), ("200 + 10%", "220"), ("200-10%", "180"), ("15% de 80", "12"), ("1.000/4", "250"), ("1.5*2", "3"), ("0.125*8", "1"), ("-3+1", "-2"), ("10/3", "3,33333333"), ("raiz 81", "9"), ("raiz de 16 + 1", "5"), ("2*pi", "6,28318531"), ("0,1+0,2", "0,3")] {
             assert_eq!(conta(s).map(escrever).as_deref(), Some(r), "{s}");
         }
         for s in ["", "42", "-5", "7-zip", "3x", "1/0", "(2+3", "brave", "c++", "2+*3"] { assert_eq!(conta(s), None, "{s}"); }

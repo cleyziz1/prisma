@@ -80,28 +80,6 @@ fn em_chamada() -> Option<Chamada> {
     }
 }
 
-/// Muda o volume de um programa só e devolve como ficou; `None` se ele não está tocando.
-pub fn volume_app(chave: &str, passo: f32) -> Option<f32> {
-    unsafe {
-        let c = enumerador().ok()?.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE).ok()?;
-        let (mut dele, mut toca) = (vec![], false);
-        for i in 0..c.GetCount().ok()? {
-            let Ok(s) = c.Item(i).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_INPROC_SERVER, None)).and_then(|m| m.GetSessionEnumerator()) else { continue };
-            for k in 0..s.GetCount().unwrap_or(0) {
-                let Ok(x) = s.GetSession(k) else { continue };
-                let pid = x.cast::<IAudioSessionControl2>().and_then(|y| y.GetProcessId()).unwrap_or(0);
-                if pid == 0 || sistema::identificar(pid).chave != chave { continue; }
-                toca |= x.GetState() == Ok(AudioSessionStateActive);
-                if let Ok(v) = x.cast::<ISimpleAudioVolume>() { dele.push(v); }
-            }
-        }
-        if !toca { return None; }
-        let v = (dele.iter().filter_map(|v| v.GetMasterVolume().ok()).fold(0.0, f32::max) + passo).clamp(0.0, 1.0);
-        for x in &dele { let _ = x.SetMasterVolume(v, std::ptr::null()); }
-        Some(v)
-    }
-}
-
 fn microfone() -> Result<IAudioEndpointVolume> {
     unsafe { enumerador()?.GetDefaultAudioEndpoint(eCapture, eMultimedia)?.Activate(CLSCTX_INPROC_SERVER, None) }
 }
@@ -156,4 +134,44 @@ pub fn definir_padrao(id: &str) -> Result<()> {
         soltar(p);
         r.map(|_| ())
     }
+}
+
+/// Volume de um programa só: recebe a chave dele, o nome e o quanto mudar. Fica em outra linha de
+/// execução porque percorrer os sons abertos leva alguns milissegundos.
+pub fn volume_dos_apps() -> std::sync::mpsc::Sender<(String, String, f32)> {
+    use crate::correio::{Carta, enviar};
+    let (tx, rx) = std::sync::mpsc::channel::<(String, String, f32)>();
+    std::thread::spawn(move || {
+        unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
+        while let Ok((chave, nome, mut d)) = rx.recv() {
+            // Junta os giros que chegaram enquanto o anterior era feito.
+            let mut outro = None;
+            for (c, n, x) in rx.try_iter() { if c == chave { d += x; } else { outro = Some((c, n, x)); } }
+            for (c, n, x) in std::iter::once((chave, nome, d)).chain(outro) {
+                match mudar_app(&c, x) { Ok(Some(v)) => enviar(Carta::VolumeApp(c, n, v)), _ => enviar(Carta::SemVolume(x)) }
+            }
+        }
+    });
+    tx
+}
+fn mudar_app(chave: &str, d: f32) -> Result<Option<f32>> {
+    let mut novo = None;
+    unsafe {
+        let c = enumerador()?.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+        for i in 0..c.GetCount()? {
+            let Ok(s) = c.Item(i).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_INPROC_SERVER, None)).and_then(|m| m.GetSessionEnumerator()) else { continue };
+            for k in 0..s.GetCount().unwrap_or(0) {
+                let Ok(x) = s.GetSession(k) else { continue };
+                let pid = x.cast::<IAudioSessionControl2>().and_then(|y| y.GetProcessId()).unwrap_or(0);
+                if pid == 0 || sistema::identificar(pid).chave != chave { continue; }
+                let Ok(v) = x.cast::<ISimpleAudioVolume>() else { continue };
+                // As várias partes do mesmo programa andam juntas.
+                let alvo = match novo { Some(n) => n, None => (v.GetMasterVolume()? + d).clamp(0.0, 1.0) };
+                v.SetMasterVolume(alvo, std::ptr::null())?;
+                if alvo > 0.0 { let _ = v.SetMute(false, std::ptr::null()); }
+                novo = Some(alvo);
+            }
+        }
+    }
+    Ok(novo)
 }

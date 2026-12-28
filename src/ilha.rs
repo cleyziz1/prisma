@@ -2,25 +2,28 @@
 //! Sem nada acontecendo ela some; com música tocando vira um fio fino, para não cobrir as abas.
 use super::*;
 
-pub const LARG: f32 = 400.0; // área máxima da janela
+pub const LARG: f32 = 480.0; // área máxima da janela
 pub const ALT: f32 = 170.0;
 const DURACAO_AVISO: Duration = Duration::from_millis(3200);
 const ESPERA_ABRIR: Duration = Duration::from_millis(250); // evita abrir só de passar o mouse
 const ESPERA_FECHAR: Duration = Duration::from_millis(700);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado, Curto, Codigo }
+pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado, Curto, Codigo, App }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Modo { Nada, Fio, Aviso(Aviso), Aberta }
+pub enum Modo { Nada, Fio, Aviso(Aviso), Aberta, Pergunta }
 
 /// Valor que chega ao alvo como uma mola, passando um pouco do ponto.
 #[derive(Default)]
 struct Mola { x: f32, v: f32 }
 impl Mola {
-    fn passo(&mut self, alvo: f32, vezes: u32) -> bool {
+    fn passo(&mut self, alvo: f32, vezes: u32, movimento: u8) -> bool {
+        if movimento == 2 { (self.x, self.v) = (alvo, 0.0); return false; }
+        // No modo calmo a mola chega sem passar do ponto.
+        let freio = if movimento == 1 { 35.0 } else { 24.0 };
         for _ in 0..vezes {
-            self.v += ((alvo - self.x) * 300.0 - self.v * 24.0) * 0.008;
+            self.v += ((alvo - self.x) * 300.0 - self.v * freio) * 0.008;
             self.x += self.v * 0.008;
         }
         let parou = (self.x - alvo).abs() < 0.2 && self.v.abs() < 2.0;
@@ -63,7 +66,7 @@ impl App {
     pub fn atualizar_ilha(&mut self) {
         let agora = Instant::now();
         let dentro = self.mouse.is_some_and(|m| m.0 == 2);
-        let e = self.esc_ilha();
+        let (e, topo) = (self.esc_ilha(), self.topo_ilha());
         let i = &mut self.ilha;
         if dentro {
             let desde = *i.dentro.get_or_insert(agora);
@@ -74,11 +77,14 @@ impl App {
             if agora >= i.fecha_em { i.aberta = false; }
         }
         if i.aviso.is_some_and(|(_, ate)| agora >= ate) { i.aviso = None; }
+        // O tempo de uma pergunta só começa a contar quando ela aparece.
+        if self.livre && let Some(p) = &mut self.wd.pergunta { let ate = *p.ate.get_or_insert(agora + p.dura); if dentro { p.ate = Some(ate.max(agora + Duration::from_secs(3))); } else if agora >= ate { self.wd.pergunta = None; } }
         let codigo = matches!(i.aviso, Some((Aviso::Codigo, _)));
         if !codigo { self.wd.x.codigo = None; }
-        // Alarmes e timers aparecem mesmo com a ilha desligada.
-        let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto | Aviso::Codigo, _)));
+        // Alarmes, timers e respostas a algo que você fez aparecem mesmo com a ilha desligada.
+        let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto | Aviso::Codigo | Aviso::App, _))) || self.wd.pergunta.is_some();
         let modo = if !(self.cfg.ilha || recado) || !self.livre { Modo::Nada }
+            else if self.wd.pergunta.is_some() { Modo::Pergunta }
             else if i.aberta && self.m.ativa && !codigo { Modo::Aberta }
             else if let Some((a, _)) = i.aviso { Modo::Aviso(a) }
             else if self.m.tocando { Modo::Fio }
@@ -87,7 +93,7 @@ impl App {
         // Saindo do repouso, fotografa o que está atrás para fazer o vidro.
         if matches!(i.modo, Modo::Nada | Modo::Fio) && !matches!(modo, Modo::Nada | Modo::Fio) {
             let x = (self.sw - i.sup.w) / 2;
-            i.vidro = vidro::capturar(x, 0, i.sup.w, i.sup.h).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
+            i.vidro = vidro::capturar(x, topo, i.sup.w, i.sup.h).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
         }
         i.modo = modo;
         self.anim.insert("ilha".into(), 0.0);
@@ -102,14 +108,15 @@ impl App {
             Modo::Aviso(Aviso::Faixa) => (300.0, 46.0, 7.0),
             Modo::Aviso(Aviso::Recado | Aviso::Curto | Aviso::Codigo) => (280.0, 42.0, 7.0),
             Modo::Aviso(_) => (236.0, 38.0, 7.0),
+            Modo::Pergunta => (self.largura_pergunta(), 52.0, 7.0),
             // Lives não informam duração: sem a linha do tempo, a ilha fica mais baixa.
-            Modo::Aberta => (360.0, if self.m.dur > 0.0 { 142.0 } else { 122.0 }, 7.0),
+            Modo::Aberta => (360.0, if self.m.dur > 0.0 { 142.0 } else { 122.0 } + if self.wd.x.letra.is_empty() { 0.0 } else { 26.0 }, 7.0),
         };
-        let n = self.passos_mola;
+        let (n, mv, topo) = (self.passos_mola, self.cfg.op(Op::Movimento), self.topo_ilha());
         let i = &mut self.ilha;
         if modo == Modo::Nada && !i.na_tela { return; }
         let _m = medir("desenho ilha");
-        let mexe = i.w.passo(w, n) | i.h.passo(h, n) | i.y.passo(y, n);
+        let mexe = i.w.passo(w, n, mv) | i.h.passo(h, n, mv) | i.y.passo(y, n, mv);
         let r = R::new((LARG - i.w.x) / 2.0, i.y.x.max(0.0), i.w.x, i.h.x.max(0.0));
         self.animando |= mexe;
         self.alvos[2].clear();
@@ -135,16 +142,39 @@ impl App {
             match modo {
                 Modo::Aviso(Aviso::Faixa) => self.ilha_faixa(&t, r),
                 Modo::Aviso(x) => self.ilha_aviso(&t, r, x),
+                Modo::Pergunta => self.ilha_pergunta(&t, r),
                 _ => self.ilha_aberta(&t, r),
             }
             t.soltar();
         }
         t.terminar();
-        self.ilha.sup.mostrar((self.sw - self.ilha.sup.w) / 2, 0, 1.0);
+        self.ilha.sup.mostrar((self.sw - self.ilha.sup.w) / 2, topo, 1.0);
         if !self.ilha.na_tela {
             self.ilha.na_tela = true;
             unsafe { let _ = ShowWindow(self.ilha.sup.hwnd, SW_SHOWNA); }
         }
+    }
+
+    /// Com a barra em cima, a ilha fica logo abaixo dela.
+    fn topo_ilha(&self) -> i32 { if self.no_topo() && self.visivel && !self.recolhida { (self.altura_barra() * self.esc) as i32 } else { 0 } }
+    fn largura_pergunta(&self) -> f32 {
+        let Some(p) = &self.wd.pergunta else { return 280.0 };
+        let texto = self.tela.medir(&p.texto, Fonte::Forte, 13.0, 230.0).0;
+        62.0 + texto + p.ops.iter().map(|(n, _)| self.tela.medir(n, Fonte::Forte, 12.0, 120.0).0 + 34.0).sum::<f32>()
+    }
+    fn ilha_pergunta(&mut self, t: &Tela, r: R) {
+        let Some(p) = self.wd.pergunta.clone() else { return };
+        t.icone(p.glifo, R::new(r.x + 12.0, r.y, 28.0, r.h), 17.0, REALCE);
+        let mut x = r.x + r.w - 8.0;
+        for (i, (nome, a)) in p.ops.iter().enumerate().rev() {
+            let w = t.medir(nome, Fonte::Forte, 12.0, 120.0).0 + 28.0;
+            x -= w;
+            let q = R::new(x, r.y + r.h / 2.0 - 17.0, w, 34.0);
+            self.botao(2, q, 17.0, if i == 0 { REALCE } else { cor(0xFFFFFF, 0.14) }, cor(0xFFFFFF, 0.14), a.clone());
+            t.texto(nome, q, Fonte::Forte, 12.0, Lado::Centro, if i == 0 { ESCURO } else { BRANCO });
+            x -= 6.0;
+        }
+        t.texto(&p.texto, R::new(r.x + 46.0, r.y, x - r.x - 46.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
     }
 
     fn ilha_aviso(&mut self, t: &Tela, r: R, a: Aviso) {
@@ -167,6 +197,16 @@ impl App {
                 t.icone(if tomada { "\u{E945}" } else { "\u{E83F}" }, i, 15.0, c);
                 t.texto(if tomada { "Na tomada" } else { "Usando a bateria" }, meio, Fonte::Forte, 13.0, Lado::Esq, BRANCO);
                 t.texto(&format!("{pct}%"), meio, Fonte::Forte, 12.5, Lado::Dir, c);
+            }
+            Aviso::App => {
+                let (chave, _, nivel) = self.vol_app.clone();
+                let q = R::new(r.x + 13.0, r.y + r.h / 2.0 - 10.0, 20.0, 20.0);
+                match self.icones.get(&chave).cloned().flatten() { Some(b) => t.icone_app(&b, q), None => t.icone("\u{E767}", q, 16.0, BRANCO) }
+                let n = self.suave("ilha_app".into(), nivel);
+                let tr = R::new(meio.x, r.y + r.h / 2.0 - 3.0, meio.w - 34.0, 6.0);
+                t.caixa(tr, 3.0, cor(0xFFFFFF, 0.22));
+                if n > 0.01 { t.caixa(R::new(tr.x, tr.y, (tr.w * n).max(6.0), 6.0), 3.0, REALCE); }
+                t.texto(&format!("{}", (nivel * 100.0).round()), meio, Fonte::Forte, 12.5, Lado::Dir, BRANCO);
             }
             Aviso::Recado | Aviso::Curto => {
                 t.icone(self.wd.recado.0, i, 16.0, REALCE);
@@ -221,6 +261,10 @@ impl App {
             let l = R::new(r.x + 16.0, r.y + 77.0, r.w - 32.0, 18.0);
             t.texto(&tempo(pos), l, Fonte::Forte, 11.0, Lado::Esq, SUAVE);
             t.texto(&format!("-{}", tempo(m.dur - pos)), l, Fonte::Forte, 11.0, Lado::Dir, SUAVE);
+        }
+        if let Some(i) = self.linha_da_letra() {
+            let s = self.wd.x.letra[i].1.clone();
+            t.texto(if s.is_empty() { "♪" } else { &s }, R::new(r.x + 18.0, r.y + r.h - 72.0, r.w - 36.0, 22.0), Fonte::Forte, 13.0, Lado::Centro, m.cor);
         }
         let toca = if m.tocando { "\u{F8AE}" } else { "\u{F5B0}" };
         for (k, (a, g, tam)) in [(Acao::Anterior, "\u{F8AC}", 15.0), (Acao::PlayPause, toca, 21.0), (Acao::Proxima, "\u{F8AD}", 15.0)].into_iter().enumerate() {

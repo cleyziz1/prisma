@@ -66,13 +66,16 @@ fn topo_original() -> Option<i32> {
         (r.top > tela().1 / 2).then_some(r.top)
     }
 }
-/// Muda até onde as janelas maximizadas descem. Vale só nesta sessão; nada é gravado.
-pub fn definir_area(baixo: i32) {
+static ALTO: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Muda de onde até onde vão as janelas maximizadas. Vale só nesta sessão; nada é gravado.
+pub fn definir_area(alto: i32, baixo: i32) {
+    use std::sync::atomic::Ordering::Relaxed;
     let (mut r, sw) = (area_util(), tela().0);
     // Se outro programa reservou espaço nas bordas, não mexe.
-    if r.bottom == baixo || (r.left, r.top, r.right) != (0, 0, sw) || topo_original().is_none() { return; }
-    let antes = r.bottom;
-    r.bottom = baixo;
+    if (r.top, r.bottom) == (alto, baixo) || (r.left, r.right) != (0, sw) || (r.top != 0 && r.top != ALTO.load(Relaxed)) || topo_original().is_none() { return; }
+    let antes = r;
+    (r.top, r.bottom) = (alto, baixo);
+    ALTO.store(alto, Relaxed);
     unsafe {
         // Sem aviso geral: avisado, o Explorer desfaz a mudança na hora e os dois ficam brigando.
         if SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), Default::default()).is_err() { return; }
@@ -81,12 +84,25 @@ pub fn definir_area(baixo: i32) {
         let _ = EnumWindows(Some(coletar), LPARAM(&mut todas as *mut _ as isize));
         for h in todas.into_iter().filter(|h| IsZoomed(*h).as_bool() && !IsIconic(*h).as_bool() && do_usuario(*h)) {
             let mut j = RECT::default();
-            if GetWindowRect(h, &mut j).is_err() || !(antes..=antes + 16).contains(&j.bottom) { continue; }
-            let _ = SetWindowPos(h, None, j.left, j.top, j.right - j.left, j.bottom - j.top + baixo - antes, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+            if GetWindowRect(h, &mut j).is_err() || !(antes.bottom..=antes.bottom + 16).contains(&j.bottom) || !(antes.top - 16..=antes.top).contains(&j.top) { continue; }
+            let (y, fim) = (j.top + alto - antes.top, j.bottom + baixo - antes.bottom);
+            let _ = SetWindowPos(h, None, j.left, y, j.right - j.left, fim - y, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         }
     }
 }
-pub fn area_original() { if let Some(t) = topo_original() { definir_area(t); } }
+/// Com `alto`, a parte de cima que o Prisma reservava (o vigia não tem como saber sozinho).
+pub fn area_original(alto: Option<i32>) {
+    if let Some(a) = alto { ALTO.store(a, std::sync::atomic::Ordering::Relaxed); }
+    if let Some(t) = topo_original() { definir_area(0, t); }
+}
+
+/// Manda um arquivo para a Lixeira.
+pub fn para_lixeira(a: &std::path::Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    let de: Vec<u16> = a.as_os_str().encode_wide().chain([0, 0]).collect();
+    let mut o = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(de.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI).0 as u16, ..Default::default() };
+    unsafe { SHFileOperationW(&mut o) == 0 && !o.fAnyOperationsAborted.as_bool() }
+}
 
 // ---------- Tema do Windows e energia ----------
 

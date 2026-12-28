@@ -40,7 +40,7 @@ const GIZ: Cor = cor(0xE6E6EA, 1.0);
 fn d2(c: Cor) -> D2D1_COLOR_F { D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: c[3] } }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Fonte { Normal, Forte, Titulo, Icone, Emoji, Corrido }
+pub enum Fonte { Normal, Forte, Titulo, Icone, Emoji, Corrido, Verso }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lado { Esq, Centro, Dir }
@@ -162,7 +162,7 @@ impl Tela {
         if let Some(x) = self.formatos.borrow().get(&chave) { return x.clone(); }
         let (familia, peso) = match f {
             Fonte::Normal | Fonte::Corrido => (w!("Segoe UI Variable Text"), DWRITE_FONT_WEIGHT_NORMAL),
-            Fonte::Forte => (w!("Segoe UI Variable Text"), DWRITE_FONT_WEIGHT_SEMI_BOLD),
+            Fonte::Forte | Fonte::Verso => (w!("Segoe UI Variable Text"), DWRITE_FONT_WEIGHT_SEMI_BOLD),
             Fonte::Titulo => (w!("Segoe UI Variable Display"), DWRITE_FONT_WEIGHT_BOLD),
             Fonte::Icone => (w!("Segoe Fluent Icons"), DWRITE_FONT_WEIGHT_NORMAL),
             Fonte::Emoji => (w!("Segoe UI Emoji"), DWRITE_FONT_WEIGHT_NORMAL),
@@ -180,7 +180,8 @@ impl Tela {
                 let _ = x.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             } else {
                 let _ = x.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-                let _ = x.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+                // O verso pode ocupar duas linhas, centradas na altura.
+                if f != Fonte::Verso { let _ = x.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP); }
             }
             if let Ok(sinal) = self.dw.CreateEllipsisTrimmingSign(&x) {
                 let t = DWRITE_TRIMMING { granularity: DWRITE_TRIMMING_GRANULARITY_CHARACTER, delimiter: 0, delimiterCount: 0 };
@@ -247,6 +248,22 @@ impl Tela {
             if let Ok(l) = self.dw.CreateTextLayout(&u, &self.formato(Fonte::Corrido, tam, Lado::Esq), w, 100_000.0) { let _ = l.GetMetrics(&mut m); }
             m.height
         }
+    }
+
+    fn bloco(&self, s: &str, tam: f32, w: f32) -> Option<IDWriteTextLayout> {
+        let u: Vec<u16> = s.encode_utf16().collect();
+        unsafe { self.dw.CreateTextLayout(&u, &self.formato(Fonte::Corrido, tam, Lado::Esq), w, 100_000.0).ok() }
+    }
+    /// Onde fica o cursor antes do caractere `pos`: x, y e altura da linha.
+    pub fn lugar_do_cursor(&self, s: &str, tam: f32, w: f32, pos: usize) -> (f32, f32, f32) {
+        let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
+        if let Some(l) = self.bloco(s, tam, w) { unsafe { let _ = l.HitTestTextPosition(pos as u32, false, &mut x, &mut y, &mut m); } }
+        (x, y, if m.height > 0.0 { m.height } else { tam * 1.35 })
+    }
+    pub fn posicao_no_texto(&self, s: &str, tam: f32, w: f32, x: f32, y: f32) -> usize {
+        let (mut fim, mut dentro, mut m) = (windows::core::BOOL(0), windows::core::BOOL(0), DWRITE_HIT_TEST_METRICS::default());
+        if let Some(l) = self.bloco(s, tam, w) { unsafe { let _ = l.HitTestPoint(x, y, &mut fim, &mut dentro, &mut m); } }
+        m.textPosition as usize + if fim.as_bool() { m.length as usize } else { 0 }
     }
 
     pub fn bitmap(&self, i: &Imagem) -> Option<ID2D1Bitmap> {

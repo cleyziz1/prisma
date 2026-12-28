@@ -18,9 +18,11 @@ if (-not (Test-Path "$env:PRISMA_PONTES\ld.exe")) {
     cmd /c "rustc -O ""$PSScriptRoot\ferramentas\ld.rs"" -o ""$env:PRISMA_PONTES\ld.exe"" 2>&1"
     if ($LASTEXITCODE -ne 0) { exit 1 }
 }
-$env:CARGO_ENCODED_RUSTFLAGS = "-Cdlltool=$dll"
+# Sem isto, o caminho da sua pasta de usuario fica gravado dentro do programa.
+$env:CARGO_ENCODED_RUSTFLAGS = "-Cdlltool=$dll$([char]31)--remap-path-prefix=$env:USERPROFILE=~"
 cmd /c "cargo build --release --manifest-path ""$PSScriptRoot\Cargo.toml"" 2>&1"
 if ($LASTEXITCODE -ne 0) { exit 1 }
 Copy-Item "$env:CARGO_TARGET_DIR\release\prisma.exe" "$PSScriptRoot\prisma.exe" -Force -ErrorAction Stop
+if (-not $?) { "Feche o Prisma e tente de novo."; exit 1 }
 "Pronto: $PSScriptRoot\prisma.exe"
 

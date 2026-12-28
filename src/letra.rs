@@ -1,5 +1,5 @@
-//! Letra que acompanha a música, lida dos arquivos .lrc que você já tem nas suas pastas.
-//! Nada é buscado na internet.
+//! Letra que acompanha a música, lida dos arquivos .lrc que você já tem nas suas pastas. Sem um
+//! arquivo, `letras` procura na internet, e só se você tiver ligado essa opção.
 use super::*;
 
 /// Lê as marcas de tempo; uma linha pode ter várias.
@@ -22,6 +22,7 @@ impl App {
     /// Procura o arquivo da faixa: o nome precisa ter o título e o artista.
     pub fn buscar_letra(&mut self) {
         self.wd.x.letra.clear();
+        self.letra.clear();
         let (titulo, artista) = (apps::simples(&self.m.titulo), apps::simples(&self.m.artista));
         if titulo.is_empty() { return; }
         let achado = {
@@ -31,6 +32,7 @@ impl App {
             serve(true).or_else(|| a.iter().find(|x| x.busca.strip_suffix(".lrc") == Some(titulo.as_str())).map(|x| x.caminho.clone()))
         };
         if let Some(c) = achado && std::fs::metadata(&c).is_ok_and(|m| m.len() < 512 << 10) && let Ok(b) = std::fs::read(&c) { self.wd.x.letra = ler(&String::from_utf8_lossy(&b)); }
+        self.pedir_letra();
     }
     pub fn linha_da_letra(&self) -> Option<usize> { let t = self.m.agora() + 0.15; self.wd.x.letra.iter().rposition(|l| l.0 <= t) }
 }

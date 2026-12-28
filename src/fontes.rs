@@ -1,5 +1,6 @@
 //! De onde vêm os números dos widgets: o próprio Windows e alguns serviços públicos, sem cadastro.
 //! Só é lido o que algum widget visível pediu, sempre fora da linha de execução do desenho.
+use crate::baixando::{Baixa, Vigia};
 use crate::sistema;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -65,8 +66,8 @@ pub struct Leitura {
     pub rede: (f64, f64), pub hist_rede: Vec<f32>, pub ip: String, pub nome_rede: String, pub ping: Option<u32>,
     pub procs: Vec<(String, u64)>, pub n_procs: usize, pub lixo: u64, pub brilho: Option<u8>,
     pub recentes: Vec<(String, PathBuf)>, pub baixados: Vec<(String, PathBuf)>,
-    /// Downloads em andamento: nome e o que já chegou; a velocidade somada; e o último que terminou, numerado.
-    pub baixando: Vec<(String, u64)>, pub ritmo: f64, pub chegou: (u32, String),
+    /// Downloads em andamento e o último que terminou, numerado.
+    pub baixando: Vec<Baixa>, pub chegou: (u32, String),
     pub clima: Option<Clima>, pub cotas: HashMap<String, Cota>, pub noticias: HashMap<usize, Vec<(String, String)>>, pub falhou: bool,
 }
 
@@ -97,7 +98,7 @@ fn do_sistema(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn())
     }
     let (mut tempos, mut bytes, mut gpu) = (None, None, None);
     let mut antes = 0;
-    let mut parcial: (Vec<(String, u64)>, Instant) = (vec![], Instant::now());
+    let mut vigia = Vigia::default();
     for n in 0u32.. {
         let bits = pedido.lock().unwrap().bits;
         // Um widget recém-ligado é lido na hora; depois cada fonte tem o seu ritmo.
@@ -111,6 +112,15 @@ fn do_sistema(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn())
         if vez(REDE, 2) && let Some((d, u)) = velocidade(&mut bytes) {
             por(&mut |l| { l.rede = (d, u); l.hist_rede.push(d as f32); if l.hist_rede.len() > 40 { l.hist_rede.remove(0); } });
         }
+        if vez(BAIXANDO, 4) {
+            let v = vigia.ler(pasta_downloads());
+            let velhos = saida.lock().unwrap().baixando.clone();
+            if v != velhos {
+                // Cancelado também some da pasta: só conta se um arquivo acabou de aparecer.
+                let fim = if v.len() < velhos.len() { baixados().into_iter().next().filter(|x| recente(&x.1, 20)) } else { None };
+                por(&mut |l| { l.baixando = v.clone(); if let Some(f) = &fim { l.chegou = (l.chegou.0 + 1, f.0.clone()); } });
+            }
+        } else if bits & BAIXANDO == 0 && antes & BAIXANDO != 0 { por(&mut |l| l.baixando.clear()); }
         if vez(GPU, 3) { let g = uso_gpu(&mut gpu); por(&mut |l| l.gpu = g); }
         if vez(PROCS, 6) { let p = processos(); por(&mut |l| (l.n_procs, l.procs) = p.clone()); }
         if vez(DISCOS, 30) { let d = discos(); por(&mut |l| l.discos = d.clone()); }
@@ -119,17 +129,6 @@ fn do_sistema(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn())
         if vez(LIXO, 10) { let x = lixeira(); por(&mut |l| l.lixo = x); }
         if vez(BRILHO, 4) { let b = brilho(); por(&mut |l| l.brilho = b); }
         if vez(ARQUIVOS, 8) { let (r, b) = (recentes(), baixados()); por(&mut |l| (l.recentes, l.baixados) = (r.clone(), b.clone())); }
-        if vez(BAIXANDO, 2) {
-            let v = parciais();
-            if !(v.is_empty() && parcial.0.is_empty()) {
-                let s = parcial.1.elapsed().as_secs_f64().max(0.5);
-                let novos: u64 = v.iter().filter_map(|(k, b)| parcial.0.iter().find(|x| x.0 == *k).map(|x| b.saturating_sub(x.1))).sum();
-                // Cancelado também some da pasta: só conta se um arquivo acabou de aparecer.
-                let fim = if v.len() < parcial.0.len() { baixados().into_iter().next().filter(|x| recente(&x.1, 20)) } else { None };
-                por(&mut |l| { (l.baixando, l.ritmo) = (v.clone(), novos as f64 / s); if let Some(f) = &fim { l.chegou = (l.chegou.0 + 1, f.0.clone()); } });
-            }
-            parcial = (v, Instant::now());
-        }
         if bits & GPU == 0 && let Some((q, _)) = gpu.take() { unsafe { PdhCloseQuery(q); } }
         if bits & CPU == 0 { tempos = None; }
         if bits & REDE == 0 { bytes = None; }
@@ -298,21 +297,12 @@ fn recentes() -> Vec<(String, PathBuf)> {
     mais_novos(PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Recent"),
         |p| extensao(p) == "lnk" && p.file_stem().is_some_and(|n| (2..=5).contains(&extensao(std::path::Path::new(n)).len())))
 }
+fn pasta_downloads() -> Option<PathBuf> {
+    unsafe { SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); s.into() }).ok() }
+}
 fn recente(p: &std::path::Path, segundos: u64) -> bool { std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() < segundos)) }
-/// Os navegadores guardam o que ainda está chegando com uma extensão própria. O tamanho final não
-/// fica no arquivo, então não há como saber a porcentagem.
-fn parciais() -> Vec<(String, u64)> {
-    let Some(p) = pasta_baixados() else { return vec![] };
-    std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| matches!(extensao(p).as_str(), "crdownload" | "part" | "opdownload") && recente(p, 60))
-        .filter_map(|p| Some((p.file_stem()?.to_string_lossy().into_owned(), std::fs::metadata(&p).ok()?.len()))).collect()
-}
-fn pasta_baixados() -> Option<PathBuf> {
-    unsafe {
-        SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); PathBuf::from(s) }).ok()
-    }
-}
 fn baixados() -> Vec<(String, PathBuf)> {
-    pasta_baixados().map(|p| mais_novos(p, |p| !matches!(extensao(p).as_str(), "ini" | "tmp" | "crdownload" | "part" | "opdownload"))).unwrap_or_default()
+    pasta_downloads().map(|p| mais_novos(p, |p| !matches!(extensao(p).as_str(), "ini" | "tmp" | "crdownload" | "part" | "opdownload"))).unwrap_or_default()
 }
 
 // ---------- Internet ----------
@@ -343,7 +333,8 @@ fn da_internet(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn()
 }
 
 /// Baixa um endereço https inteiro, até 4 MB.
-fn baixar(url: &str) -> Option<Vec<u8>> {
+fn baixar(url: &str) -> Option<Vec<u8>> { baixar_ate(url, 4 << 20) }
+pub fn baixar_ate(url: &str, maximo: usize) -> Option<Vec<u8>> {
     let (host, resto) = url.strip_prefix("https://")?.split_once('/')?;
     let caminho = HSTRING::from(format!("/{resto}"));
     unsafe {
@@ -363,7 +354,7 @@ fn baixar(url: &str) -> Option<Vec<u8>> {
                 loop {
                     let mut n = 0;
                     if WinHttpReadData(r, p.as_mut_ptr() as _, p.len() as u32, &mut n).is_err() { v.clear(); break; }
-                    if n == 0 || v.len() > 4 << 20 { break; }
+                    if n == 0 || v.len() > maximo { break; }
                     v.extend_from_slice(&p[..n as usize]);
                 }
                 if !v.is_empty() { b = Some(v); }
@@ -373,7 +364,16 @@ fn baixar(url: &str) -> Option<Vec<u8>> {
         b
     }
 }
-fn json(url: &str) -> Option<J> { let b = baixar(url)?; Leitor { b: &b, i: 0 }.valor(0) }
+/// Letra com os tempos de cada linha. Tenta o par exato e depois a busca.
+pub fn letra(titulo: &str, artista: &str, dur: f64) -> Option<String> {
+    let q = format!("track_name={}&artist_name={}", codificar(titulo), codificar(artista));
+    if let Some(s) = json(&format!("https://lrclib.net/api/get?{q}&duration={}", dur.round() as i64)).and_then(|j| j.em("syncedLyrics").txt()) { return Some(s); }
+    let j = json(&format!("https://lrclib.net/api/search?{q}"))?;
+    // Outra versão da mesma música teria os tempos trocados: só vale com quase a mesma duração.
+    j.lista().iter().filter(|x| x.em("duration").num().is_some_and(|d| (d - dur).abs() < 4.0)).find_map(|x| x.em("syncedLyrics").txt())
+}
+pub fn json(url: &str) -> Option<J> { ler_json(&baixar(url)?) }
+pub fn ler_json(b: &[u8]) -> Option<J> { Leitor { b, i: 0 }.valor(0) }
 
 /// Texto seguro para entrar em um endereço.
 fn codificar(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
@@ -432,11 +432,11 @@ fn sem_codigos(s: &str) -> String {
 pub enum J { Nulo, Num(f64), Txt(String), Lista(Vec<J>), Obj(Vec<(String, J)>) }
 static NULO: J = J::Nulo;
 impl J {
-    fn em(&self, k: &str) -> &J { if let J::Obj(v) = self { v.iter().find(|x| x.0 == k).map_or(&NULO, |x| &x.1) } else { &NULO } }
-    fn item(&self, i: usize) -> &J { self.lista().get(i).unwrap_or(&NULO) }
-    fn lista(&self) -> &[J] { if let J::Lista(v) = self { v } else { &[] } }
-    fn num(&self) -> Option<f64> { if let J::Num(n) = self { Some(*n) } else { None } }
-    fn txt(&self) -> Option<String> { if let J::Txt(s) = self { Some(s.clone()) } else { None } }
+    pub fn em(&self, k: &str) -> &J { if let J::Obj(v) = self { v.iter().find(|x| x.0 == k).map_or(&NULO, |x| &x.1) } else { &NULO } }
+    pub fn item(&self, i: usize) -> &J { self.lista().get(i).unwrap_or(&NULO) }
+    pub fn lista(&self) -> &[J] { if let J::Lista(v) = self { v } else { &[] } }
+    pub fn num(&self) -> Option<f64> { if let J::Num(n) = self { Some(*n) } else { None } }
+    pub fn txt(&self) -> Option<String> { if let J::Txt(s) = self { Some(s.clone()) } else { None } }
 }
 struct Leitor<'a> { b: &'a [u8], i: usize }
 impl Leitor<'_> {

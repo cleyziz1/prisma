@@ -1,5 +1,5 @@
 //! Alt+Tab, tecla Windows e Ctrl+Esc. O gancho de teclado só existe enquanto uma das opções está
-//! ligada ou há um espaço guardado (Win+Alt+número), e só olha para essas teclas: nada é guardado.
+//! ligada (a pesquisa em Win+S também) ou há um espaço guardado (Win+Alt+número), e só olha para essas teclas: nada é guardado.
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering::Relaxed};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::*;
@@ -13,12 +13,13 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Marca as teclas enviadas pelo próprio Prisma, para o gancho ignorá-las.
 pub const MARCA: usize = 0x5052_534D;
 /// Mensagens para a barra: wParam 0 confirma, 1 avança, 2 volta, 3 cancela, 4 abre ou fecha o
-/// launcher, 5 o menu Iniciar nativo apareceu, 100 a 109 abre um espaço.
+/// launcher, 5 o menu Iniciar nativo apareceu, 6 a pesquisa, 100 a 109 abre um espaço.
 pub const WM_TECLA: u32 = WM_APP + 4;
 const NEUTRA: VIRTUAL_KEY = VIRTUAL_KEY(0xE8); // código sem função, evita abrir menus
 
 static ALTTAB: AtomicBool = AtomicBool::new(false);
 static WIN: AtomicBool = AtomicBool::new(false);
+static PESQUISA: AtomicBool = AtomicBool::new(false);
 static ESPACOS: AtomicBool = AtomicBool::new(false);
 pub static BARRA_NATIVA: AtomicBool = AtomicBool::new(false);
 static TROCANDO: AtomicBool = AtomicBool::new(false);
@@ -99,6 +100,12 @@ fn tratar(k: &KBDLLHOOKSTRUCT, desce: bool) -> bool {
         if desce { neutra(); avisar(100 + (vk.0 - VK_0.0) as usize); }
         return true;
     }
+    // Win+S e Win+Q são a pesquisa; com Shift, Win+S é a captura de tela e segue para o Windows.
+    if PESQUISA.load(Relaxed) && matches!(vk, VK_S | VK_Q) && WIN_DESCE.load(Relaxed) && !apertada(VK_MENU) && !apertada(VK_CONTROL) && !apertada(VK_SHIFT) {
+        // Só o primeiro aperto conta: segurar a tecla não abre e fecha sem parar.
+        if desce && WIN_SO.swap(false, Relaxed) { neutra(); avisar(6); }
+        return true;
+    }
     // Ctrl+Esc é o outro atalho do menu Iniciar (com Shift é o Gerenciador de Tarefas).
     if WIN.load(Relaxed) && vk == VK_ESCAPE && apertada(VK_CONTROL) && !apertada(VK_SHIFT) && !apertada(VK_MENU) {
         if desce { avisar(4); }
@@ -153,7 +160,7 @@ pub fn iniciar(barra: HWND) {
             if m.message != WM_APP { continue; }
             if WIN.load(Relaxed) && f.is_none() { f = Some(SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(frente_mudou), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)); }
             if !WIN.load(Relaxed) && let Some(h) = f.take() { let _ = UnhookWinEvent(h); }
-            let quer = ALTTAB.load(Relaxed) || WIN.load(Relaxed) || ESPACOS.load(Relaxed);
+            let quer = ALTTAB.load(Relaxed) || WIN.load(Relaxed) || PESQUISA.load(Relaxed) || ESPACOS.load(Relaxed);
             if quer && g.is_none() { g = SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho), None, 0).ok(); }
             if !quer && let Some(h) = g.take() { let _ = UnhookWindowsHookEx(h); }
         }
@@ -161,7 +168,8 @@ pub fn iniciar(barra: HWND) {
     let _ = rx.recv();
 }
 
-pub fn configurar(alttab: bool, win: bool, espacos: bool) {
+pub fn configurar(alttab: bool, win: bool, pesquisa: bool, espacos: bool) {
+    PESQUISA.store(pesquisa, Relaxed);
     ESPACOS.store(espacos, Relaxed);
     ALTTAB.store(alttab, Relaxed);
     WIN.store(win, Relaxed);

@@ -3,6 +3,7 @@
 mod animacao;
 mod apps;
 mod avisos;
+mod busca;
 mod calc;
 mod cartoes;
 mod config;
@@ -24,6 +25,7 @@ mod som;
 mod teclado;
 mod temas;
 mod trocador;
+mod uso;
 mod vidro;
 mod visor;
 mod widgets;
@@ -80,7 +82,7 @@ const WM_VOLUME: u32 = WM_APP + 7;
 const WM_FONTES: u32 = WM_APP + 8;
 const WM_QUADRO: u32 = WM_APP + 9;
 const WM_CODIGO: u32 = WM_APP + 10;
-const COMANDOS: [&str; 13] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central"];
+const COMANDOS: [&str; 14] = ["musica", "rapido", "menu", "organizar", "desfazer", "sair", "ilha", "chamada", "aparencia", "launcher", "config", "widgets", "central", "busca"];
 
 #[derive(Clone, PartialEq, Debug)]
 enum Acao {
@@ -89,7 +91,7 @@ enum Acao {
     Abrir(String), FecharJanelas(String), Organizar, Desfazer, Sair, Ilha, LigarIlha,
     Chamada, MicMudo, Padrao(String), IrPara(String, String), Ajuste(usize), LigarInicio, AbrirArquivo,
     Launcher(usize), FecharLauncher, Aba(usize), Secao(usize), Opcao(Op, u8), TemaWindows(bool), Padroes, Energia(u8), TrocarPara(usize),
-    Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8), Copiar(String, String),
+    Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8), Copiar(String, String), AbrirSel, TodosApps,
 }
 
 #[derive(Clone, PartialEq)]
@@ -780,7 +782,7 @@ impl App {
         let toca = |c| { let _ = self.midia.cmd.send(c); };
         match a {
             Acao::Iniciar => if self.cfg.op(Op::Iniciar) == 0 { self.abrir_lancador(0) } else { sistema::tecla_win(None) },
-            Acao::Busca => sistema::tecla_win(Some(VK_S)),
+            Acao::Busca => if self.cfg.op(Op::Pesquisa) == 0 { self.abrir_lancador(3) } else { sistema::tecla_win(Some(VK_S)) },
             Acao::Tarefas => sistema::tecla_win(Some(VK_TAB)),
             Acao::Relogio => sistema::tecla_win(Some(VK_N)),
             Acao::App(i) => self.clicar_app(i),
@@ -864,6 +866,8 @@ impl App {
                     unsafe { let _ = PostMessageW(Some(*h), WM_CLOSE, WPARAM(0), LPARAM(0)); }
                 }
             }
+            Acao::AbrirSel => self.abrir_escolhido(),
+            Acao::TodosApps => self.lanc_todos(),
             Acao::Copiar(conta, v) => { self.anotar_conta(&conta, &v); self.copiar(&v); self.fechar_lancador(); }
             Acao::Organizar => {
                 self.fechar_painel();
@@ -967,7 +971,7 @@ impl App {
                 let novos = std::mem::take(&mut *self.carregador.prontos.lock().unwrap());
                 if !novos.is_empty() { self.pedir_quadro(); }
                 for (k, i) in novos { self.icones.insert(k, i.map(Icone::novo)); }
-                if self.lanc.aberto { self.pedir(3); }
+                if self.lanc.aberto { self.lanc_chegou(); self.pedir(3); }
             }
             WM_PAPEL => {
                 let pronto = self.papel_pronto.lock().unwrap().take();
@@ -993,13 +997,14 @@ impl App {
                 4 => self.executar(Acao::Launcher(0)),
                 // O menu nativo conseguiu abrir: o launcher toma o lugar dele.
                 5 => if self.cfg.op(Op::Barra) != 3 && (!self.lanc.aberto || self.lanc.fechando.is_some()) { self.lanc.aberto = false; self.abrir_lancador(0); },
+                6 => self.executar(Acao::Launcher(3)),
                 n if n >= 100 => self.abrir_espaco(n - 100),
                 n => self.trocar(n),
             },
             WM_COMANDO => match COMANDOS.get(wp.0) {
                 Some(&"menu") => self.menu_geral(self.sw as f32 / self.esc / 2.0),
                 Some(c) => {
-                    let a = match *c { "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => { self.lanc.secao = 1; Acao::Launcher(1) } "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), _ => Acao::Sair };
+                    let a = match *c { "musica" => Acao::Musica, "rapido" => Acao::Rapido, "organizar" => Acao::Organizar, "desfazer" => Acao::Desfazer, "ilha" => Acao::Ilha, "chamada" => Acao::Chamada, "aparencia" => { self.lanc.secao = 1; Acao::Launcher(1) } "launcher" => Acao::Launcher(0), "config" => Acao::Launcher(1), "widgets" => Acao::Launcher(2), "central" => Acao::Widget("central"), "busca" => Acao::Launcher(3), _ => Acao::Sair };
                     self.executar(a)
                 }
                 None => if let Some(w) = wp.0.checked_sub(100).and_then(|i| widgets::TODOS.get(i)) && w.cartao.is_some() { self.executar(Acao::Widget(w.id)) },

@@ -142,7 +142,7 @@ impl App {
         self.esp.salvar();
         self.ligar_teclado();
     }
-    pub fn ligar_teclado(&self) { teclado::configurar(self.cfg.op(Op::AltTab) > 0, self.cfg.op(Op::TeclaWin) == 1, self.esp.algum()); }
+    pub fn ligar_teclado(&self) { teclado::configurar(self.cfg.op(Op::AltTab) > 0, self.cfg.op(Op::TeclaWin) == 1, self.cfg.op(Op::Pesquisa) == 0, self.esp.algum()); }
 }
 
 #[cfg(test)]

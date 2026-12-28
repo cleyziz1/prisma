@@ -321,7 +321,7 @@ pub fn abrir(alvo: &str) {
     let alvo = HSTRING::from(alvo);
     std::thread::spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOASYNC, lpVerb: w!("open"), lpFile: PCWSTR(alvo.as_ptr()), nShow: SW_SHOWNORMAL.0, ..Default::default() };
+        let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_LOG_USAGE, lpVerb: w!("open"), lpFile: PCWSTR(alvo.as_ptr()), nShow: SW_SHOWNORMAL.0, ..Default::default() };
         let _ = ShellExecuteExW(&mut i);
         CoUninitialize();
     });

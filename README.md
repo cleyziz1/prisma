@@ -5,7 +5,8 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - Barra em cápsulas, com música, estado do PC e relógio; pode se esconder sozinha
 - 108 widgets (relógios, clima, tarefas, timer, sistema, mercado, notícias...) e uma central que junta os principais
 - 21 temas, inclusive com as cores do papel de parede
-- Launcher na tecla Windows, com configurações e galeria de widgets; a busca acha aplicativos, arquivos e ajustes do Windows e faz contas
+- Launcher na tecla Windows, com os aplicativos que você mais usa, configurações e galeria de widgets
+- Pesquisa própria na lupa da barra e em Win+S: aplicativos, arquivos, ajustes do Windows e contas em um campo só
 - Espaços: Win+Alt+1 a 9 abre um conjunto de programas, cada um no seu lugar; Win+Alt+0 traz a última sessão
 - Arraste uma parte da barra para mudar a ordem
 - Agenda por dia, cadernos com páginas, aviso de download em andamento e letra a partir dos seus arquivos .lrc
@@ -26,7 +27,7 @@ O `prisma.exe` aparece nesta pasta. Se o Prisma estiver aberto, feche antes com 
 
 ## Comandos
 
-Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`, `--config`, `--widgets`, `--central`, `--widget=clima` e `--sair`, entre outros.
+Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`, `--config`, `--widgets`, `--central`, `--busca`, `--widget=clima` e `--sair`, entre outros.
 
 ## Arquivos pessoais
 

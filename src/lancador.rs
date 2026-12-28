@@ -1,4 +1,4 @@
-//! Launcher: aplicativos com busca e a aba de configurações do Prisma.
+//! Launcher: aplicativos usados, com busca, e a aba de configurações do Prisma.
 use super::*;
 use apps::simples;
 
@@ -16,23 +16,29 @@ pub const SECOES: [(&str, &str); 7] = [("\u{E90E}", "Barra de tarefas"), ("\u{E7
 
 pub struct Lancador {
     pub sup: Superficie, pub aberto: bool, mexia: bool, inicio: Instant, pub fechando: Option<Instant>, vidro: Option<Vidro>,
-    aba: usize, pub secao: usize, busca: String, sel: usize, confirmar: Option<(u8, Instant)>,
+    /// 0 aplicativos, 1 configurações, 2 widgets e 3 a pesquisa, que tem janela própria.
+    pub aba: usize, pub secao: usize, pub busca: String, pub sel: usize, confirmar: Option<(u8, Instant)>,
     /// Rolagem: aonde vai, onde está e a velocidade.
-    rol: f32, rol_x: f32, rol_v: f32, pega: Option<Pega>,
+    pub rol: f32, rol_x: f32, rol_v: f32, pega: Option<Pega>,
+    /// Aplicativos que você usa, do mais para o menos, e se a lista completa foi pedida.
+    pub usados: Vec<apps::AppInst>, todos: bool,
+    /// O que a pesquisa mostra e onde o mouse estava quando escolheu uma linha.
+    pub itens: Vec<Achado>, pub rato: Option<(f32, f32)>,
 }
 /// Lista segurada com o mouse (ou o dedo), pela grade ou pela barrinha.
 #[derive(Clone, Copy)]
 struct Pega { y: f32, rol: f32, barra: bool, anda: bool, antes: (f32, Instant), vel: f32 }
 impl Lancador {
     pub fn novo(sup: Superficie) -> Lancador {
-        Lancador { sup, aberto: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: 0, busca: String::new(), sel: 0, confirmar: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None }
+        Lancador { sup, aberto: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: 0, busca: String::new(), sel: 0, confirmar: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None }
     }
 }
 
-struct Achado { nome: String, caminho: String, chave: Option<String>, glifo: Option<&'static str> }
+#[derive(Clone)]
+pub struct Achado { pub nome: String, pub caminho: String, pub chave: Option<String>, pub glifo: Option<&'static str>, pub tipo: &'static str }
 
 /// Páginas das Configurações do Windows que a busca encontra: nome, outras palavras e endereço.
-const AJUSTES: [(&str, &str, &str, &str); 24] = [
+pub const AJUSTES: [(&str, &str, &str, &str); 24] = [
     ("Tela", "monitor resolucao hz brilho", "display", "\u{E7F4}"), ("Som", "audio volume microfone", "sound", "\u{E767}"), ("Notificações", "avisos", "notifications", "\u{EA8F}"),
     ("Energia e bateria", "suspender", "powersleep", "\u{E83F}"), ("Armazenamento", "disco espaco", "storagesense", "\u{EDA2}"), ("Bluetooth", "dispositivos fone", "bluetooth", "\u{E702}"),
     ("Mouse", "ponteiro", "mousetouchpad", "\u{E962}"), ("Teclado", "digitacao", "typing", "\u{E765}"), ("Wi-Fi", "rede internet", "network-wifi", "\u{E701}"), ("Rede e internet", "ethernet", "network-status", "\u{E774}"),
@@ -43,18 +49,20 @@ const AJUSTES: [(&str, &str, &str, &str); 24] = [
 ];
 
 impl App {
+    fn lanc_tam(&self) -> (f32, f32) { if self.lanc.aba == 3 { busca::TAM } else { (W, H) } }
     fn lanc_lugar(&self) -> (f32, f32) {
         let (lw, lh) = (self.sw as f32 / self.esc, self.sh as f32 / self.esc);
-        let x = if self.cfg.op(Op::Lado) == 1 && self.cfg.op(Op::LancLugar) == 0 { 8.0 } else { (lw - W) / 2.0 };
-        let y = if self.cfg.op(Op::LancLugar) == 1 { (lh - H) / 2.0 } else { lh - self.altura_barra() - 6.0 - H };
+        let (w, h) = self.lanc_tam();
+        let x = if self.cfg.op(Op::Lado) == 1 && self.cfg.op(Op::LancLugar) == 0 { 8.0 } else { (lw - w) / 2.0 };
+        let y = if self.cfg.op(Op::LancLugar) == 1 { (lh - h) / 2.0 } else { lh - self.altura_barra() - 6.0 - h };
         (x - SOMBRA, y.max(4.0) - SOMBRA)
     }
 
     pub fn abrir_lancador(&mut self, aba: usize) {
         if self.lanc.aberto && self.lanc.fechando.is_none() {
             if self.lanc.aba == aba { return self.fechar_lancador(); }
-            self.lanc.aba = aba;
-            return self.pedir_quadro();
+            // A pesquisa tem outro tamanho: aí a janela é refeita.
+            if (self.lanc.aba == 3) == (aba == 3) { self.lanc.aba = aba; return self.pedir_quadro(); }
         }
         // Só espera a tela atualizar se havia algo do Prisma para sumir da foto do fundo.
         let limpar = self.painel.is_some() || self.lanc.aberto;
@@ -66,15 +74,18 @@ impl App {
         if limpar { unsafe { let _ = ShowWindow(self.lanc.sup.hwnd, SW_HIDE); let _ = DwmFlush(); } }
         let e = self.esc;
         let px = |v: f32| ((v + 2.0 * SOMBRA) * e).ceil() as i32;
-        let (x, y) = self.lanc_lugar();
-        let _ = self.lanc.sup.redimensionar(px(W), px(H));
-        let vidro = vidro::capturar((x * e) as i32, (y * e) as i32, px(W), px(H)).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
+        self.lanc.aba = aba;
+        let ((x, y), (w, h)) = (self.lanc_lugar(), self.lanc_tam());
+        let _ = self.lanc.sup.redimensionar(px(w), px(h));
+        let vidro = vidro::capturar((x * e) as i32, (y * e) as i32, px(w), px(h)).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
         let l = &mut self.lanc;
         (l.aberto, l.inicio, l.fechando, l.vidro) = (true, Instant::now(), None, vidro);
-        (l.aba, l.sel, l.rol, l.confirmar) = (aba, 0, 0.0, None);
+        (l.sel, l.rol, l.confirmar, l.todos, l.rato) = (0, 0.0, None, false, None);
         (l.rol_x, l.rol_v, l.pega) = (0.0, 0.0, None);
         l.busca.clear();
         self.anim.retain(|k, _| !(k.starts_with("h3") || k.starts_with("p3")));
+        self.lanc.usados.clear();
+        self.lanc_chegou();
         self.apps.atualizar();
         self.fundos[3] = None;
         self.desenhar_lancador();
@@ -89,14 +100,29 @@ impl App {
 
     // ---------- Aplicativos ----------
 
-    fn achados(&self) -> (Vec<Achado>, usize) {
+    /// Mostrando só os aplicativos usados? Sem anotações do Windows, vale a lista inteira.
+    fn so_usados(&self) -> bool { !self.lanc.todos && self.cfg.op(Op::Aplicativos) == 0 && !self.lanc.usados.is_empty() }
+    pub fn lanc_todos(&mut self) { self.lanc.todos = !self.lanc.todos; (self.lanc.sel, self.lanc.rol, self.lanc.rol_x, self.lanc.rol_v) = (0, 0.0, 0.0, 0.0); }
+    /// A lista de aplicativos chegou, ou o launcher abriu.
+    pub fn lanc_chegou(&mut self) {
+        if self.lanc.usados.is_empty() {
+            let lista = self.apps.lista.lock().unwrap();
+            self.lanc.usados = uso::usados(&lista).iter().filter_map(|c| lista.iter().find(|a| a.caminho == *c)).cloned().collect();
+        }
+        if self.lanc.aba == 3 { self.pesquisar(); }
+    }
+    pub fn achados(&self) -> (Vec<Achado>, usize) {
         let lista = self.apps.lista.lock().unwrap();
         let q = simples(self.lanc.busca.trim());
-        let novo = |a: &apps::AppInst| Achado { nome: a.nome.clone(), caminho: a.caminho.clone(), chave: None, glifo: None };
+        let novo = |a: &apps::AppInst| Achado { nome: a.nome.clone(), caminho: a.caminho.clone(), chave: None, glifo: None, tipo: "Aplicativo" };
         if q.is_empty() {
-            let mut v: Vec<_> = self.fixados.iter().map(|f| Achado { nome: f.nome.clone(), caminho: f.alvo.clone(), chave: Some(f.chave.clone()), glifo: None }).collect();
+            let mut v: Vec<_> = self.fixados.iter().map(|f| Achado { nome: f.nome.clone(), caminho: f.alvo.clone(), chave: Some(f.chave.clone()), glifo: None, tipo: "Aplicativo" }).collect();
             let n = v.len();
-            v.extend(lista.iter().map(novo));
+            if self.so_usados() {
+                // Duas ou três fileiras, sem repetir o que já está fixado.
+                let nomes: Vec<_> = v.iter().map(|a| simples(&a.nome)).collect();
+                v.extend(self.lanc.usados.iter().filter(|a| !nomes.contains(&a.busca)).take(if n > 0 { 2 * COL } else { 3 * COL }).map(novo));
+            } else { v.extend(lista.iter().map(novo)); }
             return (v, n);
         }
         // Primeiro o que começa com o texto, depois início de palavra, depois qualquer lugar.
@@ -108,13 +134,13 @@ impl App {
         let mut v: Vec<_> = v.into_iter().map(|x| x.1).collect();
         if q.chars().count() >= 2 {
             v.extend(AJUSTES.iter().filter(|a| { let n = simples(a.0); n.starts_with(&q) || n.contains(&format!(" {q}")) || a.1.split(' ').any(|p| p.starts_with(&q)) })
-                .map(|a| Achado { nome: a.0.into(), caminho: format!("ms-settings:{}", a.2), chave: None, glifo: Some(a.3) }));
+                .map(|a| Achado { nome: a.0.into(), caminho: format!("ms-settings:{}", a.2), chave: None, glifo: Some(a.3), tipo: "Ajuste do Windows" }));
         }
         if q.chars().count() >= 3 {
             let arquivos = self.apps.arquivos.lock().unwrap();
             let mut f: Vec<_> = arquivos.iter().filter(|a| a.busca.contains(&q)).map(|a| (!a.busca.starts_with(&q), a.busca.len(), a)).collect();
             f.sort_by_key(|x| (x.0, x.1));
-            v.extend(f.into_iter().take(21).map(|(_, _, a)| Achado { chave: Some(a.caminho.clone()), ..novo(a) }));
+            v.extend(f.into_iter().take(21).map(|(_, _, a)| Achado { chave: Some(a.caminho.clone()), tipo: "Arquivo", ..novo(a) }));
         }
         (v, 0)
     }
@@ -127,12 +153,12 @@ impl App {
     /// Até onde a lista rola.
     fn rol_max(v: &[Achado], fixos: usize) -> f32 { if v.is_empty() { 0.0 } else { (Self::celula(v.len() - 1, fixos).1 + CEL.1 - GRADE).max(0.0) } }
     fn rolar(&mut self, d: f32) {
-        let (v, n) = self.achados();
-        self.lanc.rol = (self.lanc.rol + d).clamp(0.0, Self::rol_max(&v, n));
+        let max = if self.lanc.aba == 3 { self.busca_max() } else { let (v, n) = self.achados(); Self::rol_max(&v, n) };
+        self.lanc.rol = (self.lanc.rol + d).clamp(0.0, max);
         self.pedir(3);
     }
     /// Leva a lista até o alvo como uma mola sem balanço: sai e chega devagar, em qualquer taxa de quadros.
-    fn deslizar(&mut self) -> f32 {
+    pub fn deslizar(&mut self) -> f32 {
         const FORCA: f32 = 17.0;
         let (dt, l) = (self.dt, &mut self.lanc);
         let d = l.rol_x - l.rol;
@@ -190,7 +216,7 @@ impl App {
     }
 
     pub fn lanc_letra(&mut self, c: char) {
-        if self.lanc.aba != 0 { return; }
+        if !matches!(self.lanc.aba, 0 | 3) { return; }
         match c {
             '\u{8}' => { self.lanc.busca.pop(); }
             '\u{7f}' => self.lanc.busca.clear(), // Ctrl+Backspace
@@ -199,13 +225,15 @@ impl App {
         }
         (self.lanc.sel, self.lanc.rol) = (0, 0.0);
         (self.lanc.rol_x, self.lanc.rol_v) = (0.0, 0.0);
+        if self.lanc.aba == 3 { self.pesquisar(); }
         self.pedir_quadro();
     }
     pub fn lanc_tecla(&mut self, k: VIRTUAL_KEY) {
         if k == VK_ESCAPE {
-            if self.lanc.aba == 0 && !self.lanc.busca.is_empty() { self.lanc.busca.clear(); self.lanc.sel = 0; return self.pedir_quadro(); }
+            if matches!(self.lanc.aba, 0 | 3) && !self.lanc.busca.is_empty() { return self.lanc_letra('\u{7f}'); }
             return self.fechar_lancador();
         }
+        if self.lanc.aba == 3 { return self.busca_tecla(k); }
         if k == VK_TAB { self.lanc.aba = (self.lanc.aba + 1) % 3; return self.pedir_quadro(); }
         if self.lanc.aba == 2 {
             let n = widgets::GRUPOS.len();
@@ -242,12 +270,13 @@ impl App {
     pub fn lanc_roda(&mut self, passos: f32) {
         match self.lanc.aba {
             0 => self.rolar(-passos * CEL.1),
+            3 => self.rolar(-passos * 84.0),
             2 => { self.wd.grupo = (self.wd.grupo as i32 - passos.signum() as i32).clamp(0, widgets::GRUPOS.len() as i32 - 1) as usize; self.pedir_quadro(); }
             _ => {}
         }
     }
 
-    fn icone_app(&mut self, a: &Achado) -> Option<Icone> {
+    pub fn icone_app(&mut self, a: &Achado) -> Option<Icone> {
         if let Some(k) = &a.chave { return self.icone(k, &a.caminho); }
         if let Some(i) = self.icones.get(&a.caminho) { return i.clone(); }
         let i = self.apps.icones.lock().unwrap().remove(&a.caminho)?;
@@ -285,7 +314,7 @@ impl App {
         if fixos > 0 {
             t.texto("Fixados", R::new(g.x + 6.0, g.y - rol, 200.0, 26.0), Fonte::Forte, 12.5, Lado::Esq, SUAVE);
             let y = Self::celula(fixos, fixos).1 - 26.0;
-            t.texto("Todos os aplicativos", R::new(g.x + 6.0, g.y + y - rol, 300.0, 26.0), Fonte::Forte, 12.5, Lado::Esq, SUAVE);
+            t.texto(if self.so_usados() { "Mais usados" } else { "Todos os aplicativos" }, R::new(g.x + 6.0, g.y + y - rol, 300.0, 26.0), Fonte::Forte, 12.5, Lado::Esq, SUAVE);
         }
         for (i, a) in v.iter().enumerate().filter(|_| conta.is_none()) {
             let (x, y) = Self::celula(i, fixos);
@@ -316,7 +345,13 @@ impl App {
         let y = c.y + c.h - 50.0;
         t.caixa(R::new(c.x + 20.0, y, c.w - 40.0, 1.0), 0.0, LINHA);
         let n = v.len() - fixos;
-        if conta.is_none() { t.texto(&format!("{n} {}", if !q.is_empty() { if n == 1 { "resultado" } else { "resultados" } } else if n == 1 { "aplicativo" } else { "aplicativos" }), R::new(c.x + 26.0, y + 2.0, 220.0, 46.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE); }
+        let total = self.apps.lista.lock().unwrap().len();
+        if q.is_empty() && !self.lanc.usados.is_empty() && self.cfg.op(Op::Aplicativos) == 0 {
+            let s = if self.lanc.todos { "Só os mais usados".to_string() } else { format!("Ver todos os {total}") };
+            let r = R::new(c.x + 20.0, y + 9.0, t.medir(&s, Fonte::Forte, 12.5, 240.0).0 + 32.0, 32.0);
+            self.botao(3, r, 16.0, CARTAO, LEVE, Acao::TodosApps);
+            t.texto(&s, r, Fonte::Forte, 12.5, Lado::Centro, BRANCO);
+        } else if conta.is_none() { t.texto(&format!("{n} {}", if !q.is_empty() { if n == 1 { "resultado" } else { "resultados" } } else if n == 1 { "aplicativo" } else { "aplicativos" }), R::new(c.x + 26.0, y + 2.0, 220.0, 46.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE); }
         if self.cfg.op(Op::Energia) == 1 {
             if self.lanc.confirmar.is_some_and(|x| x.1.elapsed() > Duration::from_secs(4)) { self.lanc.confirmar = None; }
             let mut x = c.x + c.w - 20.0;
@@ -410,7 +445,7 @@ impl App {
         let mut y = c.y + 64.0;
         if s == 1 { return self.secao_tema(t, x, y, c.x + c.w - 20.0 - x); }
         let prisma = self.cfg.op(Op::Animacao) == 1;
-        let linhas = match s { 0 => 7, 2 => 4, 3 => if prisma { 5 } else { 1 }, 4 => 2, 5 => 4, _ => 6 };
+        let linhas = match s { 0 => 7, 2 => 6, 3 => if prisma { 5 } else { 1 }, 4 => 2, 5 => 4, _ => 6 };
         t.caixa(R::new(x, y, c.x + c.w - 20.0 - x, LINHA_CFG * linhas as f32), 18.0, CARTAO);
         for i in 1..linhas { t.caixa(R::new(x + 16.0, y + LINHA_CFG * i as f32, c.x + c.w - 52.0 - x, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
         let y = &mut y;
@@ -429,6 +464,8 @@ impl App {
             2 => {
                 self.cfg_op(t, y, x, "Botão Iniciar", "O que ele abre", Op::Iniciar, &["Launcher", "Windows"]);
                 self.cfg_op(t, y, x, "Tecla Windows", "O que ela abre", Op::TeclaWin, &["Windows", "Launcher"]);
+                self.cfg_op(t, y, x, "Pesquisa", "A lupa da barra e Win + S", Op::Pesquisa, &["Prisma", "Windows"]);
+                self.cfg_op(t, y, x, "Aplicativos no launcher", "A busca encontra todos sempre", Op::Aplicativos, &["Usados", "Todos"]);
                 self.cfg_op(t, y, x, "Lugar do launcher", "", Op::LancLugar, &["Embaixo", "Centro"]);
                 self.cfg_mostra(t, y, x, "Botões de energia", "Bloquear, suspender, reiniciar e desligar", Op::Energia);
                 "Ctrl + Alt + Espaço abre o launcher em qualquer caso."
@@ -555,10 +592,12 @@ impl App {
         let _m = medir("desenho launcher");
         self.alvos[3].clear();
         let t = self.tela.clone();
-        let c = R::new(SOMBRA, SOMBRA, W, H);
+        let (w, h) = self.lanc_tam();
+        let c = R::new(SOMBRA, SOMBRA, w, h);
         let v = self.lanc.vidro.clone();
         t.comecar(&self.lanc.sup, self.esc);
         self.fundo_vidro(3, &t, c, 28.0, v.as_ref());
+        if self.lanc.aba == 3 { self.desenhar_busca(&t, c); return t.terminar(); }
         // Abas
         let base = R::new(c.x + 20.0, c.y + 14.0, 433.0, 38.0);
         t.caixa(base, 19.0, CARTAO);

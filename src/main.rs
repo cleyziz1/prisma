@@ -122,7 +122,7 @@ enum Acao {
     Chamada, MicMudo, Padrao(String), IrPara(String, String), Ajuste(usize), LigarInicio, AbrirArquivo,
     Launcher(usize), FecharLauncher, Aba(usize), Secao(usize), Opcao(Op, u8), TemaWindows(bool), Padroes, Energia(u8), TrocarPara(usize),
     Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8),
-    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar, AbrirAviso(u32), ApagarAviso(u32), AbrirSel, TodosApps, Mostrar(String), Novidade, FecharPainel,
+    Brilho, VerLetra, Responder(i32), Copiar(String, String), Auto, VerAtalhos, Baixando, Atualizar, AbrirAviso(u32), ApagarAviso(u32), AbrirSel, TodosApps, Mostrar(String), Novidade, VerNovidades, DepoisVersao, FecharPainel,
     Desligar, CopiarCodigo, VerAvisos, Janela(isize), FecharJanela(isize), Admin(String), MinimizarJanelas(String), Ferramenta(&'static str),
     PetGesto(usize), PetMuda(usize, i32), AbrirSecao(usize), VerAjuste(usize, &'static str),
     Pedir(comandos::Pedido), MenuTopo(usize, i32), MenuDentro(isize), MenuItem(isize, u32), Tecla(&'static str), JanelaPara(isize, u8),
@@ -608,7 +608,7 @@ impl App {
         if n >= i.w.min(i.h) { if let Some(b) = self.bitmap_capa() { t.imagem_redonda(&b, r, raio); } return; }
         self.capinhas.retain(|c| Arc::ptr_eq(&c.0, &i));
         if !self.capinhas.iter().any(|c| c.1 == n) && let Some(b) = t.bitmap(&nitidez::reduzir(&nitidez::centro(&i), n as usize)) {
-            if self.capinhas.len() >= 4 { self.capinhas.remove(0); }
+            if self.capinhas.len() >= 8 { self.capinhas.remove(0); }
             self.capinhas.push((i, n, b));
         }
         if let Some(c) = self.capinhas.iter().find(|c| c.1 == n) { t.imagem_redonda(&c.2, r, raio); }
@@ -945,6 +945,7 @@ impl App {
         self.passos_mola = self.resto_mola as u32;
         self.resto_mola -= self.passos_mola as f32;
         let suja = self.suja.replace([false; 6]);
+        self.lanc.cheia = suja[3];
         let mut segue = false;
         for j in 0..6 {
             let desenha = suja[j] || self.quente[j];
@@ -1183,6 +1184,8 @@ impl App {
             Acao::VerAtalhos => self.mostrar_atalhos(),
             Acao::Atualizar => self.atualizar(),
             Acao::Novidade => self.mostrar_versao(),
+            Acao::VerNovidades => { self.ilha.versao = None; self.atualizar_ilha(); self.abrir_cartao_versao(); }
+            Acao::DepoisVersao => { self.ilha.versao = None; self.atualizar_ilha(); }
             Acao::FecharPainel => self.fechar_painel(),
             Acao::Desligar => if let Some(c) = self.som.chamada.clone() {
                 let hs = self.grupos.iter().filter(|g| g.chave == c.chave).flat_map(|g| g.janelas.iter().map(|h| h.0 as isize)).collect();
@@ -1356,7 +1359,9 @@ impl App {
             WM_TIMER => match wp.0 {
                 T_LEITURA => self.ler_sistema(),
                 T_SOBE => { unsafe { let _ = KillTimer(Some(self.barra.hwnd), T_SOBE); } self.subir_musica(); }
-                T_CENA => if self.central_viva() { self.pedir(3); },
+                T_CENA => if self.central_viva() {
+                    if self.lanc.fixo.is_some() { self.quente[3] = true; self.ligar(); } else if self.pagina() != 5 || self.folha_velha() { self.pedir(3); }
+                },
                 T_RITMO => {
                     self.atualizar_ilha();
                     self.atualizar_recuo();
@@ -1365,7 +1370,7 @@ impl App {
                     self.tique();
                     if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Chamada) { self.pedir(1); }
                     if self.por_video() { self.pedir(0); if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Musica) { self.pedir(1); } }
-                    if atualizar::PARTE.load(Ordering::Relaxed) >= 0 { self.pedir(0); if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Versao) { self.pedir(1); } }
+                    if atualizar::PARTE.load(Ordering::Relaxed) >= 0 { self.pedir(0); self.pedir(2); if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Versao) { self.pedir(1); } }
                     if self.m.tocando {
                         if self.tem("letra") && !self.wd.x.letra.is_empty() { self.conferir_widgets(); }
                         if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Cartao(cartoes::Cartao::Letra)) { self.pedir(1); }
@@ -1585,7 +1590,7 @@ impl App {
             Carta::Recado(g, s) => self.recado(g, &s, false),
             Carta::Nova(n, pedido) => self.chegou_versao(n, pedido),
             Carta::Trocado(exe) => if atualizar::reabrir(&exe) { self.executar(Acao::Sair); } else { self.recado("\u{E783}", "A versão nova não abriu; a anterior continua", false); atualizar::PARTE.store(-1, Ordering::Relaxed); },
-            Carta::NaoTrocou(e) => { atualizar::PARTE.store(-1, Ordering::Relaxed); self.pedir(0); self.pedir(1); self.recado("\u{E783}", e, false); }
+            Carta::NaoTrocou(e) => { atualizar::PARTE.store(-1, Ordering::Relaxed); self.ilha.versao = None; self.pedir(0); self.pedir(1); self.recado("\u{E783}", e, false); }
             Carta::Notif(n) => self.notificar(n),
             Carta::Organizou(v, volta, total) => self.organizou(v, volta, total),
             Carta::Olhada(o) => self.chegou_olhada(*o),

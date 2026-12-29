@@ -84,14 +84,20 @@ impl Tela {
     }
 
     pub fn comecar(&self, s: &Superficie, escala: f32) {
+        self.continuar(s, escala);
+        self.limpar();
+    }
+    /// Volta a desenhar por cima do que a janela já tem.
+    pub fn continuar(&self, s: &Superficie, escala: f32) {
         self.escala.set(escala);
         unsafe {
             let _ = self.rt.BindDC(s.dc, &RECT { left: 0, top: 0, right: s.w, bottom: s.h });
             let _ = self.rt.BeginDraw();
-            let _ = self.rt.Clear(Some(&d2([0.0; 4])));
         }
         self.deslocar((0.0, 0.0));
     }
+    /// Apaga a janela, ou só o que `recortar` deixa à vista.
+    pub fn limpar(&self) { unsafe { self.rt.Clear(Some(&d2([0.0; 4]))); } }
     fn base(&self) -> Matrix3x2 {
         let (e, (x, y)) = (self.escala.get(), self.desvio.get());
         Matrix3x2 { m11: e, m12: 0.0, m21: 0.0, m22: e, m31: x * e, m32: y * e }
@@ -99,6 +105,14 @@ impl Tela {
     /// Desloca tudo o que for desenhado em seguida, até a próxima chamada.
     pub fn deslocar(&self, d: (f32, f32)) { self.desvio.set(d); unsafe { self.rt.SetTransform(&self.base()); } }
     pub fn desvio(&self) -> (f32, f32) { self.desvio.get() }
+    /// Daqui em diante tudo sai `k` vezes maior, com a origem em `p` (medida de antes). Devolve o que `voltar` precisa.
+    pub fn escalar(&self, k: f32, p: (f32, f32)) -> (f32, (f32, f32)) {
+        let (e, d) = (self.escala.get(), self.desvio.get());
+        self.escala.set(e * k);
+        self.deslocar(((d.0 + p.0) / k, (d.1 + p.1) / k));
+        (e, d)
+    }
+    pub fn voltar(&self, (e, d): (f32, (f32, f32))) { self.escala.set(e); self.deslocar(d); }
     /// Copia o que já foi desenhado, para reaproveitar nos próximos quadros.
     pub fn guardar(&self, s: &Superficie) -> Option<ID2D1Bitmap> {
         let p = D2D1_BITMAP_PROPERTIES {
@@ -120,6 +134,10 @@ impl Tela {
             let _ = self.rt.DrawBitmap(b, Some(&D2D_RECT_F { left: 0.0, top: 0.0, right: t.width, bottom: t.height }), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None);
             self.rt.SetTransform(&self.base());
         }
+    }
+    /// Desenha em `r` o pedaço `de` (em pixels) de uma cópia feita com `guardar`.
+    pub fn pedaco(&self, b: &ID2D1Bitmap, de: R, r: R) {
+        unsafe { let _ = self.rt.DrawBitmap(b, Some(&r.d2d()), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, Some(&de.d2d())); }
     }
     pub fn tema_atual(&self) -> Paleta { self.tema.get() }
     pub fn terminar(&self) { unsafe { let _ = self.rt.EndDraw(None, None); } }

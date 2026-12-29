@@ -7,6 +7,7 @@ pub const LARG: f32 = 480.0; // área máxima da janela
 pub const ALT: f32 = 200.0;
 const DURACAO_AVISO: Duration = Duration::from_millis(3200);
 const DURACAO_NOTIF: Duration = Duration::from_secs(5);
+const DURACAO_VERSAO: Duration = Duration::from_secs(20);
 const ESPERA_ABRIR: Duration = Duration::from_millis(250); // evita abrir só de passar o mouse
 const ESPERA_FECHAR: Duration = Duration::from_millis(700);
 
@@ -14,7 +15,7 @@ const ESPERA_FECHAR: Duration = Duration::from_millis(700);
 pub enum Aviso { Volume, Energia, Rede, Faixa, Chamada, Recado, Curto, Codigo, App, Notif }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Modo { Nada, Fio, Aviso(Aviso), Aberta, Pergunta }
+pub enum Modo { Nada, Fio, Aviso(Aviso), Aberta, Pergunta, Versao }
 
 /// Valor que chega ao alvo como uma mola, passando um pouco do ponto.
 #[derive(Default)]
@@ -40,13 +41,16 @@ pub struct Ilha {
     w: Mola, h: Mola, y: Mola, vidro: Option<Vidro>, na_tela: bool,
     /// Notificações à espera da vez; a primeira é a que está à mostra.
     fila: std::collections::VecDeque<avisos::Notif>,
+    /// Versão nova à mostra: até quando, contando só depois que ela aparece.
+    pub versao: Option<Option<Instant>>,
 }
 
 impl Ilha {
     pub fn nova(sup: Superficie) -> Ilha {
         Ilha { sup, modo: Modo::Nada, aberta: false, aviso: None, dentro: None, fecha_em: Instant::now(),
-            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false, fila: Default::default() }
+            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false, fila: Default::default(), versao: None }
     }
+    pub fn mostrar_versao(&mut self) { self.versao = Some(None); self.aberta = false; }
     /// Tira da ilha a notificação que está à mostra.
     pub fn soltar_notif(&mut self) -> Option<avisos::Notif> { self.aviso = None; self.fila.pop_front() }
 }
@@ -100,12 +104,20 @@ impl App {
         if i.aviso.is_none() && !i.fila.is_empty() && !i.aberta { i.aviso = Some((Aviso::Notif, agora + DURACAO_NOTIF)); i.modo = Modo::Nada; }
         // O tempo de uma pergunta só começa a contar quando ela aparece.
         if self.livre && let Some(p) = &mut self.wd.pergunta { let ate = *p.ate.get_or_insert(agora + p.dura); if dentro { p.ate = Some(ate.max(agora + Duration::from_secs(3))); } else if agora >= ate { self.wd.pergunta = None; } }
+        // A versão nova espera sem pressa, e durante o download fica até o fim.
+        if self.livre && let Some(ate) = &mut i.versao {
+            let baixando = atualizar::PARTE.load(Ordering::Relaxed) >= 0;
+            let fim = *ate.get_or_insert(agora + DURACAO_VERSAO);
+            if baixando { *ate = Some(agora + DURACAO_AVISO); } else if dentro { *ate = Some(fim.max(agora + Duration::from_secs(4))); } else if agora >= fim { i.versao = None; }
+        }
+        let versao = i.versao.is_some() && !matches!(i.aviso, Some((a, _)) if a != Aviso::Faixa);
         let codigo = matches!(i.aviso, Some((Aviso::Codigo, _)));
         if !codigo { self.wd.x.codigo = None; }
         // Alarmes, timers e respostas a algo que você fez aparecem mesmo com a ilha desligada.
-        let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto | Aviso::Codigo | Aviso::App | Aviso::Notif, _))) || self.wd.pergunta.is_some();
+        let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto | Aviso::Codigo | Aviso::App | Aviso::Notif, _))) || self.wd.pergunta.is_some() || versao;
         let modo = if !(self.cfg.ilha || recado) || !self.livre { Modo::Nada }
             else if self.wd.pergunta.is_some() { Modo::Pergunta }
+            else if versao { Modo::Versao }
             else if i.aberta && self.m.ativa && !codigo { Modo::Aberta }
             else if let Some((a, _)) = i.aviso { Modo::Aviso(a) }
             else if self.m.tocando && repouso != 2 { Modo::Fio }
@@ -136,6 +148,7 @@ impl App {
             Modo::Aviso(Aviso::Notif) => (380.0, 66.0, 7.0),
             Modo::Aviso(_) => (236.0, 38.0, 7.0),
             Modo::Pergunta => (self.largura_pergunta(), 52.0, 7.0),
+            Modo::Versao => (380.0, if atualizar::PARTE.load(Ordering::Relaxed) >= 0 { 84.0 } else { 118.0 + 20.0 * self.nova.as_ref().map_or(0, |n| n.0.resumo.len().min(2)) as f32 }, 7.0),
             // Lives não informam duração: sem a linha do tempo, a ilha fica mais baixa.
             Modo::Aberta => (360.0, if self.m.dur > 0.0 { 142.0 } else { 122.0 } + if self.wd.x.letra.is_empty() { 0.0 } else { 26.0 }, 7.0),
         };
@@ -195,6 +208,7 @@ impl App {
                 Modo::Aviso(Aviso::Codigo) => self.ilha_codigo(&t, r),
                 Modo::Aviso(x) => self.ilha_aviso(&t, r, x),
                 Modo::Pergunta => self.ilha_pergunta(&t, r),
+                Modo::Versao => self.ilha_versao(&t, r),
                 _ => self.ilha_aberta(&t, r),
             }
             t.soltar();
@@ -324,6 +338,41 @@ impl App {
         let b = R::new(r.x + 18.0, r.y + r.h - 50.0, r.w - 36.0, 36.0);
         self.botao(2, b, 18.0, cor(0x30C85E, 1.0), cor(0xFFFFFF, 0.18), Acao::CopiarCodigo);
         t.texto("Copiar", b, Fonte::Forte, 13.5, Lado::Centro, cor(0x06210F, 1.0));
+    }
+
+    /// Versão nova: o que mudou, em poucas palavras, e os botões; depois, o andamento do download.
+    fn ilha_versao(&mut self, t: &Tela, r: R) {
+        let Some((n, _)) = self.nova.clone() else { return };
+        let i = R::new(r.x + 16.0, r.y + 14.0, 36.0, 36.0);
+        t.caixa(i, 12.0, REALCE);
+        t.icone("\u{E896}", i, 17.0, ESCURO);
+        let (x, w) = (r.x + 64.0, r.w - 84.0);
+        t.texto(&format!("Prisma {}", n.versao), R::new(x, r.y + 12.0, w, 21.0), Fonte::Forte, 14.0, Lado::Esq, BRANCO);
+        let parte = atualizar::PARTE.load(Ordering::Relaxed);
+        if parte >= 0 {
+            t.texto(if parte > 100 { "Instalando; ele reabre sozinho" } else { "Baixando a versão nova" }, R::new(x, r.y + 32.0, w, 18.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+            t.texto(&format!("{}%", parte.min(100)), R::new(x, r.y + 12.0, w, 38.0), Fonte::Forte, 13.0, Lado::Dir, BRANCO);
+            let k = self.suave("ilha_versao".into(), parte.min(100) as f32 / 100.0);
+            let tr = R::new(r.x + 18.0, r.y + 62.0, r.w - 36.0, 6.0);
+            t.caixa(tr, 3.0, cor(0xFFFFFF, 0.20));
+            t.caixa(R::new(tr.x, tr.y, (tr.w * k).max(6.0), 6.0), 3.0, REALCE);
+            return;
+        }
+        t.texto("Versão nova disponível", R::new(x, r.y + 32.0, w, 18.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        for (k, (nome, _)) in n.resumo.iter().take(2).enumerate() {
+            let y = r.y + 56.0 + 20.0 * k as f32;
+            t.caixa(R::new(x, y + 8.0, 4.0, 4.0), 2.0, REALCE);
+            t.texto(nome, R::new(x + 12.0, y, w - 12.0, 20.0), Fonte::Normal, 12.5, Lado::Esq, BRANCO);
+        }
+        let mut botoes = vec![("Atualizar", Acao::Atualizar), ("Novidades", Acao::VerNovidades), ("Depois", Acao::DepoisVersao)];
+        // Sem as notas da versão, não há novidades para abrir.
+        if n.resumo.is_empty() { botoes.remove(1); }
+        let (y, l) = (r.y + r.h - 50.0, (r.w - 28.0) / botoes.len() as f32 - 8.0);
+        for (k, (nome, a)) in botoes.into_iter().enumerate() {
+            let q = R::new(r.x + 18.0 + (l + 8.0) * k as f32, y, l, 36.0);
+            self.botao(2, q, 18.0, if k == 0 { REALCE } else { cor(0xFFFFFF, 0.13) }, cor(0xFFFFFF, 0.16), a);
+            t.texto(nome, q, Fonte::Forte, 13.0, Lado::Centro, if k == 0 { ESCURO } else { BRANCO });
+        }
     }
 
     fn ilha_notif(&mut self, t: &Tela, r: R) {

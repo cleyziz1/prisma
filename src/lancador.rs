@@ -24,11 +24,13 @@ pub struct Lancador {
     /// O que a pesquisa mostra e onde o mouse estava quando escolheu uma linha.
     pub itens: Vec<Achado>, pub rato: Option<(f32, f32)>,
     /// Central: trocas de página, de aba e de grupo; quando a página entrou, seu desvio e a linha atual.
-    pub passa: [central::Passagem; 3], pub entrou: Option<Instant>, pub base: (f32, f32), pub n_linha: usize, pub grupo_antes: usize, pub grupo_tema: Option<usize>, pub ponteiros: Option<(ponteiro::Estilo, usize, Vec<ID2D1Bitmap>)>, pub amostra: Option<(Op, u8, Instant)>, pub dir_grupo: f32, pub fim: f32,
+    pub passa: [central::Passagem; 3], pub entrou: Option<Instant>, pub base: (f32, f32), pub n_linha: usize, pub grupo_antes: usize, pub grupo_tema: Option<usize>, pub ponteiros: Option<(ponteiro::Estilo, usize, Vec<ID2D1Bitmap>)>, pub dir_grupo: f32, pub fim: f32,
     /// Central: onde você a deixou, por onde o mouse a segura, se volta depois do launcher (e minimizada) e se abre sem foco.
     pub lugar: Option<(f32, f32)>, pub leva: Option<(i32, i32)>, pub volta: Option<bool>, pub quieta: bool,
     /// Onde o mouse estava ao abrir, e a cópia da janela usada enquanto ela cresce.
     ponto: (f32, f32), quadro: Option<ID2D1Bitmap>,
+    /// Prévias: as que se movem, a página sem elas e os painéis em miniatura. `cheia` pede a página toda.
+    pub cenas: Vec<amostras::Cena>, pub fixo: Option<ID2D1Bitmap>, pub folha: Option<amostras::Folha>, pub cheia: bool,
     pub achou: Vec<central::Resultado>, pub destaque: Option<(&'static str, Instant)>,
 }
 /// Lista segurada com o mouse (ou o dedo), pela grade ou pela barrinha.
@@ -36,7 +38,7 @@ pub struct Lancador {
 struct Pega { y: f32, rol: f32, barra: bool, anda: bool, antes: (f32, Instant), vel: f32 }
 impl Lancador {
     pub fn novo(sup: Superficie) -> Lancador {
-        Lancador { sup, ponto: (0.0, 0.0), quadro: None, grupo_tema: None, ponteiros: None, amostra: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
+        Lancador { sup, ponto: (0.0, 0.0), quadro: None, cenas: vec![], fixo: None, folha: None, cheia: true, grupo_tema: None, ponteiros: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
     }
 }
 
@@ -583,7 +585,16 @@ impl App {
         if s == central::PONTEIRO { return self.secao_ponteiro(t, x, y, w); }
         if s == 4 { return self.secao_alttab(t, x, y, w); }
         if s == 3 { return self.secao_animacoes(t, x, y); }
-        let linhas = match s { 0 => 9, 2 => 5, 5 => 7, 6 => 5, 9 => 5, 7 => 10, _ => 5 };
+        // Os dois painéis vêm antes, com o desenho de cada escolha.
+        if s == 5 {
+            self.fundo_previas(t, x, y, 2, amostras::LINHA_ALTA);
+            let y = &mut y;
+            self.cfg_previas(t, y, x, "Painel rápido", Op::Rapido, &["Lista", "Blocos", "Medidores"]);
+            self.cfg_previas(t, y, x, "Painel de música", Op::PainelMusica, &["Capa", "Disco", "Faixa"]);
+            *y += 8.0;
+            t.deslocar(self.lanc.base);
+        }
+        let linhas = match s { 0 => 9, 2 => 5, 5 => 5, 6 => 5, 9 => 5, 7 => 10, _ => 5 };
         self.cfg_cartao(t, x, y, linhas);
         let y = &mut y;
         let nota = match s {
@@ -628,8 +639,7 @@ impl App {
                 ""
             }
             5 => {
-                self.cfg_op(t, y, x, "Painel rápido", "Volume, rede e bateria", Op::Rapido, &["Lista", "Blocos", "Medidores"]);
-                self.cfg_op(t, y, x, "Painel de música", "", Op::PainelMusica, &["Capa", "Disco", "Faixa"]);
+
                 self.cfg_mostra(t, y, x, "Abrir a música com o mouse", "Basta passar por cima dela na barra", Op::MusicaMouse);
                 self.cfg_op(t, y, x, "Fundo dos painéis", "Também vale para o launcher", Op::FundoPainel, &["Vidro", "Papel", "Música"]);
                 self.cfg_op(t, y, x, "Acabamento", "Luz por cima do fundo", Op::Acabamento, &["Liso", "Brilho", "Aurora", "Brasa"]);
@@ -673,7 +683,7 @@ impl App {
             self.cfg_previas(t, y, x, "Fechar", Op::Fechar, &["Encolher", "Cair", "Sumir", "Nenhuma"]);
             self.cfg_previas(t, y, x, "Velocidade", Op::Velocidade, &["Rápida", "Normal", "Lenta"]);
         }
-        t.texto("Passe o mouse em uma opção para ver a animação dela.", R::new(x + 16.0, *y + 4.0, 560.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        t.texto("Cada opção mostra como ela se move. Clique em uma para usar.", R::new(x + 16.0, *y + 4.0, 560.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
     /// Os lugares da ilha, cada um em uma tela em miniatura, e o jeito dela.
@@ -974,9 +984,13 @@ impl App {
 
     pub fn desenhar_lancador(&mut self) {
         if !self.lanc.aberto { return; }
+        let t = self.tela.clone();
+        if !self.lanc.cheia && self.lanc.aba == 1 && let Some(b) = self.lanc.fixo.clone() { return self.so_cenas(&t, &b); }
         let _m = medir("desenho launcher");
         self.alvos[3].clear();
-        let t = self.tela.clone();
+        self.lanc.cenas.clear();
+        self.lanc.fixo = None;
+        if self.lanc.aba == 1 { self.fazer_folha(&t); }
         let (w, h) = self.lanc_tam();
         let c = R::new(SOMBRA, SOMBRA, w, h);
         let v = self.lanc.vidro.clone();
@@ -985,7 +999,7 @@ impl App {
         let v = if self.lanc.aba == 1 && let Some(m) = &self.mica { let (x, y) = self.lanc_lugar(); Some(Vidro { origem: (-x, -y), ..m.clone() }) } else { v };
         self.fundo_vidro(3, &t, c, 28.0, v.as_ref());
         if self.lanc.aba == 4 { self.desenhar_pesquisa(&t, c); return self.lanc_pronto(&t); }
-        if self.lanc.aba == 1 { self.desenhar_central(&t, c); return t.terminar(); }
+        if self.lanc.aba == 1 { self.desenhar_central(&t, c); self.fechar_pagina(&t); return t.terminar(); }
         // Abas
         let base = R::new(c.x + 20.0, c.y + 14.0, 289.0, 38.0);
         t.caixa(base, 19.0, CARTAO);
@@ -1024,6 +1038,7 @@ impl App {
         };
         if saindo && k >= 1.0 {
             (self.lanc.aberto, self.lanc.vidro, self.fundos[3], self.lanc.quadro) = (false, None, None, None);
+            (self.lanc.fixo, self.lanc.folha) = (None, None);
             self.alvos[3].clear();
             unsafe { let _ = KillTimer(Some(self.barra.hwnd), T_CENA); let _ = ShowWindow(self.lanc.sup.hwnd, SW_HIDE); }
             return false;

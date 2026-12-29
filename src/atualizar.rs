@@ -42,7 +42,7 @@ fn resumir(notas: &str) -> Vec<(String, String)> {
         if l.starts_with('#') { vale = !l.to_lowercase().contains("como atualizar"); continue; }
         let Some(l) = l.strip_prefix("- ").or(l.strip_prefix("* ")).filter(|_| vale) else { continue };
         let limpo = |s: &str| s.replace("**", "").chars().filter(|c| !c.is_control() && *c != '`').take(160).collect::<String>().trim().to_string();
-        let (nome, resto) = l.strip_prefix("**").and_then(|s| s.split_once("**")).unwrap_or((l, ""));
+        let (nome, resto) = l.strip_prefix("**").and_then(|s| s.split_once("**")).or(l.split_once(": ").filter(|x| x.0.chars().count() <= 48)).unwrap_or((l, ""));
         v.push((limpo(nome).trim_end_matches([':', '.']).to_string(), maiuscula(&limpo(resto.trim_start_matches([':', ' '])))));
         if v.len() == 4 { break; }
     }
@@ -154,15 +154,24 @@ impl App {
         // A barra precisa mostrar o botão antes, para o cartão nascer em cima dele.
         if pedido { if self.visivel { self.desenhar_barra(); } self.fechar_lancador(); self.mostrar_versao(); }
     }
+    /// A novidade chega pela ilha, como uma notificação, com os botões de instalar.
     pub fn mostrar_versao(&mut self) {
+        if self.nova.is_none() { return; }
+        self.fechar_painel();
+        self.ilha.mostrar_versao();
+        self.atualizar_ilha();
+    }
+    /// O cartão com tudo o que mudou, aberto pelo botão "Novidades" da ilha.
+    pub fn abrir_cartao_versao(&mut self) {
         let c = if self.visivel && !self.recolhida { self.centro(&Acao::Novidade) } else { self.sw as f32 / self.esc };
         self.abrir_painel(Tipo::Versao, c);
     }
     pub fn atualizar(&mut self) {
         if PARTE.load(Ordering::Relaxed) >= 0 { return; }
         let Some((n, _)) = self.nova.clone() else { return procurar(true) };
-        if self.painel.as_ref().is_none_or(|p| p.tipo != Tipo::Versao) { self.recado("\u{E896}", &format!("Baixando o Prisma {}", n.versao), false); }
         instalar(n);
+        if self.painel.as_ref().is_none_or(|p| p.tipo != Tipo::Versao) { self.ilha.mostrar_versao(); self.atualizar_ilha(); }
+        self.pedir(2);
         self.pedir(0);
         self.pedir(1);
     }

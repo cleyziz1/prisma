@@ -1,12 +1,21 @@
-//! Prévias das opções com animação: uma tela em miniatura em cada escolha. Cada uma toca uma vez ao
-//! abrir a página e repete enquanto o mouse está sobre ela; fora isso, fica parada no meio do gesto.
+//! Prévias das opções: uma tela em miniatura em cada escolha. As animações tocam sem parar enquanto a
+//! página está à vista; os painéis aparecem como são, com o que está tocando e o volume de agora.
 use super::*;
 
 /// Altura de uma linha de prévias.
 pub const LINHA: f32 = 74.0;
+/// A das prévias dos painéis, que precisam de mais espaço.
+pub const LINHA_ALTA: f32 = 118.0;
 const DURA: f32 = 1.9;
-/// Onde cada prévia para quando ninguém olha: um pouco antes da metade da saída.
-fn parada(ritmo: f32) -> f32 { 0.15 + 0.12 * ritmo }
+/// Tamanho de um painel em miniatura.
+const MINI: (f32, f32) = (148.0, 86.0);
+
+/// Uma prévia em movimento, guardada para ser desenhada por cima da página pronta.
+#[derive(Clone, Copy)]
+pub struct Cena { op: Op, i: u8, s: R, sel: bool }
+/// Os seis painéis em miniatura, refeitos uma vez por segundo.
+pub struct Folha { quando: Instant, chave: (temas::Paleta, u8, f32), img: ID2D1Bitmap }
+
 fn ritmo(op: Op, i: u8) -> f32 { if op == Op::Velocidade { [0.45, 0.8, 1.27][i as usize % 3] } else { 1.0 } }
 
 /// Quanto está à vista, de 1 a 0 e de volta. `ritmo` maior que 1 demora mais.
@@ -121,39 +130,119 @@ fn cena(t: &Tela, op: Op, i: u8, s: R, u: f32, f: Cor) {
 
 impl App {
     /// Fundo de `n` linhas de prévias.
-    pub fn cfg_fundo(&mut self, t: &Tela, x: f32, y: f32, n: usize) {
+    pub fn cfg_fundo(&mut self, t: &Tela, x: f32, y: f32, n: usize) { self.fundo_previas(t, x, y, n, LINHA); }
+    pub fn fundo_previas(&mut self, t: &Tela, x: f32, y: f32, n: usize, alto: f32) {
         let w = self.lanc.fim - x;
-        t.caixa(R::new(x, y, w, LINHA * n as f32), 18.0, cor(0xFFFFFF, 0.06));
-        for i in 1..n { t.caixa(R::new(x + 16.0, y + LINHA * i as f32, w - 32.0, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
+        t.caixa(R::new(x, y, w, alto * n as f32), 18.0, cor(0xFFFFFF, 0.06));
+        for i in 1..n { t.caixa(R::new(x + 16.0, y + alto * i as f32, w - 32.0, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
+    }
+    fn momento(&self) -> f32 { self.lanc.passa[0].inicio.elapsed().as_secs_f32() / DURA % 1.0 }
+    /// Com a janela em uso as prévias são tão fluidas quanto a animação real; atrás de outra, vão no ritmo do T_CENA.
+    fn em_uso(&self) -> bool { self.livre && unsafe { GetForegroundWindow() } == self.lanc.sup.hwnd }
+    fn desenhar_cenas(&mut self, t: &Tela, pronta: Option<&ID2D1Bitmap>) {
+        let u = self.momento();
+        for c in &self.lanc.cenas {
+            t.recortar(c.s, 0.0);
+            if let Some(b) = pronta { t.limpar(); t.colar(b); }
+            cena(t, c.op, c.i, c.s, u, if c.sel { REALCE } else { BRANCO });
+            t.soltar();
+        }
+        self.animando |= self.em_uso();
+    }
+    /// Um quadro em que só as prévias andaram: a página já está pronta.
+    pub fn so_cenas(&mut self, t: &Tela, pronta: &ID2D1Bitmap) {
+        let _m = medir("desenho previas");
+        t.continuar(&self.lanc.sup, self.esc);
+        self.desenhar_cenas(t, Some(pronta));
+        t.terminar();
+    }
+    /// No fim da página: guarda uma cópia, se nada mais se move, e põe as prévias por cima.
+    pub fn fechar_pagina(&mut self, t: &Tela) {
+        if self.lanc.cenas.is_empty() { return; }
+        self.lanc.fixo = if self.animando { None } else { t.guardar(&self.lanc.sup) };
+        self.desenhar_cenas(t, None);
+    }
+    pub fn folha_velha(&self) -> bool { self.lanc.folha.as_ref().is_none_or(|f| f.quando.elapsed() > Duration::from_secs(1)) }
+    /// Desenha os painéis em miniatura antes da página, na mesma janela, e guarda a imagem.
+    pub fn fazer_folha(&mut self, t: &Tela) {
+        if self.pagina() != 5 { return; }
+        let chave = (t.tema_atual(), self.cfg.op(Op::Cantos), self.esc);
+        if !self.folha_velha() && self.lanc.folha.as_ref().is_some_and(|f| f.chave == chave) { return; }
+        let _m = medir("desenho miniaturas");
+        // Os valores saem prontos: aqui não há quadros para eles chegarem aos poucos.
+        let (passo, animando) = (std::mem::replace(&mut self.passo, 1.0), self.animando);
+        t.comecar(&self.lanc.sup, self.esc);
+        for i in 0..6u8 { self.mini_painel(t, if i < 3 { Op::Rapido } else { Op::PainelMusica }, i % 3, self.casa(i)); }
+        self.lanc.folha = t.guardar(&self.lanc.sup).map(|img| Folha { quando: Instant::now(), chave, img });
+        t.terminar();
+        (self.passo, self.animando) = (passo, animando);
+    }
+    /// O lugar da miniatura `i` na folha.
+    fn casa(&self, i: u8) -> R { R::new((i % 3) as f32 * (MINI.0 + 4.0), (i / 3) as f32 * (MINI.1 + 4.0), MINI.0, MINI.1) }
+    /// O painel de verdade, encolhido até caber em `s`, no desenho `i`.
+    fn mini_painel(&mut self, t: &Tela, op: Op, i: u8, s: R) {
+        let (cfg, letra, n, mouse) = (self.cfg.op(op), self.ver_letra, self.alvos[1].len(), self.mouse.take());
+        self.cfg.mudar(op, i);
+        self.ver_letra = false;
+        // Sem nada tocando, uma música de exemplo.
+        let real = (!self.m.ativa).then(|| {
+            let mut e = midia::Estado::default();
+            (e.ativa, e.titulo, e.artista, e.dur, e.pos) = (true, "Sua música".into(), "Artista".into(), 200.0, 80.0);
+            std::mem::replace(&mut self.m, e)
+        });
+        let (w, h) = if op == Op::Rapido { self.tamanho_rapido() } else { self.tamanho_musica() };
+        let k = (s.w / w).min(s.h / h);
+        let volta = t.escalar(k, (s.x + (s.w - w * k) / 2.0, s.y + (s.h - h * k) / 2.0));
+        let c = R::new(0.0, 0.0, w, h);
+        if (op, i) != (Op::PainelMusica, 0) { let r = self.canto(26.0); t.caixa(c, r, com_alfa(t.tema_atual().painel, 0.92)); t.contorno(c, r, 3.0, cor(0xFFFFFF, 0.14)); }
+        match (op, i) {
+            (Op::Rapido, 1) => self.rapido_blocos(t, c),
+            (Op::Rapido, 2) => self.rapido_medidores(t, c),
+            (Op::Rapido, _) => self.painel_rapido(t, c),
+            (_, 1) => self.musica_disco(t, c),
+            (_, 2) => self.musica_faixa(t, c),
+            _ => { t.cru(true); self.painel_musica(t, c, None); t.cru(false); }
+        }
+        t.voltar(volta);
+        if let Some(m) = real { self.m = m; }
+        self.cfg.mudar(op, cfg);
+        (self.ver_letra, self.mouse) = (letra, mouse);
+        self.alvos[1].truncate(n);
     }
     /// Uma linha de ajuste em que cada escolha mostra a animação dela.
     pub fn cfg_previas(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &'static str, op: Op, ops: &[&str]) {
-        let r = R::new(x, *y, self.lanc.fim - x, LINHA);
-        *y += LINHA;
+        let painel = matches!(op, Op::Rapido | Op::PainelMusica);
+        let alto = if painel { LINHA_ALTA } else { LINHA };
+        let r = R::new(x, *y, self.lanc.fim - x, alto);
+        *y += alto;
         self.lanc.n_linha += 1;
         self.cascata(t, self.lanc.n_linha);
         self.acender(t, r.folga(-4.0), 14.0, nome);
         t.texto(nome, R::new(r.x + 16.0, r.y, 156.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
         let atual = self.cfg.op(op);
-        let abriu = self.lanc.passa[0].inicio.elapsed().as_secs_f32() / DURA;
-        let l = ((r.w - 170.0) / ops.len() as f32 - 6.0).min(126.0);
+        // Enquanto a página ainda chega, as prévias andam com ela.
+        let chegou = self.lanc.passa[0].inicio.elapsed().as_secs_f32() > 0.9;
+        if !painel && !chegou { self.animando = true; }
+        let u = self.momento();
+        let l = ((r.w - 170.0) / ops.len() as f32 - 6.0).min(if painel { 164.0 } else { 126.0 });
         for (i, o) in ops.iter().enumerate() {
-            let q = R::new(r.x + r.w - 10.0 - (l + 6.0) * (ops.len() - i) as f32 + 6.0, r.y + 4.0, l, LINHA - 8.0);
+            let q = R::new(r.x + r.w - 10.0 - (l + 6.0) * (ops.len() - i) as f32 + 6.0, r.y + 4.0, l, alto - 8.0);
             let (i, sel) = (i as u8, i as u8 == atual);
             self.botao(3, q, 12.0, if sel { com_alfa(REALCE, 0.20) } else { cor(0xFFFFFF, 0.05) }, cor(0xFFFFFF, 0.08), Acao::Opcao(op, i));
-            let u = if self.sobre(3, q) {
-                if !self.lanc.amostra.is_some_and(|a| (a.0, a.1) == (op, i)) { self.lanc.amostra = Some((op, i, Instant::now())); }
-                self.animando = true;
-                self.lanc.amostra.map_or(0.0, |a| a.2.elapsed().as_secs_f32() / DURA % 1.0)
-            } else if abriu < 1.0 { self.animando = true; abriu } else { parada(ritmo(op, i)) };
-            let s = R::new(q.x + 8.0, q.y + 4.0, q.w - 16.0, 42.0);
-            t.recortar(s, 0.0);
-            cena(t, op, i, s, u, if sel { REALCE } else { BRANCO });
-            t.soltar();
-            t.texto(o, R::new(q.x, q.y + 47.0, q.w, 17.0), Fonte::Forte, 11.5, Lado::Centro, BRANCO);
+            let s = R::new(q.x + 8.0, q.y + 4.0, q.w - 16.0, q.h - 24.0);
+            if painel {
+                let Some(f) = &self.lanc.folha else { continue };
+                let (o, e) = (self.casa(i + if op == Op::Rapido { 0 } else { 3 }), self.esc);
+                let k = (s.w / o.w).min(s.h / o.h).min(1.0);
+                let ponto = |v: f32| (v * e).round() / e;
+                t.pedaco(&f.img, R::new(o.x * e, o.y * e, o.w * e, o.h * e), R::new(ponto(s.x + (s.w - o.w * k) / 2.0), ponto(s.y + (s.h - o.h * k) / 2.0), o.w * k, o.h * k));
+            } else if chegou { self.lanc.cenas.push(Cena { op, i, s, sel }); } else {
+                t.recortar(s, 0.0);
+                cena(t, op, i, s, u, if sel { REALCE } else { BRANCO });
+                t.soltar();
+            }
+            t.texto(o, R::new(q.x, q.y + q.h - 19.0, q.w, 17.0), Fonte::Forte, 11.5, Lado::Centro, BRANCO);
         }
-        // Saiu de cima: da próxima vez começa do início.
-        if self.lanc.amostra.is_some_and(|a| a.0 == op) && !self.mouse.is_some_and(|m| m.0 == 3 && r.contem((m.1, m.2))) { self.lanc.amostra = None; }
     }
 }
 
@@ -165,7 +254,7 @@ mod testes {
         for ritmo in [0.45, 0.8, 1.27] {
             assert_eq!((vaivem(0.0, ritmo), vaivem(1.0, ritmo)), (1.0, 1.0));
             assert_eq!(vaivem(0.2 + 0.27 * ritmo, ritmo), 0.0);
-            assert!((0.51..0.6).contains(&vaivem(parada(ritmo), ritmo)));
+
         }
     }
 }

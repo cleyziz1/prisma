@@ -150,11 +150,13 @@ impl App {
         self.lanc.busca.clear();
         if self.lanc.aberto && self.lanc.aba == 1 && self.lanc.fechando.is_none() { self.fechar_painel(); self.pedir(3); if unsafe { GetForegroundWindow() } != self.lanc.sup.hwnd { sistema::ativar(self.lanc.sup.hwnd); } } else { self.abrir_lancador(1); }
     }
-    fn pagina(&self) -> usize { if self.lanc.busca.trim().is_empty() { self.lanc.secao } else { BUSCA } }
+    pub fn pagina(&self) -> usize { if self.lanc.busca.trim().is_empty() { self.lanc.secao } else { BUSCA } }
     /// Há algo vivo na página aberta: a prévia da barra ou os pets.
     pub fn central_viva(&self) -> bool {
         let tem = self.cfg.op(Op::Pets) == 1 && self.cfg.pets.iter().any(|n| *n > 0);
-        self.lanc.aberto && self.lanc.aba == 1 && !self.minimizada() && (self.pagina() == PETS || (self.pagina() == INICIO && tem))
+        // Menu Iniciar, animações, painéis, formato e ilha têm prévias que se movem.
+        let p = self.pagina();
+        self.lanc.aberto && self.lanc.aba == 1 && !self.minimizada() && (p == PETS || (p == INICIO && tem) || self.livre && matches!(p, 2 | 3 | 5 | FORMATO | ILHA))
     }
 
     pub fn procurar_ajuste(&mut self) {

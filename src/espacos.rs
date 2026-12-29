@@ -26,7 +26,7 @@ pub const PRONTOS: [(&str, &str, &[&str]); 8] = [
     ("\u{E708}", "Noite", &["netflix", "prime video", "spotify", "vlc", "stremio", "disney"]),
 ];
 
-fn arquivo(nome: &str) -> Option<std::path::PathBuf> { Some(std::env::current_exe().ok()?.with_file_name(nome)) }
+fn arquivo(nome: &str) -> Option<std::path::PathBuf> { crate::loja::dado(nome) }
 fn limpo(s: &str) -> String { s.replace(['\t', '\n', '\r'], " ") }
 fn escrever(v: &[Espaco]) -> String {
     let mut s = String::new();

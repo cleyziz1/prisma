@@ -41,7 +41,11 @@ F1, com um painel aberto, mostra todos os atalhos.
 
 ## Instalar e atualizar
 
-Baixe o `prisma.exe` da [versão mais nova](https://github.com/cleyziz1/prisma/releases/latest) e coloque em uma pasta só dele. A partir da 0.3.0, o Prisma avisa quando sai uma versão e se troca sozinho com um clique; em Personalizar, Geral, dá para deixar automático ou desligar.
+Baixe o `prisma.exe` da [versão mais nova](https://github.com/cleyziz1/prisma/releases/latest) e abra. Na primeira vez ele explica o que faz, deixa escolher o formato e o tema e se instala na sua pasta de programas, sem pedir administrador. Quem preferir pode usar sem instalar; nesse caso, deixe o arquivo em uma pasta só dele.
+
+Para remover: Configurações do Windows, Aplicativos, Aplicativos instalados, Prisma. Dá para guardar os ajustes e as notas.
+
+O Prisma avisa quando sai uma versão e se troca sozinho com um clique; em Personalizar, Geral, dá para deixar automático ou desligar.
 
 ## Compilar
 
@@ -53,13 +57,17 @@ powershell -ExecutionPolicy Bypass -File .\compilar.ps1
 
 O `prisma.exe` aparece nesta pasta. Se o Prisma estiver aberto, feche antes com `.\prisma.exe --sair`.
 
+## Pacote da loja
+
+`.\empacotar.ps1` monta o pacote MSIX da loja da Microsoft; o passo a passo do envio está em [loja/ENVIO.md](loja/ENVIO.md). Os ícones saem do próprio desenho do símbolo: `cargo test --release gerar_icones -- --ignored`.
+
 ## Comandos
 
 Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`, `--config`, `--widgets`, `--pets`, `--central`, `--busca`, `--widget=clima`, `--atualizar` e `--sair`, entre outros.
 
 ## Arquivos pessoais
 
-`prisma.cfg` (ajustes), `prisma-dados.txt` (grupos da barra, tarefas, lembretes, cadernos, cidade e, com um widget de tempo de tela na barra, os minutos de hoje em cada programa), `prisma-notas` (suas notas, em .txt) e `prisma-espacos.txt`, `prisma-sessao.txt` e `prisma-ontem.txt` (programas dos espaços e das sessões) ficam ao lado do executável e não entram no repositório.
+`prisma.cfg` (ajustes), `prisma-dados.txt` (grupos da barra, tarefas, lembretes, cadernos, cidade e, com um widget de tempo de tela na barra, os minutos de hoje em cada programa), `prisma-notas` (suas notas, em .txt) e `prisma-espacos.txt`, `prisma-sessao.txt` e `prisma-ontem.txt` (programas dos espaços e das sessões) ficam ao lado do executável (no pacote da loja, na pasta de dados do aplicativo) e não entram no repositório.
 
 ## Notificações
 
@@ -70,6 +78,8 @@ O Prisma lê as notificações na memória para mostrá-las; nada é gravado nem
 O texto é lido pelo leitor que já vem no Windows, no próprio PC, e a imagem da tela só existe na memória enquanto a ferramenta está aberta. O histórico do que você copiou também fica só na memória e pula o que os gerenciadores de senha marcam como secreto. Desligar a chamada aperta o botão do próprio programa; se ele não for encontrado, o Prisma mostra a janela dele.
 
 ## Internet
+
+A lista completa do que é lido e enviado está em [PRIVACIDADE.md](PRIVACIDADE.md).
 
 A cada 10 minutos o Prisma pergunta ao GitHub qual é a versão mais nova e, se houver uma, mostra o que mudou e o botão de instalar. Isso se desliga em Personalizar, Geral.
 

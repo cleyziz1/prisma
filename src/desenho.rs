@@ -349,6 +349,44 @@ impl Tela {
         }
     }
 
+    /// Pincel que muda de cor de `a` até `b`, sem passar pelo tema.
+    fn faixa(&self, a: (f32, f32), b: (f32, f32), paradas: &[(f32, Cor)]) -> Option<ID2D1LinearGradientBrush> {
+        let p: Vec<_> = paradas.iter().map(|(x, c)| D2D1_GRADIENT_STOP { position: *x, color: d2(*c) }).collect();
+        let eixo = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES { startPoint: Vector2 { x: a.0, y: a.1 }, endPoint: Vector2 { x: b.0, y: b.1 } };
+        unsafe {
+            let c = self.rt.CreateGradientStopCollection(&p, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP).ok()?;
+            self.rt.CreateLinearGradientBrush(&eixo, None, &c).ok()
+        }
+    }
+    pub fn caixa_faixa(&self, r: R, raio: f32, a: (f32, f32), b: (f32, f32), paradas: &[(f32, Cor)]) {
+        let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: raio, radiusY: raio };
+        if let Some(p) = self.faixa(a, b, paradas) { unsafe { let _ = self.rt.FillRoundedRectangle(&rr, &p); } }
+    }
+    #[cfg(test)]
+    pub fn contorno_faixa(&self, r: R, raio: f32, esp: f32, a: (f32, f32), b: (f32, f32), paradas: &[(f32, Cor)]) {
+        let rr = D2D1_ROUNDED_RECT { rect: r.folga(-esp / 2.0).d2d(), radiusX: raio, radiusY: raio };
+        if let Some(p) = self.faixa(a, b, paradas) { unsafe { let _ = self.rt.DrawRoundedRectangle(&rr, &p, esp, None); } }
+    }
+    pub fn traco_faixa(&self, p: &[(f32, f32)], esp: f32, a: (f32, f32), b: (f32, f32), paradas: &[(f32, Cor)]) {
+        if let (Some(g), Some(c)) = (self.caminho(p, false), self.faixa(a, b, paradas)) { unsafe { let _ = self.rt.DrawGeometry(&g, &c, esp, &self.ponta); } }
+    }
+    pub fn forma_faixa(&self, p: &[(f32, f32)], a: (f32, f32), b: (f32, f32), paradas: &[(f32, Cor)]) {
+        if let (Some(g), Some(c)) = (self.caminho(p, true), self.faixa(a, b, paradas)) { unsafe { let _ = self.rt.FillGeometry(&g, &c, None); } }
+    }
+    pub fn texto_faixa(&self, s: &str, r: R, f: Fonte, tam: f32, lado: Lado, paradas: &[(f32, Cor)]) {
+        let u: Vec<u16> = s.encode_utf16().collect();
+        if let Some(p) = self.faixa((r.x, r.y), (r.x + r.w, r.y), paradas) { unsafe { let _ = self.rt.DrawText(&u, &self.formato(f, tam, lado), &r.d2d(), &p, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL); } }
+    }
+    /// Mancha de luz: a cor no centro, sumindo até a borda.
+    pub fn brilho(&self, (x, y): (f32, f32), rx: f32, ry: f32, c: Cor) {
+        let p: Vec<_> = [(0.0, 1.0), (0.35, 0.55), (0.7, 0.14), (1.0, 0.0)].iter().map(|(k, a)| D2D1_GRADIENT_STOP { position: *k, color: d2([c[0], c[1], c[2], c[3] * a]) }).collect();
+        let eixo = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES { center: Vector2 { x, y }, gradientOriginOffset: Vector2 { x: 0.0, y: 0.0 }, radiusX: rx, radiusY: ry };
+        unsafe {
+            let Ok(s) = self.rt.CreateGradientStopCollection(&p, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) else { return };
+            if let Ok(b) = self.rt.CreateRadialGradientBrush(&eixo, None, &s) { let _ = self.rt.FillRectangle(&R::new(x - rx, y - ry, 2.0 * rx, 2.0 * ry).d2d(), &b); }
+        }
+    }
+
     /// Retângulo que passa de uma cor a outra, de cima para baixo.
     pub fn fundir(&self, r: R, de: Cor, para: Cor) {
         if let Some(b) = self.degrade(r, &[(0.0, de), (1.0, para)]) { unsafe { let _ = self.rt.FillRectangle(&r.d2d(), &b); } }

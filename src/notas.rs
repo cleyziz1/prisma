@@ -14,7 +14,7 @@ pub struct Notas {
 pub const VAZIA: &str = "☐ ";
 pub const FEITA: &str = "☑ ";
 
-fn raiz() -> Option<PathBuf> { Some(std::env::current_exe().ok()?.with_file_name("prisma-notas")) }
+fn raiz() -> Option<PathBuf> { crate::loja::dado("prisma-notas") }
 /// Nome de arquivo tirado do título, sem o que o Windows não aceita.
 fn nome_de_arquivo(s: &str) -> String {
     let n: String = s.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).take(60).collect();

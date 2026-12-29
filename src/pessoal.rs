@@ -10,7 +10,7 @@ pub struct Pessoal { m: BTreeMap<String, String>, pub sujo: bool }
 #[derive(Clone, PartialEq)]
 pub struct Tarefa { pub feita: bool, pub data: Option<Data>, pub texto: String }
 
-fn arquivo() -> Option<std::path::PathBuf> { Some(std::env::current_exe().ok()?.with_file_name("prisma-dados.txt")) }
+fn arquivo() -> Option<std::path::PathBuf> { crate::loja::dado("prisma-dados.txt") }
 
 impl Pessoal {
     pub fn ler() -> Pessoal {

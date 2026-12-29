@@ -658,8 +658,12 @@ impl App {
             _ => {
                 let inicia = self.inicia;
                 self.cfg_chave(t, y, x, "Abrir com o Windows", "", inicia, Acao::LigarInicio);
-                self.cfg_op(t, y, x, "Quando sair versão nova", "Procura no GitHub a cada 10 minutos", Op::Atualizar, &["Avisar", "Instalar", "Nada"]);
-                self.cfg_botao(t, y, x, concat!("Versão ", env!("CARGO_PKG_VERSION")), "Mostra o que mudou e instala daqui", "Procurar", Acao::Atualizar);
+                if loja::empacotado() {
+                    self.cfg_botao(t, y, x, concat!("Versão ", env!("CARGO_PKG_VERSION")), "Quem atualiza é a loja da Microsoft", "Abrir a loja", Acao::Atualizar);
+                } else {
+                    self.cfg_op(t, y, x, "Quando sair versão nova", "Procura no GitHub a cada 10 minutos", Op::Atualizar, &["Avisar", "Instalar", "Nada"]);
+                    self.cfg_botao(t, y, x, concat!("Versão ", env!("CARGO_PKG_VERSION")), "Mostra o que mudou e instala daqui", "Procurar", Acao::Atualizar);
+                }
                 self.cfg_botao(t, y, x, "Voltar ao padrão", "Desfaz os ajustes do Prisma", "Restaurar", Acao::Padroes);
                 self.cfg_botao(t, y, x, "Fechar o Prisma", "A barra original volta", "Sair", Acao::Sair);
                 ""

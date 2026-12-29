@@ -72,12 +72,16 @@ fn ler_pets(s: &str) -> [u8; QUANTOS] {
 }
 fn gravar_pets(v: &[u8; QUANTOS]) -> String { pets::todos().iter().zip(v).filter(|(_, n)| **n > 0).map(|(p, n)| format!("{}:{n}", p.id)).collect::<Vec<_>>().join(",") }
 
-fn arquivo() -> Option<PathBuf> { Some(std::env::current_exe().ok()?.with_extension("cfg")) }
+fn arquivo() -> Option<PathBuf> {
+    if crate::loja::empacotado() { return crate::loja::dado("prisma.cfg"); }
+    Some(std::env::current_exe().ok()?.with_extension("cfg"))
+}
 
 impl Config {
-    pub fn ler() -> Config {
+    pub fn ler() -> Config { arquivo().map_or_else(Config::default, |a| Config::ler_de(&a)) }
+    pub fn ler_de(a: &std::path::Path) -> Config {
         let mut c = Config::default();
-        let texto = arquivo().and_then(|a| std::fs::read_to_string(a).ok()).unwrap_or_default();
+        let texto = std::fs::read_to_string(a).unwrap_or_default();
         for (k, v) in texto.lines().filter_map(|l| l.split_once('=')) {
             let v = v.trim();
             let n = v.parse::<f32>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(0.0, 1.0));
@@ -108,11 +112,13 @@ impl Config {
         }
         c
     }
-    pub fn salvar(&self) {
+    pub fn salvar(&self) { if let Some(a) = arquivo() { let _ = std::fs::write(a, self.texto()); } }
+    pub fn salvar_em(&self, a: &std::path::Path) -> std::io::Result<()> { std::fs::write(a, self.texto()) }
+    fn texto(&self) -> String {
         let mut s = format!("transparencia={:.3}\ndesfoque={:.3}\ntamanho_ilha={:.3}\nmatiz={:.3}\nilha={}\nwidgets={}\nordem={}\npets={}\n",
             self.transparencia, self.desfoque, self.tamanho_ilha, self.matiz, if self.ilha { "sim" } else { "nao" }, self.widgets.join(","), self.ordem.map(|i| PARTES[i]).join(","), gravar_pets(&self.pets));
         for (o, v) in OPS.iter().zip(self.ops) { s += &format!("{}={v}\n", o.0); }
-        if let Some(a) = arquivo() { let _ = std::fs::write(a, s); }
+        s
     }
     pub fn codigo(&self) -> String {
         let v: Vec<String> = OPS.iter().zip(self.ops).filter(|(o, _)| VISUAL.contains(&o.0)).map(|(o, v)| format!("{}={v}", o.0)).collect();
@@ -166,24 +172,29 @@ impl Config {
 
 // ---------- Abrir com o Windows: um atalho na pasta Inicializar ----------
 
-fn atalho() -> PathBuf {
+pub fn atalho() -> PathBuf {
     PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Start Menu\Programs\Startup\Prisma.lnk")
 }
-pub fn inicia_com_windows() -> bool { atalho().exists() }
+pub fn inicia_com_windows() -> bool { if crate::loja::empacotado() { crate::loja::inicia() } else { atalho().exists() } }
+/// Cria um atalho para o programa.
+pub fn criar_atalho(exe: &std::path::Path, em: &std::path::Path) -> Result<()> {
+    unsafe {
+        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        l.SetPath(&HSTRING::from(exe.as_os_str()))?;
+        if let Some(p) = exe.parent() { l.SetWorkingDirectory(&HSTRING::from(p.as_os_str()))?; }
+        l.cast::<IPersistFile>()?.Save(&HSTRING::from(em.as_os_str()), true)
+    }
+}
 
 pub fn alternar_inicio() -> Result<()> {
+    if crate::loja::empacotado() { crate::loja::iniciar_com_windows(!crate::loja::inicia()); return Ok(()); }
     let a = atalho();
     if a.exists() {
         let _ = std::fs::remove_file(a);
         return Ok(());
     }
     let Ok(exe) = std::env::current_exe() else { return Ok(()) };
-    unsafe {
-        let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-        l.SetPath(&HSTRING::from(exe.as_os_str()))?;
-        if let Some(p) = exe.parent() { l.SetWorkingDirectory(&HSTRING::from(p.as_os_str()))?; }
-        l.cast::<IPersistFile>()?.Save(&HSTRING::from(a.as_os_str()), true)
-    }
+    criar_atalho(&exe, &a)
 }
 
 #[cfg(test)]

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NOME, EDITOR, QUEM e VERSAO sao preenchidos pelo empacotar.ps1. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 uap5 rescap">
+  <Identity Name="@NOME@" Publisher="@EDITOR@" Version="@VERSAO@" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Prisma</DisplayName>
+    <PublisherDisplayName>@QUEM@</PublisherDisplayName>
+    <Logo>imagens\Logo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="pt-BR" />
+  </Resources>
+  <Applications>
+    <Application Id="Prisma" Executable="prisma.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Prisma" Description="Barra em c&#225;psulas, ilha din&#226;mica, launcher e widgets para o Windows 11" BackgroundColor="transparent"
+        Square150x150Logo="imagens\Bloco150.png" Square44x44Logo="imagens\Icone.png">
+        <uap:DefaultTile Wide310x150Logo="imagens\Largo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- Vem desligado; quem liga e a pessoa, nas boas-vindas ou em Personalizar, Geral. -->
+        <uap5:Extension Category="windows.startupTask" Executable="prisma.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:StartupTask TaskId="PrismaInicio" Enabled="false" DisplayName="Prisma" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <uap3:Capability Name="userNotificationListener" />
+  </Capabilities>
+</Package>

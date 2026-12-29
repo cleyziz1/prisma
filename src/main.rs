@@ -31,9 +31,13 @@ mod espacos;
 mod ferramentas;
 mod fontes;
 mod ilha;
+mod instalador;
+mod instalar;
 mod lancador;
 mod letra;
 mod letras;
+mod logo;
+mod loja;
 mod medir;
 mod midia;
 mod mosaico;
@@ -1660,8 +1664,11 @@ unsafe extern "system" fn janela(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
     if msg == WM_ENDSESSION {
         // Com wParam zero o desligamento foi cancelado, e o Prisma continua.
         if wp.0 == 0 { APP.with(|a| if let Ok(mut a) = a.try_borrow_mut() && let Some(a) = a.as_mut() { a.esp.fim = false; }); return LRESULT(0); }
+        // O PC segue ligado: o Windows só quer fechar o Prisma, para atualizar ou desinstalar. A barra dele volta.
+        if lp.0 as u32 & ENDSESSION_CLOSEAPP != 0 { unsafe { PostQuitMessage(0) }; return LRESULT(0); }
+        // Pela loja não há como desfazer isto se o Prisma for desinstalado depois, então fica como está.
         // Daqui até o próximo início ninguém esconde a barra do Windows: ela mesma se recolhe, e o Prisma desfaz isso ao abrir.
-        if sistema::ESCONDIDA.load(Ordering::Relaxed) && config::inicia_com_windows() && sistema::recolher_nativa(true) {
+        if sistema::ESCONDIDA.load(Ordering::Relaxed) && !loja::empacotado() && config::inicia_com_windows() && sistema::recolher_nativa(true) {
             APP.with(|a| if let Ok(mut a) = a.try_borrow_mut() && let Some(a) = a.as_mut() { a.wd.p.por("nativa_recolhida", 1); a.wd.p.salvar(); });
         }
         SAIDA.store(CONTINUA, Ordering::Relaxed);
@@ -1726,6 +1733,7 @@ fn main() -> Result<()> {
         ["--abrir"] => return visor::abrir(None),
         [arq] if std::path::Path::new(arq).is_file() => return visor::abrir(std::path::absolute(arq).ok()),
         ["--ferramenta", tipo, h] => return ferramentas::abrir(tipo, h.parse().unwrap_or(0)),
+        ["--desinstalar"] => { instalador::abrir(instalador::Modo::Remover)?; return Ok(()); }
         ["--restaurar"] => { devolver(true); return Ok(()); }
         [c] if c.starts_with("--") => {
             // Controla o Prisma que já está aberto: --rapido, --organizar, --sair, --widget=clima...
@@ -1743,6 +1751,8 @@ fn main() -> Result<()> {
         }
         _ => {}
     }
+    // Na primeira vez nada muda no PC antes de a pessoa ver o que o Prisma faz e aceitar.
+    if args.is_empty() && let Some(modo) = instalador::primeira_vez() && !instalador::abrir(modo)? { return Ok(()); }
     if let Ok(h) = unsafe { FindWindowW(w!("PrismaBarra"), None) } && !h.is_invalid() {
         // Já está aberto: mostra o launcher.
         let i = COMANDOS.iter().position(|c| *c == "launcher").unwrap_or(0);

@@ -48,7 +48,7 @@ fn resumir(notas: &str) -> Vec<(String, String)> {
     }
     v
 }
-fn sha256(b: &[u8]) -> String {
+pub fn sha256(b: &[u8]) -> String {
     let mut h = [0u8; 32];
     if unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, b, &mut h) }.is_err() { return String::new(); }
     h.iter().map(|x| format!("{x:02x}")).collect()
@@ -129,8 +129,10 @@ pub fn esperar(pid: &str, com_estado: bool) {
 }
 /// Apaga o que a última atualização deixou e conta que ela terminou.
 pub fn limpar(contar: bool) {
+    if loja::empacotado() { return; }
     std::thread::spawn(move || {
         let Ok(exe) = std::env::current_exe() else { return };
+        instalar::anotar_versao(&exe);
         let _ = std::fs::remove_file(exe.with_extension("novo"));
         for _ in 0..10 { let a = exe.with_extension("antigo"); if !a.exists() || std::fs::remove_file(a).is_ok() { break; } std::thread::sleep(Duration::from_secs(1)); }
         if contar { std::thread::sleep(Duration::from_secs(3)); enviar(Carta::Recado("\u{E73E}", format!("Prisma atualizado para {ATUAL}"))); }
@@ -140,6 +142,8 @@ pub fn limpar(contar: bool) {
 impl App {
     /// Chamado junto com a leitura do sistema: procura de tempos em tempos e mostra o cartão na hora certa.
     pub fn conferir_versao(&mut self) {
+        // Pela loja, é ela que atualiza: aqui nada é baixado nem trocado.
+        if loja::empacotado() { return; }
         let modo = self.cfg.op(Op::Atualizar);
         if modo != 2 && self.inicio.elapsed() > Duration::from_secs(15) && self.procurou.is_none_or(|t| t.elapsed() > PROCURAR_A_CADA) {
             self.procurou = Some(Instant::now());
@@ -177,6 +181,7 @@ impl App {
         self.abrir_painel(Tipo::Versao, c);
     }
     pub fn atualizar(&mut self) {
+        if loja::empacotado() { self.fechar_lancador(); return sistema::abrir(loja::ATUALIZACOES); }
         if PARTE.load(Ordering::Relaxed) >= 0 { return; }
         let Some((n, _)) = self.nova.clone() else { return procurar(true) };
         instalar(n);

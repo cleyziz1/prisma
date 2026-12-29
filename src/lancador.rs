@@ -648,7 +648,7 @@ impl App {
                 "Vale para os painéis, o launcher e o Alt + Tab."
             }
             9 => {
-                self.cfg_op(t, y, x, "Notificações", "E o calendário do relógio", Op::Avisos, &["Na ilha", "Só no painel", "Windows"]);
+                self.cfg_op(t, y, x, "Notificações", "E o calendário do relógio", Op::Avisos, &[if self.cfg.ilha { "Na ilha" } else { "No cartão" }, "Só no painel", "Windows"]);
                 self.cfg_mostra(t, y, x, "Ícones das notificações", "De quem são e quantas, na barra", Op::Pilha);
                 self.cfg_mostra(t, y, x, "Códigos de verificação", "Lê as notificações para achar o código", Op::Codigos);
                 self.cfg_mostra(t, y, x, "Prévias das janelas", "Ao clicar em um app com várias", Op::Previas);
@@ -706,7 +706,7 @@ impl App {
         self.cfg_cartao(t, x, y, 4);
         let y = &mut y;
         let (ilha, tam) = (self.cfg.ilha, self.cfg.tamanho_ilha);
-        self.cfg_chave(t, y, x, "Dynamic Island", "Música e avisos na borda da tela", ilha, Acao::LigarIlha);
+        self.cfg_chave(t, y, x, "Dynamic Island", if ilha { "Música e avisos na borda da tela" } else { "Desligada: tudo fica no cartão de mídia" }, ilha, Acao::LigarIlha);
         self.cfg_op(t, y, x, "Estilo da ilha", "", Op::IlhaEstilo, &["Vidro", "Preta", "Colorida", "Neon"]);
         self.cfg_op(t, y, x, "Forma da ilha", "", Op::IlhaForma, &["Flutuante", "Entalhe", "Cartão"]);
         self.cfg_desl(t, y, x, "Tamanho da ilha", 2, tam);
@@ -714,7 +714,7 @@ impl App {
         t.deslocar(self.lanc.base);
         self.cfg_fundo(t, x, *y, 1);
         self.cfg_previas(t, y, x, "Em repouso", Op::IlhaRepouso, &["Fio", "Cápsula", "Escondida"]);
-        t.texto("Cada mudança mostra a ilha por um instante no lugar dela.", R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        t.texto(if ilha { "Cada mudança mostra a ilha por um instante no lugar dela." } else { "O cartão de mídia abre na música da barra, com avisos, tarefas e agenda." }, R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
     /// Os formatos da barra, cada um com um desenho em miniatura, e os ajustes de tamanho.

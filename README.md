@@ -11,6 +11,7 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - Bandeja própria na seta da barra: os ícones dos programas em segundo plano, com clique, clique duplo e o menu de cada um, sem trazer a barra do Windows de volta
 - O painel de música sobe só de passar o mouse por cima dela na barra (dá para desligar)
 - Ilha dinâmica no topo, nos cantos de cima ou nos lados da tela, em quatro estilos (vidro, preta, colorida e neon), três formas e três jeitos de repousar
+- Sem a ilha, o cartão de mídia fica com tudo: música, timer, copiados, tarefas, notificações, agenda e os avisos
 - A central de personalização é uma janela comum: dá para mover e minimizar, e só fecha quando você quiser
 - Painel de chamada: tempo, níveis de som, microfone, som, abrir e desligar, e por onde falar e ouvir
 - Prévias ao vivo ao clicar em um aplicativo com várias janelas, e ícones empilhados de quem mandou notificações

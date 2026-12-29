@@ -307,7 +307,7 @@ impl App {
             6 => if self.inicia { "Abre com o Windows".into() } else { "Não abre com o Windows".into() },
             7 => o(Op::Atalhos, &["Atalhos desligados", "Atalhos ligados"]),
             FORMATO => format!("{}, {}", o(Op::Formato, &["Cápsulas", "Unida", "Compacta", "Inteira"]), o(Op::Tamanho, &["mini", "pequena", "média", "grande", "enorme"])),
-            9 => o(Op::Avisos, &["Na ilha", "Só no painel", "Do Windows"]),
+            9 => o(Op::Avisos, &[if self.cfg.ilha { "Na ilha" } else { "No cartão" }, "Só no painel", "Do Windows"]),
             PONTEIRO => match self.cfg.op(Op::Ponteiro) { 0 => "Do Windows".into(), 1 => "Claro".into(), 2 => "Escuro".into(), 3 => "Cor de destaque".into(), _ => "Colorido".into() },
             ILHA => if self.cfg.ilha { o(Op::IlhaLugar, &["No topo", "Topo, à esquerda", "Topo, à direita", "Lado esquerdo", "Lado direito"]) } else { "Desligada".into() },
             PETS => match (self.cfg.op(Op::Pets), self.cfg.pets.iter().map(|n| *n as u32).sum::<u32>()) { (0, _) => "Escondidos".into(), (_, 0) => "Nenhum na barra".into(), (_, 1) => "1 na barra".into(), (_, n) => format!("{n} na barra") },

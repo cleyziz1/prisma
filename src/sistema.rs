@@ -55,6 +55,19 @@ pub fn mostrar_original() {
     for h in barras_originais() { unsafe { if !IsWindowVisible(h).as_bool() { let _ = ShowWindow(h, SW_SHOWNA); } } }
 }
 
+/// Liga ou desliga o "ocultar automaticamente" da barra do Windows. Verdadeiro se mudou; se o usuário já a deixava assim, nada muda.
+pub fn recolher_nativa(sim: bool) -> bool {
+    unsafe {
+        let mut a = APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, ..Default::default() };
+        let estado = SHAppBarMessage(ABM_GETSTATE, &mut a) as u32;
+        if (estado & ABS_AUTOHIDE != 0) == sim { return !sim; }
+        a.lParam = LPARAM(if sim { estado | ABS_AUTOHIDE } else { estado & !ABS_AUTOHIDE } as isize);
+        SHAppBarMessage(ABM_SETSTATE, &mut a);
+        a.lParam = LPARAM(0);
+        (SHAppBarMessage(ABM_GETSTATE, &mut a) as u32 & ABS_AUTOHIDE != 0) == sim
+    }
+}
+
 pub fn tela() -> (i32, i32) { unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) } }
 
 /// Área que as janelas maximizadas ocupam.

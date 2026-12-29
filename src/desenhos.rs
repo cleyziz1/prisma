@@ -97,7 +97,7 @@ impl App {
 
     // ---------- Música ----------
 
-    fn toca_botoes(&mut self, t: &Tela, cx: f32, cy: f32) {
+    pub fn toca_botoes(&mut self, t: &Tela, cx: f32, cy: f32) {
         let toca = if self.m.tocando { "\u{F8AE}" } else { "\u{F5B0}" };
         for (a, g, dx, d, forte) in [(Acao::Anterior, "\u{F8AC}", -58.0, 40.0, false), (Acao::PlayPause, toca, 0.0, 54.0, true), (Acao::Proxima, "\u{F8AD}", 58.0, 40.0, false)] {
             let q = R::new(cx + dx - d / 2.0, cy - d / 2.0, d, d);
@@ -105,8 +105,8 @@ impl App {
             t.icone(g, q, if forte { 20.0 } else { 14.0 } * e, if forte { ESCURO } else { BRANCO });
         }
     }
-    fn parte_da_musica(&self) -> f32 { if self.apertando(1, &Acao::Posicao) { self.arraste } else if self.m.dur > 0.0 { (self.m.agora() / self.m.dur) as f32 } else { 0.0 } }
-    fn linha_do_tempo(&mut self, t: &Tela, tr: R) {
+    pub fn parte_da_musica(&self) -> f32 { if self.apertando(1, &Acao::Posicao) { self.arraste } else if self.m.dur > 0.0 { (self.m.agora() / self.m.dur) as f32 } else { 0.0 } }
+    pub fn linha_do_tempo(&mut self, t: &Tela, tr: R) {
         if self.m.dur <= 0.0 { return; }
         let f = self.parte_da_musica();
         t.caixa(tr, 3.0, cor(0xFFFFFF, 0.18));

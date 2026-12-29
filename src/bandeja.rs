@@ -138,6 +138,20 @@ unsafe extern "system" fn apareceu(_: HWINEVENTHOOK, _: u32, h: HWND, objeto: i3
     if objeto == 0 && sistema::ESCONDIDA.load(Relaxed) && matches!(sistema::classe(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") { unsafe { let _ = ShowWindow(h, SW_HIDE); } }
 }
 
+/// Só para isso há uma linha de execução: a da bandeja pode ficar esperando o Explorer, e a barra ficaria à vista.
+pub fn vigiar_nativa() {
+    std::thread::spawn(|| unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(apareceu), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        SetTimer(None, 0, 150, None);
+        let mut m = MSG::default();
+        while GetMessageW(&mut m, None, 0, 0).as_bool() {
+            if m.message == WM_TIMER && sistema::ESCONDIDA.load(Relaxed) { sistema::esconder_original(); }
+            DispatchMessageW(&m);
+        }
+    });
+}
+
 pub fn iniciar(barra: isize) {
     BARRA.store(barra, Relaxed);
     // Linha de execução própria: um programa que mexe na bandeja nunca espera pelo desenho da barra.
@@ -153,7 +167,7 @@ pub fn iniciar(barra: isize) {
         // Sem abrir exceção no filtro do Windows: programas com menos permissão que o Prisma não registram ícones aqui.
         conferir(h);
         SetTimer(Some(h), 1, 1000, None);
-        SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, None, Some(apareceu), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+
         // Pede a todos que anunciem o ícone de novo, como quando o Explorer reinicia.
         let _ = SendNotifyMessageW(HWND_BROADCAST, RegisterWindowMessageW(w!("TaskbarCreated")), WPARAM(0), LPARAM(0));
         let mut m = MSG::default();

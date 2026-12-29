@@ -43,12 +43,14 @@ pub struct Ilha {
     fila: std::collections::VecDeque<avisos::Notif>,
     /// Versão nova à mostra: até quando, contando só depois que ela aparece.
     pub versao: Option<Option<Instant>>,
+    /// Com a ilha desligada, onde o aviso está dentro do cartão de mídia aberto.
+    pub vaga: Option<R>,
 }
 
 impl Ilha {
     pub fn nova(sup: Superficie) -> Ilha {
         Ilha { sup, modo: Modo::Nada, aberta: false, aviso: None, dentro: None, fecha_em: Instant::now(),
-            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false, fila: Default::default(), versao: None }
+            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false, fila: Default::default(), versao: None, vaga: None }
     }
     pub fn mostrar_versao(&mut self) { self.versao = Some(None); self.aberta = false; }
     /// Tira da ilha a notificação que está à mostra.
@@ -85,7 +87,9 @@ impl App {
     /// Decide o que mostrar. Chamado pelo relógio de ritmo e quando algo acontece.
     pub fn atualizar_ilha(&mut self) {
         let agora = Instant::now();
-        let dentro = self.mouse.is_some_and(|m| m.0 == 2);
+        // Desligada, os avisos ficam com o cartão de mídia: a ilha não repousa nem se abre.
+        let (fora, no_cartao) = (self.sem_ilha(), self.cartao_midia_aberto());
+        let dentro = self.mouse.is_some_and(|m| m.0 == 2 || no_cartao && m.0 == 1 && self.ilha.vaga.is_some_and(|r| r.contem((m.1, m.2))));
         let (e, (x0, topo), repouso) = (self.esc_ilha(), self.ilha_canto(), self.cfg.op(Op::IlhaRepouso));
         let i = &mut self.ilha;
         if dentro {
@@ -115,16 +119,16 @@ impl App {
         if !codigo { self.wd.x.codigo = None; }
         // Alarmes, timers e respostas a algo que você fez aparecem mesmo com a ilha desligada.
         let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto | Aviso::Codigo | Aviso::App | Aviso::Notif, _))) || self.wd.pergunta.is_some() || versao;
-        let modo = if !(self.cfg.ilha || recado) || !self.livre { Modo::Nada }
+        let modo = if !(self.cfg.ilha || recado || fora && i.aviso.is_some()) || !self.livre { Modo::Nada }
             else if self.wd.pergunta.is_some() { Modo::Pergunta }
             else if versao { Modo::Versao }
-            else if i.aberta && self.m.ativa && !codigo { Modo::Aberta }
+            else if i.aberta && self.m.ativa && !codigo && !fora { Modo::Aberta }
             else if let Some((a, _)) = i.aviso { Modo::Aviso(a) }
-            else if self.m.tocando && repouso != 2 { Modo::Fio }
+            else if self.m.tocando && repouso != 2 && !fora { Modo::Fio }
             else { Modo::Nada };
         if modo == i.modo { return; }
         // Saindo do repouso, fotografa o que está atrás para fazer o vidro.
-        if matches!(i.modo, Modo::Nada | Modo::Fio) && !matches!(modo, Modo::Nada | Modo::Fio) {
+        if !no_cartao && matches!(i.modo, Modo::Nada | Modo::Fio) && !matches!(modo, Modo::Nada | Modo::Fio) {
             i.vidro = vidro::capturar(x0, topo, i.sup.w, i.sup.h).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
         }
         i.modo = modo;
@@ -132,13 +136,17 @@ impl App {
         self.pedir_quadro();
     }
 
-    pub fn desenhar_ilha(&mut self) {
-        let modo = self.ilha.modo;
-        let (lugar, capsula) = (self.cfg.op(Op::IlhaLugar), self.cfg.op(Op::IlhaRepouso) == 1);
+    /// Onde ela fica: 0 a 2 no topo, 3 e 4 nos lados. Desligada, os avisos saem de junto da barra, como o cartão de mídia; 5 é embaixo.
+    fn lugar_ilha(&self) -> u8 {
+        if self.cfg.ilha { return self.cfg.op(Op::IlhaLugar); }
+        match self.lateral() { 1 => 3, 2 => 4, _ if self.no_topo() => 0, _ => 5 }
+    }
+    /// Largura, altura e distância até a borda da tela.
+    pub fn tamanho_modo(&self, modo: Modo) -> (f32, f32, f32) {
+        let capsula = self.cfg.op(Op::IlhaRepouso) == 1;
         // Nos lados ela cresce a partir da borda, e o repouso fica em pé.
-        let lado = lugar >= 3;
-        // `y` é a distância até a borda da tela.
-        let (w, h, y) = match modo {
+        let lado = matches!(self.lugar_ilha(), 3 | 4);
+        match modo {
             Modo::Nada => if lado { (0.0, 60.0, 0.0) } else { (60.0, 0.0, 0.0) },
             Modo::Fio if capsula => if lado { (34.0, 96.0, 7.0) } else { (132.0, 32.0, 7.0) },
             Modo::Fio => if lado { (5.0, 96.0, 0.0) } else { (96.0, 5.0, 0.0) },
@@ -151,9 +159,27 @@ impl App {
             Modo::Versao => (380.0, if atualizar::PARTE.load(Ordering::Relaxed) >= 0 { 84.0 } else { 118.0 + 20.0 * self.nova.as_ref().map_or(0, |n| n.0.resumo.len().min(2)) as f32 }, 7.0),
             // Lives não informam duração: sem a linha do tempo, a ilha fica mais baixa.
             Modo::Aberta => (360.0, if self.m.dur > 0.0 { 142.0 } else { 122.0 } + if self.wd.x.letra.is_empty() { 0.0 } else { 26.0 }, 7.0),
-        };
-        // Entalhe: colada na borda, com os cantos só do outro lado.
-        let (entalhe, estilo) = (self.cfg.op(Op::IlhaForma) == 1, self.cfg.op(Op::IlhaEstilo));
+        }
+    }
+
+    pub fn desenhar_ilha(&mut self) {
+        let modo = self.ilha.modo;
+        let fora = self.sem_ilha();
+        // Com o cartão de mídia aberto, é ele que mostra o aviso.
+        if fora && self.cartao_midia_aberto() {
+            if self.ilha.na_tela {
+                self.ilha.na_tela = false;
+                (self.ilha.w, self.ilha.h) = (Mola { x: 60.0, v: 0.0 }, Mola::default());
+                self.alvos[2].clear();
+                unsafe { let _ = ShowWindow(self.ilha.sup.hwnd, SW_HIDE); }
+            }
+            return;
+        }
+        let (lugar, capsula) = (self.lugar_ilha(), self.cfg.op(Op::IlhaRepouso) == 1);
+        let lado = matches!(lugar, 3 | 4);
+        let (w, h, y) = self.tamanho_modo(modo);
+        // Entalhe: colada na borda, com os cantos só do outro lado. Os avisos do cartão usam o jeito dos painéis.
+        let (entalhe, estilo) = if fora { (false, 0) } else { (self.cfg.op(Op::IlhaForma) == 1, self.cfg.op(Op::IlhaEstilo)) };
         let y = if entalhe { 0.0 } else { y };
         let (n, mv, canto) = (self.passos_mola, self.cfg.op(Op::Movimento), self.ilha_canto());
         let i = &mut self.ilha;
@@ -166,6 +192,7 @@ impl App {
             2 => R::new(LARG - 12.0 - w, y, w, h),
             3 => R::new(y, (ALT - h) / 2.0, w, h),
             4 => R::new(LARG - y - w, (ALT - h) / 2.0, w, h),
+            5 => R::new((LARG - w) / 2.0, ALT - y - h, w, h),
             _ => R::new((LARG - w) / 2.0, y, w, h),
         };
         self.animando |= mexe;
@@ -201,16 +228,7 @@ impl App {
         let a = self.suave("ilha".into(), 1.0);
         if !matches!(modo, Modo::Nada | Modo::Fio) || modo == Modo::Fio && capsula {
             t.recortar_suave(area, raio, a);
-            match modo {
-                Modo::Fio => self.ilha_capsula(&t, r, lado),
-                Modo::Aviso(Aviso::Faixa) => self.ilha_faixa(&t, r),
-                Modo::Aviso(Aviso::Notif) => self.ilha_notif(&t, r),
-                Modo::Aviso(Aviso::Codigo) => self.ilha_codigo(&t, r),
-                Modo::Aviso(x) => self.ilha_aviso(&t, r, x),
-                Modo::Pergunta => self.ilha_pergunta(&t, r),
-                Modo::Versao => self.ilha_versao(&t, r),
-                _ => self.ilha_aberta(&t, r),
-            }
+            if modo == Modo::Fio { self.ilha_capsula(&t, r, lado); } else { self.conteudo_ilha(&t, r, modo); }
             t.soltar();
         }
         t.terminar();
@@ -219,6 +237,19 @@ impl App {
         if !self.ilha.na_tela {
             self.ilha.na_tela = true;
             unsafe { let _ = ShowWindow(self.ilha.sup.hwnd, SW_SHOWNA); }
+        }
+    }
+    /// O que cada aviso mostra, na ilha ou no cartão de mídia.
+    pub fn conteudo_ilha(&mut self, t: &Tela, r: R, modo: Modo) {
+        match modo {
+            Modo::Aviso(Aviso::Faixa) => self.ilha_faixa(t, r),
+            Modo::Aviso(Aviso::Notif) => self.ilha_notif(t, r),
+            Modo::Aviso(Aviso::Codigo) => self.ilha_codigo(t, r),
+            Modo::Aviso(x) => self.ilha_aviso(t, r, x),
+            Modo::Pergunta => self.ilha_pergunta(t, r),
+            Modo::Versao => self.ilha_versao(t, r),
+            Modo::Aberta => self.ilha_aberta(t, r),
+            Modo::Nada | Modo::Fio => {}
         }
     }
     /// Em repouso: só a capa e as ondas, como no iPhone.
@@ -230,6 +261,20 @@ impl App {
     /// Onde a janela da ilha começa, em pixels.
     fn ilha_canto(&self) -> (i32, i32) {
         let (w, h) = (self.ilha.sup.w, self.ilha.sup.h);
+        if self.sem_ilha() {
+            // No meio do cartão de mídia, que se abre em cima da música da barra.
+            let largo = 188.0 * self.esc;
+            let meio = |m: f32, tela: i32| (m * self.esc).clamp(largo, (tela as f32 - largo).max(largo)) as i32;
+            let c = self.centro(&Acao::Musica);
+            let barra = if self.visivel && !self.recolhida { (self.altura_barra() * self.esc) as i32 } else { 0 };
+            let (l, r) = if self.visivel && !self.recolhida { self.lados() } else { (0.0, 0.0) };
+            return match self.lugar_ilha() {
+                3 => ((l * self.esc) as i32, meio(c, self.sh) - h / 2),
+                4 => (self.sw - w - (r * self.esc) as i32, meio(c, self.sh) - h / 2),
+                5 => (meio(c, self.sw) - w / 2, self.sh - barra - h),
+                _ => (meio(c, self.sw) - w / 2, barra),
+            };
+        }
         // A barra em pé e os menus do topo ficam com a borda; no meio, a ilha divide o topo com os menus.
         let (l, r) = if self.visivel && !self.recolhida { self.lados() } else { (0.0, 0.0) };
         let (l, r) = ((l * self.esc) as i32, self.sw - w - (r * self.esc) as i32);

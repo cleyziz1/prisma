@@ -156,7 +156,8 @@ impl Config {
         let c = match self.op(Op::Realce) {
             17 => temas::legivel(temas::cor_do_windows()?, painel),
             18 => temas::legivel(temas::hsl(self.matiz, 0.85, 0.66), painel),
-            i => cor(*temas::CORES.iter().find(|c| c.0 == i).map(|c| &c.1)?, 1.0),
+            // Um destaque quase da cor do fundo (branco no tema claro) sumiria.
+            i => { let c = cor(*temas::CORES.iter().find(|c| c.0 == i).map(|c| &c.1)?, 1.0); if temas::contraste(c, painel) < 1.6 { temas::legivel(c, painel) } else { c } }
         };
         Some((c, temas::tinta_sobre(c)))
     }

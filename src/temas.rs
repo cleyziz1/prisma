@@ -130,7 +130,7 @@ pub fn hsl(h: f32, s: f32, l: f32) -> Cor {
     [canal(0.0), canal(8.0), canal(4.0), 1.0]
 }
 
-fn contraste(a: Cor, b: Cor) -> f32 {
+pub fn contraste(a: Cor, b: Cor) -> f32 {
     let luz = |c: Cor| {
         let g = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
         0.2126 * g(c[0]) + 0.7152 * g(c[1]) + 0.0722 * g(c[2]) + 0.05

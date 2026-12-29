@@ -8,7 +8,7 @@ use widgets::*;
 pub enum Cartao {
     Central, Relogio, Mundo, Calendario, Ano, Sol, Lua, Clima, Ar, Tarefas, Timer, Pomodoro, Cronometro, Alarme, Expediente, Habitos, Nota, Agua, Contador, Pausa,
     Sistema, Processos, Discos, Rede, Mercado, Conversor, Noticias(usize), Recentes, Baixados, Calculadora, Espacos, Agenda, Cadernos, Letra,
-    Notas, Baixando, Atalhos, Dia, Copias, Frase, Prateleira, Pasta, Organiza, Olhada,
+    Notas, Baixando, Atalhos, Dia, Copias, Frase, Prateleira, Pasta, Organiza, Olhada, Midia,
 }
 use Cartao::*;
 impl Cartao {
@@ -16,7 +16,7 @@ impl Cartao {
         match self { Central | Clima | Ar | Sol => CLIMA, Sistema => CPU | GPU, Processos => PROCS, Discos => DISCOS, Rede => REDE | PING | LIGACAO, Recentes => ARQUIVOS, Baixados => ARQUIVOS | BAIXANDO, _ => NADA }
     }
     /// Muda a cada segundo enquanto está aberto.
-    pub fn anda(self) -> bool { matches!(self, Dia | Baixando | Central | Relogio | Mundo | Timer | Pomodoro | Cronometro | Alarme | Expediente | Pausa | Sistema | Letra) }
+    pub fn anda(self) -> bool { matches!(self, Midia | Dia | Baixando | Central | Relogio | Mundo | Timer | Pomodoro | Cronometro | Alarme | Expediente | Pausa | Sistema | Letra) }
     pub fn tamanho(self) -> (f32, f32) {
         match self {
             Central => (880.0, 456.0), Relogio => (280.0, 300.0), Mundo => (300.0, 406.0), Calendario => (300.0, 306.0), Ano => (300.0, 232.0), Sol => (320.0, 236.0), Lua => (300.0, 250.0),
@@ -24,10 +24,10 @@ impl Cartao {
             Alarme => (290.0, 216.0), Expediente => (290.0, 206.0), Habitos => (300.0, 356.0), Nota => (340.0, 330.0), Agua => (290.0, 280.0), Contador => (290.0, 182.0), Pausa => (310.0, 420.0), Copias => (380.0, 500.0), Frase => (320.0, 130.0),
             Sistema => (320.0, 296.0), Processos => (320.0, 326.0), Discos => (320.0, 240.0), Rede => (320.0, 290.0), Mercado => (360.0, 452.0), Conversor => (300.0, 316.0),
             Noticias(_) => (440.0, 452.0), Recentes | Baixados => (380.0, 330.0), Calculadora => (300.0, 506.0), Espacos => (380.0, 496.0), Agenda => (320.0, 500.0), Cadernos => (700.0, 440.0), Letra => (380.0, 360.0),
-            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (640.0, 472.0), Prateleira => (360.0, 420.0), Pasta => (340.0, 356.0), Organiza => (330.0, 412.0), Olhada => (680.0, 520.0), Dia => (350.0, 640.0),
+            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (640.0, 472.0), Prateleira => (360.0, 420.0), Pasta => (340.0, 356.0), Organiza => (330.0, 412.0), Olhada => (680.0, 520.0), Dia => (350.0, 640.0), Midia => (376.0, 668.0),
         }
     }
-    fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos | Notas | Copias | Frase | Pasta) }
+    fn tem_campo(self) -> bool { matches!(self, Midia | Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos | Notas | Copias | Frase | Pasta) }
 }
 
 /// Separa as páginas de um caderno no arquivo.
@@ -114,7 +114,7 @@ impl App {
     pub fn desenhar_cartao(&mut self, t: &Tela, c: R, k: Cartao) {
         let r = c.folga(-18.0);
         match k {
-            Central => self.c_central(t, c), Relogio => self.c_relogio(t, r), Mundo => self.c_mundo(t, r), Calendario => self.c_calendario(t, r), Ano => self.c_ano(t, r), Sol => self.c_sol(t, r),
+            Midia => self.c_midia(t, c), Central => self.c_central(t, c), Relogio => self.c_relogio(t, r), Mundo => self.c_mundo(t, r), Calendario => self.c_calendario(t, r), Ano => self.c_ano(t, r), Sol => self.c_sol(t, r),
             Lua => self.c_lua(t, r), Clima => self.c_clima(t, r, true), Ar => self.c_ar(t, r), Tarefas => self.c_tarefas(t, r), Timer => self.c_timer(t, r), Pomodoro => self.c_pomodoro(t, r),
             Cronometro => {
                 self.titulo(t, r, "Cronômetro");
@@ -230,8 +230,8 @@ impl App {
                 self.titulo(t, r, "Rede");
                 let max = l.hist_rede.iter().copied().fold(50_000.0, f32::max);
                 grafico(t, R::new(r.x, r.y + 34.0, r.w, 70.0), &l.hist_rede, max, self.matiz("velocidade"));
-                let ligada = !l.ip.is_empty();
-                let linhas = [("Download", format!("{}/s", tamanho(l.rede.0))), ("Upload", format!("{}/s", tamanho(l.rede.1))), ("Conexão", if ligada { l.nome_rede } else { "Sem rede".into() }), ("IP local", l.ip), ("Latência", l.ping.map_or("—".into(), |p| format!("{p} ms")))];
+                let ligada = !l.ip.is_empty(); let tem_rede = self.rede.load(Ordering::Relaxed);
+                let linhas = [("Download", format!("{}/s", tamanho(l.rede.0))), ("Upload", format!("{}/s", tamanho(l.rede.1))), ("Conexão", if ligada { l.nome_rede } else { if tem_rede { "…" } else { "Sem rede" }.into() }), ("IP local", l.ip), ("Latência", l.ping.map_or("—".into(), |p| format!("{p} ms")))];
                 self.tabela(t, R::new(r.x, r.y + 116.0, r.w, 0.0), &linhas);
             }
             Mercado => self.c_mercado(t, r),
@@ -368,7 +368,7 @@ impl App {
         if v.is_empty() {
             let m = area.y + area.h / 2.0;
             match avisos::FALTA.load(Ordering::Relaxed) {
-                0 => { t.icone("\u{EA8F}", R::new(area.x, m - 34.0, area.w, 30.0), 22.0, SUAVE); self.aviso(t, R::new(r.x, m + 2.0, r.w, 24.0), if silencio { "Nada novo. A ilha está em silêncio." } else { "Nenhuma notificação nova" }); }
+                0 => { t.icone("\u{EA8F}", R::new(area.x, m - 34.0, area.w, 30.0), 22.0, SUAVE); self.aviso(t, R::new(r.x, m + 2.0, r.w, 24.0), if silencio { "Nada novo. Os avisos estão em silêncio." } else { "Nenhuma notificação nova" }); }
                 f => {
                     self.aviso(t, R::new(r.x, m - 40.0, r.w, 24.0), if f == 1 { "As notificações estão desligadas no Windows" } else { "O Windows não deixou ler as notificações" });
                     self.faz(t, R::new(r.x + r.w / 2.0 - 80.0, m - 4.0, 160.0, 34.0), "Abrir no Windows", true, "avisos_liga", f as i32);
@@ -829,7 +829,8 @@ impl App {
         self.wd.campo = if c == Nota { self.wd.p.s("nota") } else if c == Frase { self.wd.p.s("frase") } else { String::new() };
         if c == Notas { self.nt.guardar(true); self.nt.aberta = None; self.nt.foco = notas::Foco::Texto; self.nt.busca.clear(); let n = self.wd.p.s("nota"); self.nt.ler(&n); }
         (self.wd.mes, self.wd.erro) = (0, false);
-        if c == Agenda { self.wd.x.dia = Data::hoje().dias(); }
+        if c == Midia { self.wd.x.rola_midia = 0.0; self.ver_prateleira(); self.wd.x.nao_vistos = 0; avisos::ler(); self.pedir(0); }
+        if matches!(c, Agenda | Midia) { self.wd.x.dia = Data::hoje().dias(); }
         if c == Dia { (self.wd.x.nao_vistos, self.wd.x.rola_avisos) = (0, 0.0); avisos::ler(); self.pedir(0); }
         if c == Cadernos { self.abrir_pagina(); }
         if c == Copias { self.wd.x.rola_copias = 0.0; }
@@ -884,7 +885,7 @@ impl App {
                 return self.pedir_quadro();
             }
             Central | Tarefas => { let mut v = self.wd.p.tarefas(); v.push(nova_tarefa(&s)); self.wd.p.por_tarefas(&v); }
-            Agenda => {
+            Agenda | Midia => {
                 // O dia escolhido no calendário vale quando a frase não diz outro.
                 let (hoje, h) = (Data::hoje(), agora());
                 let l = agenda::entender(&s, Data::de_dias(self.wd.x.dia), hoje, h.wHour as i32 * 60 + h.wMinute as i32);
@@ -962,6 +963,7 @@ impl App {
     pub fn fazer(&mut self, cmd: &'static str, n: i32) {
         if cmd == "esp_criar" { self.fechar_painel(); return self.executar(Acao::Launcher(3)); }
         if cmd == "tema_grupo" { self.lanc.grupo_tema = Some(n as usize % temas::GRUPOS.len()); return self.pedir_quadro(); }
+        if cmd.starts_with("mid_") { return self.fazer_midia(cmd, n); }
         if cmd.starts_with("prat_") { return self.fazer_prateleira(cmd, n); }
         if cmd.starts_with("pasta_") { return self.fazer_pasta(cmd, n); }
         if cmd.starts_with("org_") { return self.fazer_organiza(cmd); }
@@ -1097,4 +1099,4 @@ impl App {
     }
 }
 
-fn data_longa() -> String { let d = Data::hoje(); format!("{}, {} de {}", { let s = SEMANA[d.semana()]; if matches!(d.semana(), 1..=5) { format!("{s}-feira") } else { s.into() } }, d.d, MESES[d.m as usize - 1]) }
+pub fn data_longa() -> String { let d = Data::hoje(); format!("{}, {} de {}", { let s = SEMANA[d.semana()]; if matches!(d.semana(), 1..=5) { format!("{s}-feira") } else { s.into() } }, d.d, MESES[d.m as usize - 1]) }

@@ -10,6 +10,7 @@ mod bandeja;
 mod busca;
 mod calc;
 mod amostras;
+mod cartao_midia;
 mod cartoes;
 mod comandos;
 mod lateral;
@@ -290,7 +291,7 @@ impl App {
         let w_apps = self.suave("apps".into(), 8.0 + passo * (botoes + vista.len()) as f32 + 11.0);
         let l_tit = t.medir(&self.m.titulo, Fonte::Forte, 12.5, 130.0).0;
         let l_art = t.medir(&self.m.artista, Fonte::Normal, 12.0, 90.0).0;
-        let w_mus = self.suave("musica".into(), if self.m.ativa && ver_musica && compacta { 38.0 } else if self.m.ativa && ver_musica { 74.0 + l_tit + l_art + if l_art > 0.0 { 6.0 } else { 0.0 } } else { 0.0 });
+        let w_mus = self.suave("musica".into(), if self.m.ativa && ver_musica && compacta { 38.0 } else if self.m.ativa && ver_musica { 74.0 + l_tit + l_art + if l_art > 0.0 { 6.0 } else { 0.0 } } else if ver_musica && self.sem_ilha() { 38.0 } else { 0.0 });
         let w_est = 12.0 + 30.0 + 28.0 * 2.0 + l_bat + if self.som.chamada.is_some() { 32.0 } else { 0.0 };
         let w_rel = if compacta { 28.0 + l_hora } else { 36.0 + l_hora + l_data };
         let baixa = self.wd.l.baixando.first().cloned().filter(|_| self.cfg.op(Op::Downloads) == 1);
@@ -440,7 +441,7 @@ impl App {
             self.botao(0, R::new(x, y, w_mus, PILULA), canto, cor(0, 0.0), cor(0xFFFFFF, 0.08), Acao::Musica);
             let c = R::new(x + 6.0, cy - 13.0, 26.0, 26.0);
             self.capa_em(&t, c, 13.0);
-            if !compacta {
+            if !compacta && self.m.ativa {
             t.texto(&self.m.titulo, R::new(x + 40.0, y, l_tit + 1.0, PILULA), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
             t.texto(&self.m.artista, R::new(x + 46.0 + l_tit, y, l_art + 1.0, PILULA), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
             self.ondas(&t, x + w_mus - 28.0, cy);
@@ -618,7 +619,7 @@ impl App {
         if !self.m.ativa || self.cfg.op(Op::Video) == 0 { video::esquecer(); if self.do_video { self.m.capa = None; } self.do_video = false; return false; }
         // A mídia acabou de ser lida e trouxe a capa de verdade.
         if self.m.capa.is_some() && !self.do_video { video::pedir("", "", 0); return false; }
-        let perto = self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Musica) || matches!(self.ilha.modo, ilha::Modo::Aberta | ilha::Modo::Aviso(Aviso::Faixa));
+        let perto = self.vendo_musica() || matches!(self.ilha.modo, ilha::Modo::Aberta | ilha::Modo::Aviso(Aviso::Faixa));
         let na_barra = self.visivel && !self.recolhida && self.cfg.op(Op::MostraMusica) == 1;
         video::pedir(&self.m.titulo, &self.m.app, if !self.m.tocando { 0 } else if perto { 2 } else { na_barra as u8 });
         let Some(q) = video::quadro(&self.m.titulo) else { self.do_video = false; return false };
@@ -1144,7 +1145,7 @@ impl App {
             }
             Acao::ApagarAviso(id) => { avisos::apagar(id); self.pedir(1); }
             Acao::App(i) => self.clicar_app(i),
-            Acao::Musica => self.abrir_painel(Tipo::Musica, centro),
+            Acao::Musica => self.abrir_painel(if self.sem_ilha() { Tipo::Cartao(cartoes::Cartao::Midia) } else { Tipo::Musica }, centro),
             Acao::Rapido => self.abrir_painel(Tipo::Rapido, centro),
             Acao::Bandeja => self.abrir_painel(Tipo::Bandeja, centro),
             Acao::NaBandeja(dono, id) => self.clicar_bandeja(dono, id, false),
@@ -1211,8 +1212,16 @@ impl App {
             Acao::Baixando => self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Baixando), centro),
             Acao::Ilha if self.ilha.modo == ilha::Modo::Aviso(Aviso::Codigo) => self.copiar_codigo(),
             Acao::Ilha if self.ilha.modo == ilha::Modo::Aviso(Aviso::Notif) => if let Some(n) = self.ilha.soltar_notif() { avisos::abrir(&n); self.atualizar_ilha(); },
+            Acao::Ilha if self.sem_ilha() => if !self.cartao_midia_aberto() { let c = self.centro(&Acao::Musica); self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Midia), c); },
             Acao::Ilha => self.abrir_ilha(Duration::from_secs(3)),
-            Acao::LigarIlha => { self.cfg.ilha = !self.cfg.ilha; self.cfg.salvar(); self.atualizar_ilha(); }
+            Acao::LigarIlha => {
+                self.cfg.ilha = !self.cfg.ilha;
+                self.cfg.salvar();
+                // Cada jeito tem o seu lugar na tela: recomeça do zero.
+                (self.ilha.modo, self.ilha.vaga) = (ilha::Modo::Nada, None);
+                self.atualizar_ilha();
+                self.pedir_quadro();
+            }
             Acao::Chamada => self.abrir_painel(Tipo::Chamada, centro_painel),
             Acao::AbrirSecao(s) => self.abrir_secao(s),
             Acao::VerAjuste(s, nome) => self.ver_ajuste(s, nome),
@@ -1334,7 +1343,7 @@ impl App {
     /// O mouse parou na música da barra: o painel dela sobe, sem tirar o foco do que está em uso.
     fn subir_musica(&mut self) {
         let em_cima = self.mouse.is_some_and(|m| m.0 == 0) && self.sob == Some((0, Acao::Musica));
-        if !em_cima || self.apertado.is_some() || self.painel.is_some() || self.lanc_por_cima() || !self.m.ativa || self.recolhida { return; }
+        if !em_cima || self.apertado.is_some() || self.painel.is_some() || self.lanc_por_cima() || !(self.m.ativa || self.sem_ilha()) || self.recolhida { return; }
         self.vem_do_mouse = true;
         self.executar(Acao::Musica);
         self.vem_do_mouse = false;
@@ -1369,7 +1378,8 @@ impl App {
                     self.voltar_central();
                     self.tique();
                     if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Chamada) { self.pedir(1); }
-                    if self.por_video() { self.pedir(0); if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Musica) { self.pedir(1); } }
+                    if self.por_video() { self.pedir(0); if self.vendo_musica() { self.pedir(1); } }
+                    if self.ilha.modo == ilha::Modo::Versao && self.cartao_midia_aberto() { self.pedir(1); }
                     if atualizar::PARTE.load(Ordering::Relaxed) >= 0 { self.pedir(0); self.pedir(2); if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Versao) { self.pedir(1); } }
                     if self.m.tocando {
                         if self.tem("letra") && !self.wd.x.letra.is_empty() { self.conferir_widgets(); }
@@ -1538,6 +1548,7 @@ impl App {
                 if j == 1 && self.cartao_aberto() == Some(cartoes::Cartao::Copias) { self.wd.x.rola_copias = (self.wd.x.rola_copias - passos * 72.0).max(0.0); self.pedir(1); return true; }
                 if j == 1 && self.cartao_aberto() == Some(cartoes::Cartao::Prateleira) { self.wd.x.rola_prat = (self.wd.x.rola_prat - passos * 72.0).max(0.0); self.pedir(1); return true; }
                 if j == 1 && self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Chamada) && self.sobra_som() > 0.0 { self.wd.x.rola_som = (self.wd.x.rola_som - passos * 40.0).clamp(0.0, self.sobra_som()); self.pedir(1); return true; }
+                if j == 1 && self.cartao_aberto() == Some(cartoes::Cartao::Midia) { self.wd.x.rola_midia = (self.wd.x.rola_midia - passos * 66.0).max(0.0); self.pedir(1); return true; }
                 if j == 1 && self.cartao_aberto() == Some(cartoes::Cartao::Dia) { self.wd.x.rola_avisos = (self.wd.x.rola_avisos - passos * 58.0).max(0.0); self.pedir(1); return true; }
                 // Sobre um aplicativo, muda só o volume dele.
                 if j == 0 && self.cfg.op(Op::VolumeApp) == 1 && let Some((0, mx, my)) = self.mouse && let Some(Acao::App(i)) = self.alvo(0, mx, my) && let Some(g) = self.grupos.get(i) && !g.janelas.is_empty() {
@@ -1589,13 +1600,13 @@ impl App {
         match c {
             Carta::Recado(g, s) => self.recado(g, &s, false),
             Carta::Nova(n, pedido) => self.chegou_versao(n, pedido),
-            Carta::Trocado(exe) => if atualizar::reabrir(&exe) { self.executar(Acao::Sair); } else { self.recado("\u{E783}", "A versão nova não abriu; a anterior continua", false); atualizar::PARTE.store(-1, Ordering::Relaxed); },
+            Carta::Trocado(exe) => if atualizar::reabrir(&exe) { SAIDA.store(CONTINUA, Ordering::Relaxed); self.executar(Acao::Sair); } else { self.recado("\u{E783}", "A versão nova não abriu; a anterior continua", false); atualizar::PARTE.store(-1, Ordering::Relaxed); },
             Carta::NaoTrocou(e) => { atualizar::PARTE.store(-1, Ordering::Relaxed); self.ilha.versao = None; self.pedir(0); self.pedir(1); self.recado("\u{E783}", e, false); }
             Carta::Notif(n) => self.notificar(n),
             Carta::Organizou(v, volta, total) => self.organizou(v, volta, total),
             Carta::Olhada(o) => self.chegou_olhada(*o),
             Carta::Avisos(novas) => {
-                let aberto = self.cartao_aberto() == Some(cartoes::Cartao::Dia);
+                let aberto = matches!(self.cartao_aberto(), Some(cartoes::Cartao::Dia | cartoes::Cartao::Midia));
                 let total = avisos::LISTA.lock().unwrap().len();
                 self.wd.x.nao_vistos = if aberto { 0 } else { (self.wd.x.nao_vistos + novas).min(total) };
                 self.pedir(0);
@@ -1645,11 +1656,18 @@ unsafe extern "system" fn janela(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
     if msg == prateleira::WM_LEVAR { prateleira::levar(h); return LRESULT(0); }
     // O PC está desligando: a partir daqui os programas fecham e a sessão guardada não muda mais.
     if msg == WM_QUERYENDSESSION { APP.with(|a| if let Ok(mut a) = a.try_borrow_mut() && let Some(a) = a.as_mut() { a.esp.fim = true; a.wd.p.salvar(); a.nt.guardar(false); }); return LRESULT(1); }
-    if msg == WM_CLOSE || msg == WM_ENDSESSION {
-        sistema::mostrar_original();
+    if msg == WM_ENDSESSION {
+        // Com wParam zero o desligamento foi cancelado, e o Prisma continua.
+        if wp.0 == 0 { APP.with(|a| if let Ok(mut a) = a.try_borrow_mut() && let Some(a) = a.as_mut() { a.esp.fim = false; }); return LRESULT(0); }
+        // Daqui até o próximo início ninguém esconde a barra do Windows: ela mesma se recolhe, e o Prisma desfaz isso ao abrir.
+        if sistema::ESCONDIDA.load(Ordering::Relaxed) && config::inicia_com_windows() && sistema::recolher_nativa(true) {
+            APP.with(|a| if let Ok(mut a) = a.try_borrow_mut() && let Some(a) = a.as_mut() { a.wd.p.por("nativa_recolhida", 1); a.wd.p.salvar(); });
+        }
+        SAIDA.store(CONTINUA, Ordering::Relaxed);
         unsafe { PostQuitMessage(0) };
         return LRESULT(0);
     }
+    if msg == WM_CLOSE { unsafe { PostQuitMessage(0) }; return LRESULT(0); }
     // Mensagens que chegam no meio de outra (reentrância) seguem o caminho padrão.
     let tratou = APP.with(|a| a.try_borrow_mut().is_ok_and(|mut a| a.as_mut().is_some_and(|a| a.mensagem(h, msg, wp, lp))));
     // Libera aqui, mesmo que a mensagem tenha chegado no meio de outra: senão as animações parariam.
@@ -1659,9 +1677,13 @@ unsafe extern "system" fn janela(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
 
 unsafe extern "system" fn vazia(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT { unsafe { DefWindowProcW(h, msg, wp, lp) } }
 
+/// Como o Prisma saiu. Com `CONTINUA` a barra do Windows não volta: uma versão nova já vai abrir, ou a sessão acabou.
+static SAIDA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+const CONTINUA: u32 = 77;
+
 /// Devolve a barra, a área das janelas e as animações do Windows como estavam.
 fn devolver(anim: bool) {
-    sistema::mostrar_original();
+    if SAIDA.load(Ordering::Relaxed) != CONTINUA { sistema::mostrar_original(); }
     let r = sistema::area_util();
     // O que a configuração diz que o Prisma reservava; mais que uma barra é de outro programa.
     let (c, sw) = (Config::ler(), sistema::tela().0);
@@ -1671,12 +1693,23 @@ fn devolver(anim: bool) {
     animacao::do_windows(Some(anim));
 }
 
-/// Processo auxiliar: se o Prisma cair, devolve tudo ao Windows.
+/// Este código de saída é de uma falha? Fechar pelo Gerenciador de Tarefas não é.
+fn caiu(codigo: u32) -> bool { codigo >= 0xC000_0000 && codigo < 0xD000_0000 || codigo == 101 }
+fn aberto() -> bool { unsafe { FindWindowW(w!("PrismaBarra"), None) }.is_ok_and(|h| !h.is_invalid()) }
+/// Processo auxiliar: se o Prisma sair, devolve tudo ao Windows; se cair, abre de novo.
 fn vigiar(pid: u32, anim: bool) {
+    let (inicio, mut codigo) = (Instant::now(), 0u32);
     unsafe {
-        if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) { WaitForSingleObject(p, INFINITE); }
+        if let Ok(p) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) { WaitForSingleObject(p, INFINITE); let _ = GetExitCodeProcess(p, &mut codigo); }
     }
+    if codigo == CONTINUA {
+        // A próxima versão assume a barra. Se ela não aparecer, a do Windows volta.
+        for _ in 0..300 { if aberto() { return; } std::thread::sleep(Duration::from_millis(100)); }
+    }
+    if aberto() { return; }
     devolver(anim);
+    // Caindo logo depois de abrir, tentar de novo só repetiria a falha.
+    if caiu(codigo) && inicio.elapsed() > Duration::from_secs(30) && let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).spawn(); }
 }
 
 fn main() -> Result<()> {
@@ -1714,6 +1747,11 @@ fn main() -> Result<()> {
         }
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(vazia), lpszClassName: w!("PrismaVitrine"), ..Default::default() });
     }
+    // Quem devolve a barra do Windows entra antes de ela sumir.
+    let anim_windows = animacao::do_windows(None);
+    if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).args(["--vigia", &std::process::id().to_string(), if anim_windows { "1" } else { "0" }]).spawn(); }
+    if Config::ler().op(Op::Barra) != 3 { sistema::esconder_original(); }
+    bandeja::vigiar_nativa();
     let esc = unsafe { GetDpiForSystem() } as f32 / 96.0;
     let sw = unsafe { GetSystemMetrics(SM_CXSCREEN) };
     let barra = Superficie::nova(CLASSE, false, sw, (ALTURA * esc) as i32)?;
@@ -1742,8 +1780,6 @@ fn main() -> Result<()> {
             std::thread::sleep(Duration::from_millis(1300));
         }
     });
-    let anim_windows = animacao::do_windows(None);
-    if let Ok(exe) = std::env::current_exe() { let _ = std::process::Command::new(exe).args(["--vigia", &std::process::id().to_string(), if anim_windows { "1" } else { "0" }]).spawn(); }
     let lanc = Lancador::novo(Superficie::nova("PrismaLauncher", true, 10, 10)?);
     let troca = Trocador::novo(Superficie::nova("PrismaTroca", false, 10, 10)?, animacao::vitrine()?);
     let carregador = apps::Icones::iniciar(move || unsafe { let _ = PostMessageW(Some(HWND(alvo as *mut _)), WM_APPS, WPARAM(0), LPARAM(0)); });
@@ -1762,6 +1798,8 @@ fn main() -> Result<()> {
     iniciar_ritmo(alvo);
     avisos::iniciar(move || unsafe { let _ = PostMessageW(Some(HWND(alvo as *mut _)), WM_CODIGO, WPARAM(0), LPARAM(0)); });
     animacao::iniciar();
+    let mut wd = wd;
+    if wd.p.n("nativa_recolhida", 0) == 1 && sistema::recolher_nativa(false) { wd.p.tirar("nativa_recolhida"); wd.p.salvar(); }
     let mut nt = notas::Notas::nova();
     nt.ler(&wd.p.s("nota"));
 
@@ -1802,5 +1840,6 @@ fn main() -> Result<()> {
     if let Some(a) = &mut app { a.wd.p.salvar(); a.nt.guardar(true); }
     unsafe { let _ = DestroyWindow(hwnd); }
     drop(app);
+    if SAIDA.load(Ordering::Relaxed) == CONTINUA { std::process::exit(CONTINUA as i32); }
     Ok(())
 }

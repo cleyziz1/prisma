@@ -48,7 +48,7 @@ impl App {
         let curto = |b: &widgets::Bloco| !b.texto.is_empty() && b.texto.chars().count() <= 6;
         let h_bloco = |b: &widgets::Bloco| if curto(b) { 42.0 } else { 32.0 };
         let mut altos = [
-            8.0 + passo * (botoes.len() + vista.len()) as f32 + 11.0, if self.m.ativa && mostra(Op::MostraMusica) { PILULA } else { 0.0 }, 0.0, if baixa.is_some() { if compacta { 40.0 } else { 52.0 } } else { 0.0 },
+            8.0 + passo * (botoes.len() + vista.len()) as f32 + 11.0, if (self.m.ativa || self.sem_ilha()) && mostra(Op::MostraMusica) { PILULA } else { 0.0 }, 0.0, if baixa.is_some() { if compacta { 40.0 } else { 52.0 } } else { 0.0 },
             if mostra(Op::MostraEstado) { 8.0 + 28.0 * (3 + self.bat.is_some() as usize + chamada as usize) as f32 } else { 0.0 }, if mostra(Op::MostraRelogio) { if compacta { 44.0 } else { 58.0 } } else { 0.0 },
             if self.nova.is_some() { PILULA } else { 0.0 }, if avisos > 0 { 12.0 + 27.0 * pilha.len() as f32 - 3.0 } else { 0.0 }];
         // Os widgets ficam com o que sobra: os últimos saem primeiro.

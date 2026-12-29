@@ -23,7 +23,7 @@ fn ordem(v: &[Copia], busca: &str) -> Vec<usize> {
 }
 
 impl App {
-    pub fn copia_nova(&mut self, s: String) { guardar(&mut self.wd.x.copias, s); if self.cartao_aberto() == Some(cartoes::Cartao::Copias) { self.pedir(1); } }
+    pub fn copia_nova(&mut self, s: String) { guardar(&mut self.wd.x.copias, s); if matches!(self.cartao_aberto(), Some(cartoes::Cartao::Copias | cartoes::Cartao::Midia)) { self.pedir(1); } }
 
     pub fn c_copias(&mut self, t: &Tela, r: R) {
         self.titulo(t, r, "Copiados");

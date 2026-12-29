@@ -186,7 +186,7 @@ pub fn parar_alarme() { unsafe { let _ = windows::Win32::Media::Audio::PlaySound
 
 /// O que os cartões de cadernos, agenda e letra e o código recebido precisam lembrar.
 #[derive(Default)]
-pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apagar: Option<(bool, i32)>, pub dia: i32, pub codigo: Option<String>, pub codigo_de: avisos::Notif, pub copias: Vec<copias::Copia>, pub rola_copias: f32, pub prat: Vec<(String, bool)>, pub rola_prat: f32, pub rola_som: f32, pub letra: Vec<(f64, String)>, pub nao_vistos: usize, pub rola_avisos: f32,
+pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apagar: Option<(bool, i32)>, pub dia: i32, pub codigo: Option<String>, pub codigo_de: avisos::Notif, pub copias: Vec<copias::Copia>, pub rola_copias: f32, pub prat: Vec<(String, bool)>, pub rola_prat: f32, pub rola_som: f32, pub letra: Vec<(f64, String)>, pub nao_vistos: usize, pub rola_avisos: f32, pub rola_midia: f32, pub aba_midia: usize,
     /// Grupo da barra aberto, se está em edição, o programa que vai entrar em um; o texto a arrumar; e os downloads soltos.
     pub pasta: String, pub pasta_edita: bool, pub pasta_de: Option<pastas::Membro>, pub arruma: String, pub organiza: Vec<(std::path::PathBuf, usize)>, pub livre_ate: Option<Instant> }
 
@@ -431,9 +431,9 @@ impl App {
             "disco" => l.discos.iter().find(|d| d.0 == 'C').map_or_else(espera, |d| { let v = 1.0 - d.1 as f32 / d.2.max(1) as f32; Bloco { alerta: v >= 0.9, ..anel(v, tamanho(d.1 as f64), "livres") } }),
             "discos" => ic(tamanho(l.discos.iter().map(|d| d.1 as f64).sum()), "livres"),
             "velocidade" => Bloco { peca: Peca::Nenhuma, minimo: "↓ 000 KB/s", texto: format!("↓ {}/s", tamanho(l.rede.0)), sub: format!("↑ {}/s", tamanho(l.rede.1)), ..Default::default() },
-            "conexao" => ic(if l.nome_rede.is_empty() { "Sem rede".into() } else { cortar(&l.nome_rede, 20) }, ""),
+            "conexao" => ic(if l.nome_rede.is_empty() { if self.rede.load(Ordering::Relaxed) { "…" } else { "Sem rede" }.into() } else { cortar(&l.nome_rede, 20) }, ""),
             "ping" => l.ping.map_or_else(|| Bloco { alerta: true, ..ic("sem resposta".into(), "") }, |v| Bloco { alerta: v > 200, minimo: "00 ms", ..ic(format!("{v} ms"), "") }),
-            "ip" => ic(if l.ip.is_empty() { "Sem rede".into() } else { l.ip.clone() }, ""),
+            "ip" => ic(if l.ip.is_empty() { if self.rede.load(Ordering::Relaxed) { "…" } else { "Sem rede" }.into() } else { l.ip.clone() }, ""),
             "bateria" => self.bat.map_or_else(|| ic("sem bateria".into(), ""), |(b, tomada)| Bloco { alerta: b <= 20 && !tomada, ligado: tomada, minimo: "00%", ..anel(b as f32 / 100.0, format!("{b}%"), if tomada { "na tomada" } else { "" }) }),
             "ligado" => ic(duracao(unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } / 60_000), "ligado"),
 

@@ -157,7 +157,8 @@ impl App {
     /// A novidade chega pela ilha, como uma notificação, com os botões de instalar.
     pub fn mostrar_versao(&mut self) {
         if self.nova.is_none() { return; }
-        self.fechar_painel();
+        // Aberto e fazendo as vezes da ilha, o cartão de mídia mostra o aviso nele mesmo.
+        if !self.cartao_midia_aberto() { self.fechar_painel(); }
         self.ilha.mostrar_versao();
         self.atualizar_ilha();
     }

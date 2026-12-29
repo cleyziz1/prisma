@@ -224,7 +224,7 @@ pub fn remover(l: &Lugares, eu: &Path, guardar: bool, v: &Vista) -> std::result:
         let _ = std::fs::remove_file(eu.with_extension("cfg"));
         if pasta.join(NOTAS).is_dir() { std::fs::remove_dir_all(pasta.join(NOTAS)).map_err(|x| f!("Não deu para apagar as notas: {x}", "Couldn't delete the notes: {x}"))?; }
     }
-    for x in ["novo", "antigo"] { let _ = std::fs::remove_file(eu.with_extension(x)); }
+    for x in atualizar::antigos(eu).into_iter().chain([eu.with_extension("novo")]) { let _ = std::fs::remove_file(x); }
     passo(v, 0.8, "Tirando o programa");
     limpar_removidos();
     // A pasta temporária pode estar em outro disco; as seguintes ficam no mesmo do programa.

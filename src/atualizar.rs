@@ -91,14 +91,30 @@ fn baixar(n: &Nova, exe: &Path) -> std::result::Result<(), &'static str> {
     let b = fontes::baixar_vendo(&n.url, MAXIMO, &|tem| PARTE.store((tem * 100 / total).min(100) as i32, Ordering::Relaxed)).ok_or("O download falhou")?;
     if (n.tamanho > 0 && b.len() != n.tamanho) || !b.starts_with(b"MZ") || sha256(&b) != n.sha { return Err("O arquivo baixado veio com defeito"); }
     PARTE.store(101, Ordering::Relaxed);
-    let (novo, antigo) = (exe.with_extension("novo"), exe.with_extension("antigo"));
-    std::fs::write(&novo, &b).map_err(|_| "Sem permissão para gravar na pasta do Prisma")?;
-    let _ = std::fs::remove_file(&antigo);
-    // Um programa aberto não pode ser apagado, mas pode mudar de nome.
-    if std::fs::rename(exe, &antigo).is_err() { let _ = std::fs::remove_file(&novo); return Err("Não deu para trocar o programa"); }
-    if std::fs::rename(&novo, exe).is_err() { let _ = std::fs::rename(&antigo, exe); return Err("Não deu para trocar o programa"); }
-    Ok(())
+    if trocar(&b, exe).is_ok() { return Ok(()); }
+    // A pasta não deixa trocar: o mesmo arquivo, já conferido, instala na pasta de programas da pessoa e leva os ajustes.
+    let inst = std::env::temp_dir().join("Instalar-Prisma.exe");
+    if std::fs::write(&inst, &b).is_ok() && std::process::Command::new(&inst).spawn().is_ok() { return Err("Esta pasta não deixa atualizar. Siga pelo instalador"); }
+    Err("Não deu para trocar o programa. Reinicie o PC e tente de novo")
 }
+/// Põe o programa novo no lugar. Antivírus e sincronização seguram o arquivo por um instante, então insiste um pouco.
+fn trocar(b: &[u8], exe: &Path) -> std::io::Result<()> {
+    let insistir = |de: &Path, para: &Path| {
+        let mut r = std::fs::rename(de, para);
+        for _ in 0..12 { if !r.as_ref().is_err_and(|e| matches!(e.raw_os_error(), Some(5 | 32 | 33))) { break; } std::thread::sleep(Duration::from_millis(250)); r = std::fs::rename(de, para); }
+        r
+    };
+    let novo = exe.with_extension("novo");
+    std::fs::write(&novo, b)?;
+    // A sobra da atualização anterior pode ainda estar aberta: aí o nome dela não serve.
+    let antigo = antigos(exe).into_iter().find(|a| { let _ = std::fs::remove_file(a); !a.exists() }).ok_or(std::io::ErrorKind::AlreadyExists)?;
+    // Um programa aberto não pode ser apagado, mas pode mudar de nome. Se ele já não está ali, basta pôr o novo.
+    let r = if exe.exists() { insistir(exe, &antigo) } else { Ok(()) }.and_then(|_| insistir(&novo, exe).inspect_err(|_| { let _ = std::fs::rename(&antigo, exe); }));
+    if r.is_err() { let _ = std::fs::remove_file(&novo); }
+    r
+}
+/// Os nomes que o programa anterior pode ter ganhado.
+pub fn antigos(exe: &Path) -> Vec<PathBuf> { ["antigo", "antigo2", "antigo3", "antigo4"].iter().map(|x| exe.with_extension(x)).collect() }
 /// Baixa, confere e troca o arquivo; no fim avisa a barra para abrir a versão nova.
 pub fn instalar(n: Nova) {
     let Ok(exe) = std::env::current_exe() else { return };
@@ -117,8 +133,8 @@ pub fn reabrir(exe: &PathBuf, estado: String) -> bool {
         let _ = espera.recv_timeout(Duration::from_secs(4));
         return true;
     }
-    let antigo = exe.with_extension("antigo");
-    if antigo.exists() { let _ = std::fs::remove_file(exe); let _ = std::fs::rename(&antigo, exe); }
+    // O que acabou de sair é o que foi escrito por último.
+    if let Some(antigo) = antigos(exe).into_iter().filter(|a| a.exists()).max_by_key(|a| std::fs::metadata(a).and_then(|m| m.modified()).ok()) { let _ = std::fs::remove_file(exe); let _ = std::fs::rename(&antigo, exe); }
     false
 }
 /// Na versão nova: espera a anterior sair e devolver a barra ao Windows.
@@ -136,7 +152,7 @@ pub fn limpar(contar: bool) {
         let Ok(exe) = std::env::current_exe() else { return };
         instalar::anotar_versao(&exe);
         let _ = std::fs::remove_file(exe.with_extension("novo"));
-        for _ in 0..10 { let a = exe.with_extension("antigo"); if !a.exists() || std::fs::remove_file(a).is_ok() { break; } std::thread::sleep(Duration::from_secs(1)); }
+        for _ in 0..10 { if antigos(&exe).iter().filter(|a| a.exists() && std::fs::remove_file(a).is_err()).count() == 0 { break; } std::thread::sleep(Duration::from_secs(1)); }
         if contar { std::thread::sleep(Duration::from_secs(3)); enviar(Carta::Recado("\u{E73E}", f!("Prisma atualizado para {ATUAL}", "Prisma updated to {ATUAL}"))); }
     });
 }
@@ -274,6 +290,35 @@ mod testes {
         assert_eq!(baixar(&n, &exe), Ok(()));
         assert_eq!(std::fs::read(&exe).unwrap().len(), 5552640);
         assert_eq!(std::fs::read(exe.with_extension("antigo")).unwrap(), b"velho");
+        let _ = std::fs::remove_dir_all(d);
+    }
+    #[test]
+    fn troca_com_estorvo() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("prisma-estorvo-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (exe, sobra) = (d.join("prisma.exe"), d.join("prisma.antigo"));
+        // A sobra da atualização anterior está presa por outro programa.
+        for a in [&exe, &sobra] { std::fs::write(a, "velho").unwrap(); }
+        let presa = std::fs::OpenOptions::new().read(true).share_mode(1).open(&sobra).unwrap();
+        trocar(b"um", &exe).unwrap();
+        assert!(std::fs::read(&exe).unwrap() == b"um" && d.join("prisma.antigo2").exists());
+        drop(presa);
+        // Um antivírus lê o programa por um instante.
+        let lendo = std::fs::OpenOptions::new().read(true).share_mode(1).open(&exe).unwrap();
+        let solta = std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(600)); drop(lendo); });
+        trocar(b"dois", &exe).unwrap();
+        solta.join().unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"dois");
+        // O programa sumiu da pasta.
+        std::fs::remove_file(&exe).unwrap();
+        trocar(b"tres", &exe).unwrap();
+        assert_eq!(std::fs::read(&exe).unwrap(), b"tres");
+        // Preso de vez: avisa, e o programa de antes continua inteiro.
+        let lendo = std::fs::OpenOptions::new().read(true).share_mode(1).open(&exe).unwrap();
+        assert!(trocar(b"quatro", &exe).is_err() && !d.join("prisma.novo").exists());
+        drop(lendo);
+        assert_eq!(std::fs::read(&exe).unwrap(), b"tres");
         let _ = std::fs::remove_dir_all(d);
     }
 }

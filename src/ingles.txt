@@ -10,8 +10,8 @@ Você já tem a versão mais nova¦You already have the latest version
 Sem resposta do GitHub¦No answer from GitHub
 O download falhou¦The download failed
 O arquivo baixado veio com defeito¦The downloaded file is damaged
-Sem permissão para gravar na pasta do Prisma¦No permission to write to the Prisma folder
-Não deu para trocar o programa¦Couldn't replace the program
+Esta pasta não deixa atualizar. Siga pelo instalador¦This folder doesn't allow updates. Continue in the installer
+Não deu para trocar o programa. Reinicie o PC e tente de novo¦Couldn't replace the program. Restart your PC and try again
 Versão nova disponível¦New version available
 Instalando¦Installing
 Baixando¦Downloading

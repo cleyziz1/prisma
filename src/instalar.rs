@@ -187,29 +187,55 @@ pub fn anotar_versao(exe: &Path) {
     if igual(&l.exe(), exe) && ler_texto(&l.chave, "DisplayVersion").is_some_and(|v| v != atualizar::ATUAL) { gravar_texto(&l.chave, "DisplayVersion", atualizar::ATUAL); }
 }
 
-pub fn remover(l: &Lugares, guardar: bool, v: &Vista) -> std::result::Result<(), String> {
-    let eu = std::env::current_exe().map_err(|_| "Não achei o programa")?;
-    // Só remove a instalação de onde ele mesmo foi aberto.
-    if !igual(&eu, &l.exe()) { return Err(tr("Este Prisma não foi instalado por aqui. Para tirar, feche e apague a pasta dele").into()); }
-    if !l.teste && aberto_em().is_some_and(|a| igual(&a, &eu)) { passo(v, 0.1, "Devolvendo a barra do Windows"); fechar_aberto()?; }
-    if !l.teste && std::fs::read_to_string(l.pasta.join("prisma-dados.txt")).is_ok_and(|t| t.lines().any(|x| x == "nativa_recolhida=1")) { sistema::recolher_nativa(false); }
+/// Fecha o Prisma aberto a partir deste mesmo arquivo. Se ele não responder, é encerrado: o vigia devolve a barra.
+fn fechar_este(eu: &Path) -> std::result::Result<(), &'static str> {
+    if fechar_aberto().is_ok() { return Ok(()); }
+    const NAO: &str = "O Prisma está aberto e não fechou. Reinicie o PC e tente de novo";
+    unsafe {
+        let Some(h) = FindWindowW(w!("PrismaBarra"), None).ok().filter(|h| !h.is_invalid()) else { return Ok(()) };
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let p = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, false, pid).map_err(|_| NAO)?;
+        // Outro Prisma pode ter aberto nesse meio-tempo.
+        let foi = igual(Path::new(&sistema::identificar(pid).exe), eu) && TerminateProcess(p, 0).is_ok() && WaitForSingleObject(p, 5_000) == WAIT_OBJECT_0;
+        let _ = CloseHandle(p);
+        if foi { Ok(()) } else { Err(NAO) }
+    }
+}
+/// Um programa aberto não se apaga, mas pode mudar de lugar, só que sem trocar de disco.
+fn tirar_programa(eu: &Path, destinos: &[PathBuf]) -> std::io::Result<()> {
+    let mut r = Err(std::io::ErrorKind::NotFound.into());
+    for d in destinos { r = std::fs::rename(eu, d.join(format!("{REMOVIDO}{}.exe", std::process::id()))); if r.is_ok() { break; } }
+    r
+}
+
+/// Remove o Prisma que está em `eu`: o instalado ou o que é usado sem instalar, em qualquer pasta.
+pub fn remover(l: &Lugares, eu: &Path, guardar: bool, v: &Vista) -> std::result::Result<(), String> {
+    let instalado = igual(eu, &l.exe());
+    let pasta = eu.parent().ok_or("Não achei o programa")?;
+    if !l.teste && aberto_em().is_some_and(|a| igual(&a, eu)) { passo(v, 0.1, "Devolvendo a barra do Windows"); fechar_este(eu)?; }
+    if !l.teste && std::fs::read_to_string(pasta.join("prisma-dados.txt")).is_ok_and(|t| t.lines().any(|x| x == "nativa_recolhida=1")) { sistema::recolher_nativa(false); }
     passo(v, 0.35, "Tirando os atalhos");
-    for a in [&l.menu, &l.inicio] { if alvo(a).is_some_and(|x| igual(&x, &eu)) { let _ = std::fs::remove_file(a); } }
+    for a in [&l.menu, &l.inicio] { if alvo(a).is_some_and(|x| igual(&x, eu)) { let _ = std::fs::remove_file(a); } }
     passo(v, 0.55, if guardar { "Guardando os seus ajustes e notas" } else { "Apagando os ajustes e as notas" });
     if !guardar {
-        for n in PESSOAIS { let _ = std::fs::remove_file(l.pasta.join(n)); }
-        if l.pasta.join(NOTAS).is_dir() { std::fs::remove_dir_all(l.pasta.join(NOTAS)).map_err(|x| f!("Não deu para apagar as notas: {x}", "Couldn't delete the notes: {x}"))?; }
+        for n in PESSOAIS { let _ = std::fs::remove_file(pasta.join(n)); }
+        // Com o arquivo renomeado, como "prisma (1).exe", os ajustes acompanham o nome dele.
+        let _ = std::fs::remove_file(eu.with_extension("cfg"));
+        if pasta.join(NOTAS).is_dir() { std::fs::remove_dir_all(pasta.join(NOTAS)).map_err(|x| f!("Não deu para apagar as notas: {x}", "Couldn't delete the notes: {x}"))?; }
     }
     for x in ["novo", "antigo"] { let _ = std::fs::remove_file(eu.with_extension(x)); }
     passo(v, 0.8, "Tirando o programa");
-    // Um programa aberto não se apaga, mas pode mudar de lugar: vai para a pasta temporária, que o Windows limpa.
-    let tmp = std::env::temp_dir();
-    let _ = std::env::set_current_dir(&tmp);
     limpar_removidos();
-    std::fs::rename(&eu, tmp.join(format!("{REMOVIDO}{}.exe", std::process::id()))).map_err(|x| f!("Não deu para tirar o programa: {x}", "Couldn't remove the program: {x}"))?;
-    // Só apaga a pasta se ela ficou vazia.
-    let _ = std::fs::remove_dir(&l.pasta);
-    unsafe { let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(l.chave.as_str())); }
+    // A pasta temporária pode estar em outro disco; as seguintes ficam no mesmo do programa.
+    let mut destinos = vec![std::env::temp_dir(), PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Temp")];
+    destinos.extend(pasta.parent().map(Path::to_path_buf));
+    tirar_programa(eu, &destinos).map_err(|x| f!("Não deu para tirar o programa: {x}", "Couldn't remove the program: {x}"))?;
+    if instalado {
+        // Só apaga a pasta se ela ficou vazia. Sem instalar, a pasta é da pessoa e fica.
+        let _ = std::fs::remove_dir(pasta);
+        unsafe { let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(l.chave.as_str())); }
+    }
     passo(v, 0.985, "Pronto");
     Ok(())
 }
@@ -246,8 +272,20 @@ mod testes {
         // Instalar de novo troca o programa e respeita a escolha nova.
         instalar(&l, Escolha { formato: 1, tema: 0, inicia: true, menu: false, guardar: true, idioma: 0 }, &v).unwrap();
         assert!(l.inicio.exists() && !l.menu.exists());
-        // Quem não foi instalado ali não remove nada.
-        assert!(remover(&l, false, &v).is_err() && l.exe().exists());
+        // Um Prisma usado sem instalar sai sozinho: o instalado, o registro e os arquivos da pessoa ficam.
+        let solto = d.join("Downloads");
+        std::fs::create_dir_all(solto.join(NOTAS)).unwrap();
+        for n in ["prisma (1).exe", "prisma (1).cfg", "prisma-dados.txt", "foto.jpg"] { std::fs::write(solto.join(n), "x").unwrap(); }
+        remover(&l, &solto.join("prisma (1).exe"), false, &v).unwrap();
+        assert_eq!(std::fs::read_dir(&solto).unwrap().map(|e| e.unwrap().file_name()).collect::<Vec<_>>(), ["foto.jpg"]);
+        assert!(l.exe().exists() && l.inicio.exists() && l.instalada().as_deref() == Some(atualizar::ATUAL));
+        // Se a primeira pasta não serve, o programa vai para a seguinte.
+        std::fs::write(d.join("a.exe"), "x").unwrap();
+        tirar_programa(&d.join("a.exe"), &[d.join("nao-existe"), solto.clone()]).unwrap();
+        assert!(!d.join("a.exe").exists() && std::fs::read_dir(&solto).unwrap().count() == 2);
+        // O instalado sai por inteiro, com atalho e registro; guardando, só os ajustes ficam.
+        remover(&l, &l.exe(), true, &v).unwrap();
+        assert!(!l.inicio.exists() && l.instalada().is_none() && l.pasta.join("prisma.cfg").exists() && ler_texto(&l.chave, "DisplayName").is_none());
         unsafe { let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(l.chave.as_str())); }
         std::fs::remove_dir_all(d).unwrap();
     }

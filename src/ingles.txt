@@ -626,7 +626,10 @@ Registrando no Windows¦Registering with Windows
 Não deu para registrar o Prisma no Windows¦Couldn't register Prisma with Windows
 Tudo no lugar¦Everything in place
 Não achei o programa¦Program not found
-Este Prisma não foi instalado por aqui. Para tirar, feche e apague a pasta dele¦This Prisma wasn't installed from here. To remove it, close it and delete its folder
+O Prisma está aberto e não fechou. Reinicie o PC e tente de novo¦Prisma is open and didn't close. Restart your PC and try again
+Remover do PC¦Remove from this PC
+Pergunta antes e pode guardar os ajustes¦Asks first and can keep your settings
+Desinstalar¦Uninstall
 Devolvendo a barra do Windows¦Bringing back the Windows taskbar
 Tirando os atalhos¦Removing the shortcuts
 Guardando os seus ajustes e notas¦Keeping your settings and notes

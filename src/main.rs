@@ -127,7 +127,7 @@ const COMANDOS: [&str; 26] = ["musica", "rapido", "menu", "organizar", "desfazer
 enum Acao {
     Iniciar, Busca, Tarefas, App(usize), Musica, Bandeja, NaBandeja(isize, u32), MinimizarCentral, Rapido, Relogio,
     PlayPause, Proxima, Anterior, Aleatorio, Repetir, Posicao, Volume, Mudo,
-    Abrir(String), FecharJanelas(String), Organizar, Desfazer, Sair, Ilha, LigarIlha,
+    Abrir(String), FecharJanelas(String), Organizar, Desfazer, Sair, Desinstalar, Ilha, LigarIlha,
     Chamada, MicMudo, Padrao(String), IrPara(String, String), Ajuste(usize), LigarInicio, AbrirArquivo,
     Launcher(usize), FecharLauncher, Aba(usize), Secao(usize), Opcao(Op, u8), TemaWindows(bool), Padroes, Energia(u8), TrocarPara(usize),
     Widget(&'static str), LigarWidget(&'static str), MoverWidget(&'static str, i32), Grupo(usize), Faz(&'static str, i32), EscolherTema(u8),
@@ -1313,6 +1313,7 @@ impl App {
                 self.organizar_agora();
             }
             Acao::Desfazer => { self.fechar_painel(); mosaico::desfazer(); }
+            Acao::Desinstalar => { self.fechar_painel(); self.fechar_lancador(); if let Ok(e) = std::env::current_exe() { let _ = std::process::Command::new(e).arg("--desinstalar").spawn(); } }
             Acao::Sair => unsafe { let _ = PostMessageW(Some(self.barra.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)); },
         }
         self.pedir_quadro();

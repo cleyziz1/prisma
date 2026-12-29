@@ -594,7 +594,7 @@ impl App {
             *y += 8.0;
             t.deslocar(self.lanc.base);
         }
-        let linhas = match s { 0 => 9, 2 => 5, 5 => 5, 6 => 6, 9 => 5, 7 => 10, _ => 5 };
+        let linhas = match s { 0 => 9, 2 => 5, 5 => 5, 6 => if loja::empacotado() { 5 } else { 7 }, 9 => 5, 7 => 10, _ => 5 };
         self.cfg_cartao(t, x, y, linhas);
         let y = &mut y;
         let nota = match s {
@@ -667,6 +667,9 @@ impl App {
                 }
                 self.cfg_botao(t, y, x, "Voltar ao padrão", "Desfaz os ajustes do Prisma", "Restaurar", Acao::Padroes);
                 self.cfg_botao(t, y, x, "Fechar o Prisma", "A barra original volta", "Sair", Acao::Sair);
+                if !loja::empacotado() {
+                    self.cfg_botao(t, y, x, "Remover do PC", "Pergunta antes e pode guardar os ajustes", "Desinstalar", Acao::Desinstalar);
+                }
                 ""
             }
         };

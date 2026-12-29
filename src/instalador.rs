@@ -119,7 +119,12 @@ impl Janela {
             let l = Lugares::achar();
             // A luz se apaga antes de começar a contar.
             std::thread::sleep(Duration::from_millis(450));
-            if remover { instalar::remover(&l, e.guardar, v) } else { instalar::instalar(&l, e, v) }
+            if remover {
+                let eu = std::env::current_exe().map_err(|_| "Não achei o programa")?;
+                // Aberto de dentro da pasta, ele a seguraria.
+                let _ = std::env::set_current_dir(std::env::temp_dir());
+                instalar::remover(&l, &eu, e.guardar, v)
+            } else { instalar::instalar(&l, e, v) }
         }));
     }
     fn acompanhar(&mut self, dt: f32) {

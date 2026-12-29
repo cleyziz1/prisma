@@ -60,7 +60,7 @@ Get-FileHash .\prisma.exe
 
 **Exit:** Personalize, General, Quit.
 
-**Uninstall:** Windows Settings, Apps, Installed apps, Prisma. You can keep your settings and notes.
+**Uninstall:** Personalize, General, Uninstall. This also works if you use Prisma without installing it or came from a version before 0.9.0, which Windows doesn't list. An installed Prisma can also be removed in Windows Settings, Apps, Installed apps. You can keep your settings and notes.
 
 **Update:** Prisma tells you when a new version is out and replaces itself with one click; in Personalize, General, you can make it automatic or turn it off.
 

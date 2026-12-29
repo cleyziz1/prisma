@@ -46,7 +46,7 @@ F1, com um painel aberto, mostra todos os atalhos.
 
 Baixe o `prisma.exe` da [versão mais nova](https://github.com/cleyziz1/prisma/releases/latest) e abra. Na primeira vez ele explica o que faz, deixa escolher o formato e o tema e se instala na sua pasta de programas, sem pedir administrador. Quem preferir pode usar sem instalar; nesse caso, deixe o arquivo em uma pasta só dele.
 
-Para remover: Configurações do Windows, Aplicativos, Aplicativos instalados, Prisma. Dá para guardar os ajustes e as notas.
+Para remover: Personalizar, Geral, Desinstalar. Serve também para quem usa sem instalar ou veio de uma versão anterior à 0.9.0, que não aparece na lista do Windows. O Prisma instalado também sai por Configurações do Windows, Aplicativos, Aplicativos instalados. Dá para guardar os ajustes e as notas.
 
 O Prisma avisa quando sai uma versão e se troca sozinho com um clique; em Personalizar, Geral, dá para deixar automático ou desligar.
 

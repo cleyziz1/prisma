@@ -116,10 +116,14 @@ fn animar(passos: Vec<Passo>, maximizar: Vec<isize>) {
 pub struct Auto { pub ligado: bool, ordem: Vec<isize> }
 
 impl App {
-    fn area_livre(&self) -> RECT {
+    pub fn area_livre(&self) -> RECT {
         let mut a = sistema::area_util();
         // A barra só tira espaço quando está sempre à vista.
         let b = if self.cfg.op(Op::Barra) == 1 { 0 } else { (self.altura_barra() * self.esc) as i32 };
+        let (l, r) = if self.cfg.op(Op::Barra) == 1 { (0.0, 0.0) } else { self.lados() };
+        a.left = a.left.max((l * self.esc) as i32);
+        a.right = a.right.min(self.sw - (r * self.esc) as i32);
+        a.top = a.top.max((self.alto_menus() * self.esc) as i32);
         if self.no_topo() { a.top = a.top.max(b); } else { a.bottom = a.bottom.min(self.sh - b); }
         a
     }

@@ -8,6 +8,8 @@ use windows::Win32::Security::Cryptography::*;
 
 const API: &str = "https://api.github.com/repos/cleyziz1/prisma/releases/latest";
 const ORIGEM: &str = "https://github.com/cleyziz1/prisma/releases/download/";
+const ULTIMA: &str = "https://github.com/cleyziz1/prisma/releases/latest";
+const ARQUIVOS: &str = "https://github.com/cleyziz1/prisma/releases/expanded_assets/";
 const MAXIMO: usize = 64 << 20;
 pub const ATUAL: &str = env!("CARGO_PKG_VERSION");
 
@@ -52,20 +54,40 @@ fn sha256(b: &[u8]) -> String {
     h.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+/// Dados do arquivo tirados da página da versão, para quando a API recusa a consulta.
+fn da_pagina(html: &str, tag: &str) -> Option<Nova> {
+    let url = format!("{ORIGEM}{tag}/prisma.exe");
+    let depois = html.split_once(&format!("/releases/download/{tag}/prisma.exe\""))?.1;
+    let sha = depois.split_once("sha256:")?.1.get(..64)?.to_lowercase();
+    sha.bytes().all(|b| b.is_ascii_hexdigit()).then(|| Nova { versao: tag.trim_start_matches('v').into(), resumo: vec![], url, sha, tamanho: 0 })
+}
+/// `Some(None)`: respondeu, e não há nada novo. A API do GitHub só aceita 60 consultas por hora de cada
+/// endereço de internet, dividido com quem mais o usa; por isso a versão vem do redirecionamento da
+/// página, que não tem esse limite, e a API só é usada quando há novidade.
+fn consultar() -> Option<Option<Nova>> {
+    let Some(tag) = fontes::destino(ULTIMA).and_then(|d| d.rsplit_once("/tag/").map(|x| x.1.to_string())).filter(|t| numeros(t).is_some()) else {
+        return fontes::json(API).map(|j| mais_nova(&j, ATUAL));
+    };
+    if numeros(&tag) <= numeros(ATUAL) { return Some(None); }
+    // Logo depois de publicar, a API ainda pode responder com a versão anterior.
+    if let Some(n) = fontes::json(API).and_then(|j| mais_nova(&j, ATUAL)) { return Some(Some(n)); }
+    fontes::pagina(&format!("{ARQUIVOS}{tag}")).and_then(|h| da_pagina(&h, &tag)).map(Some)
+}
+
 /// `pedido`: você clicou em procurar, então a resposta aparece mesmo sem novidade.
 pub fn procurar(pedido: bool) {
-    std::thread::spawn(move || match fontes::json(API) {
-        Some(j) => match mais_nova(&j, ATUAL) {
-            Some(n) => enviar(Carta::Nova(n, pedido)),
-            None => if pedido { enviar(Carta::Recado("\u{E73E}", "Você já tem a versão mais nova".into())); }
-        },
+    std::thread::spawn(move || match consultar() {
+        Some(Some(n)) => enviar(Carta::Nova(n, pedido)),
+        Some(None) => if pedido { enviar(Carta::Recado("\u{E73E}", "Você já tem a versão mais nova".into())); }
         None => if pedido { enviar(Carta::Recado("\u{E783}", "Sem resposta do GitHub".into())); }
     });
 }
 
 fn baixar(n: &Nova, exe: &Path) -> std::result::Result<(), &'static str> {
-    let b = fontes::baixar_vendo(&n.url, MAXIMO, &|tem| PARTE.store((tem * 100 / n.tamanho.max(1)).min(100) as i32, Ordering::Relaxed)).ok_or("O download falhou")?;
-    if b.len() != n.tamanho || !b.starts_with(b"MZ") || sha256(&b) != n.sha { return Err("O arquivo baixado veio com defeito"); }
+    // Sem o tamanho certo, a barra de progresso usa o do programa atual.
+    let total = if n.tamanho > 0 { n.tamanho } else { std::fs::metadata(exe).map_or(1, |m| m.len() as usize) }.max(1);
+    let b = fontes::baixar_vendo(&n.url, MAXIMO, &|tem| PARTE.store((tem * 100 / total).min(100) as i32, Ordering::Relaxed)).ok_or("O download falhou")?;
+    if (n.tamanho > 0 && b.len() != n.tamanho) || !b.starts_with(b"MZ") || sha256(&b) != n.sha { return Err("O arquivo baixado veio com defeito"); }
     PARTE.store(101, Ordering::Relaxed);
     let (novo, antigo) = (exe.with_extension("novo"), exe.with_extension("antigo"));
     std::fs::write(&novo, &b).map_err(|_| "Sem permissão para gravar na pasta do Prisma")?;
@@ -195,6 +217,16 @@ mod testes {
         assert_eq!(mais_nova(&j("v0.3.0", certo), "0.2.0").unwrap().versao, "0.3.0");
         assert!(mais_nova(&j("v0.3.0", certo), "0.3.0").is_none());
         assert!(mais_nova(&j("v0.3.0", "https://exemplo.com/prisma.exe"), "0.2.0").is_none());
+        let html = format!("<a href=\"/cleyziz1/prisma/releases/download/v0.3.0/prisma.exe\" x>prisma.exe</a><span>sha256:{}</span>", "b".repeat(64));
+        assert_eq!(da_pagina(&html, "v0.3.0").map(|n| (n.url, n.sha)), Some((certo.to_string(), "b".repeat(64))));
+        assert!(da_pagina("nada", "v0.3.0").is_none());
+    }
+    #[test]
+    fn sem_a_api() {
+        let tag = fontes::destino(ULTIMA).and_then(|d| d.rsplit_once("/tag/").map(|x| x.1.to_string())).unwrap();
+        assert!(numeros(&tag) >= numeros("0.7.1"), "{tag}");
+        let n = da_pagina(&fontes::pagina(&format!("{ARQUIVOS}v0.7.1")).unwrap(), "v0.7.1").unwrap();
+        assert_eq!(n.sha, "752471657b9822d467bd9cc061a78301cb2b7cc7d509a6347da15b6b87398712");
     }
     #[test]
     fn resumo_das_notas() {

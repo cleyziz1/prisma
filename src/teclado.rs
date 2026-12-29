@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Marca as teclas enviadas pelo próprio Prisma, para o gancho ignorá-las.
 pub const MARCA: usize = 0x5052_534D;
 /// Mensagens para a barra: wParam 0 confirma, 1 avança, 2 volta, 3 cancela, 4 abre ou fecha o
-/// launcher, 5 o menu Iniciar nativo apareceu, 6 abre o painel do relógio, 7 a pesquisa; de 20 em diante, os atalhos com Win+Alt.
+/// launcher, 5 o menu Iniciar nativo apareceu, 6 abre o painel do relógio, 7 a pesquisa, 8 a olhada em um arquivo; de 20 em diante, os atalhos com Win+Alt.
 pub const WM_TECLA: u32 = WM_APP + 4;
 const NEUTRA: VIRTUAL_KEY = VIRTUAL_KEY(0xE8); // código sem função, evita abrir menus
 
@@ -21,6 +21,10 @@ static ALTTAB: AtomicBool = AtomicBool::new(false);
 static WIN: AtomicBool = AtomicBool::new(false);
 static ATALHOS: AtomicBool = AtomicBool::new(false);
 static PESQUISA: AtomicBool = AtomicBool::new(false);
+pub static OLHADA: AtomicBool = AtomicBool::new(false);
+static ESPACO: AtomicBool = AtomicBool::new(false);
+/// Só quando foi a última tecla, para o espaço no meio de um nome digitado não contar.
+static ULTIMA: AtomicU64 = AtomicU64::new(0);
 static ESPACOS: AtomicBool = AtomicBool::new(false);
 pub static BARRA_NATIVA: AtomicBool = AtomicBool::new(false);
 static TROCANDO: AtomicBool = AtomicBool::new(false);
@@ -82,6 +86,7 @@ fn apertada(k: VIRTUAL_KEY) -> bool { unsafe { GetAsyncKeyState(k.0 as i32) < 0 
 fn tratar(k: &KBDLLHOOKSTRUCT, desce: bool) -> bool {
     let vk = VIRTUAL_KEY(k.vkCode as u16);
     let e_alt = matches!(vk, VK_MENU | VK_LMENU | VK_RMENU);
+    if OLHADA.load(Relaxed) { olhada(vk, desce); }
     if TROCANDO.load(Relaxed) {
         if e_alt && !desce { TROCANDO.store(false, Relaxed); avisar(0); return false; }
         if !e_alt && !apertada(VK_MENU) { TROCANDO.store(false, Relaxed); avisar(3); return false; } // a soltura do Alt se perdeu
@@ -136,6 +141,14 @@ fn tratar(k: &KBDLLHOOKSTRUCT, desce: bool) -> bool {
     false
 }
 
+/// Espaço no Explorador ou na área de trabalho. A tecla segue o caminho dela: o item já está selecionado.
+fn olhada(vk: VIRTUAL_KEY, desce: bool) {
+    if vk != VK_SPACE { if desce && (0x30..=0x5A).contains(&vk.0) { ULTIMA.store(unsafe { GetTickCount64() }, Relaxed); } return; }
+    if !desce { ESPACO.store(false, Relaxed); return; }
+    if ESPACO.swap(true, Relaxed) || [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].into_iter().any(apertada) || unsafe { GetTickCount64() }.saturating_sub(ULTIMA.load(Relaxed)) < 1200 { return; }
+    if matches!(crate::sistema::classe(unsafe { GetForegroundWindow() }).as_str(), "CabinetWClass" | "Progman" | "WorkerW") { avisar(8); }
+}
+
 unsafe extern "system" fn gancho(n: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     if n == HC_ACTION as i32 {
         let k = unsafe { &*(lp.0 as *const KBDLLHOOKSTRUCT) };
@@ -169,7 +182,7 @@ pub fn iniciar(barra: HWND) {
             if m.message != WM_APP { continue; }
             if WIN.load(Relaxed) && f.is_none() { f = Some(SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(frente_mudou), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)); }
             if !WIN.load(Relaxed) && let Some(h) = f.take() { let _ = UnhookWinEvent(h); }
-            let quer = ALTTAB.load(Relaxed) || WIN.load(Relaxed) || ATALHOS.load(Relaxed) || PESQUISA.load(Relaxed) || ESPACOS.load(Relaxed) || crate::avisos::MODO.load(Relaxed) < 2;
+            let quer = ALTTAB.load(Relaxed) || WIN.load(Relaxed) || ATALHOS.load(Relaxed) || PESQUISA.load(Relaxed) || ESPACOS.load(Relaxed) || OLHADA.load(Relaxed) || crate::avisos::MODO.load(Relaxed) < 2;
             if quer && g.is_none() { g = SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho), None, 0).ok(); }
             if !quer && let Some(h) = g.take() { let _ = UnhookWindowsHookEx(h); }
         }

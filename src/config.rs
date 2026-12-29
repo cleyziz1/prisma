@@ -1,7 +1,7 @@
 //! Preferências salvas em `prisma.cfg`, ao lado do programa, e o início com o Windows.
 use crate::desenho::{Cor, cor};
 use crate::pets::{self, QUANTOS};
-use crate::temas::{Corpo, NOMES, corpo};
+use crate::temas::{self, Corpo, NOMES, corpo};
 use std::path::PathBuf;
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
@@ -18,19 +18,24 @@ pub enum Op {
     Previas, Pilha, IlhaForma, Copias,
     Pets, PetTam, PetVel, PetGesto, PetLugar, PetMouse, Onda,
     BarraAnima, MusicaMouse, IlhaLugar, IlhaEstilo, IlhaRepouso,
+    PonteiroForma, PonteiroTam, Soltar, Menus, Olhada,
 }
-const OPS: [(&str, u8, u8); 62] = [
+const OPS: [(&str, u8, u8); 67] = [
     ("barra", 0, 4), ("lado", 0, 2), ("tamanho_barra", 2, 5), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
-    ("tema", 0, NOMES.len() as u8), ("realce", 0, 9), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 2), ("energia", 1, 2),
-    ("animacao", 0, 3), ("minimizar", 0, 3), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 9), ("tab_minimizadas", 1, 2),
-    ("barra_lugar", 0, 2), ("atalhos", 1, 2), ("retomar", 1, 2), ("mostra_downloads", 1, 2), ("volume_app", 1, 2), ("codigos", 1, 2), ("letras", 0, 2), ("ponteiro", 0, 4),
+    ("tema", 0, NOMES.len() as u8), ("realce", 0, 19), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 2), ("energia", 1, 2),
+    ("animacao", 0, 3), ("minimizar", 0, 4), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 9), ("tab_minimizadas", 1, 2),
+    ("barra_lugar", 0, 4), ("atalhos", 1, 2), ("retomar", 1, 2), ("mostra_downloads", 1, 2), ("volume_app", 1, 2), ("codigos", 1, 2), ("letras", 0, 2), ("ponteiro", 0, 12),
     ("painel_rapido", 0, 3), ("painel_musica", 0, 3), ("fundo_painel", 0, 3), ("disposicao", 0, 4), ("busca_arquivos", 1, 2), ("movimento", 0, 3), ("arrastar", 1, 2),
     ("contorno", 0, 3), ("cantos", 0, 3), ("acabamento", 0, 4), ("atualizar", 0, 3), ("notificacoes", 0, 3), ("pesquisa", 0, 2), ("aplicativos", 0, 2),
     ("formato", 0, 4), ("espaco_icones", 1, 3), ("cantos_barra", 0, 3), ("video", 1, 2),
     ("previas", 1, 2), ("pilha_avisos", 1, 2), ("forma_ilha", 0, 3), ("copias", 0, 2),
     ("mostra_pets", 1, 2), ("tamanho_pets", 1, 4), ("passeio_pets", 2, 4), ("gestos_pets", 1, 3), ("lugar_pets", 0, 2), ("mouse_pets", 1, 2), ("onda", 2, 4),
     ("anima_barra", 0, 4), ("musica_mouse", 1, 2), ("lugar_ilha", 0, 5), ("estilo_ilha", 0, 4), ("repouso_ilha", 0, 3),
+    ("forma_ponteiro", 0, 4), ("tamanho_ponteiro", 0, 4), ("soltar_arquivos", 1, 2), ("menus_topo", 0, 2), ("olhada", 1, 2),
 ];
+/// O que vai no código para compartilhar: só a aparência, nada sobre você nem sobre o PC.
+const VISUAL: [&str; 21] = ["tema", "realce", "ponteiro", "forma_ponteiro", "tamanho_ponteiro", "tamanho_barra", "formato", "espaco_icones", "cantos_barra", "anima_barra", "onda", "contorno", "cantos", "acabamento", "fundo_painel", "painel_rapido", "painel_musica", "movimento", "forma_ilha", "estilo_ilha", "repouso_ilha"];
+const CODIGO: &str = "prisma-1:";
 /// Partes da barra que mudam de lugar, com o nome no arquivo.
 pub const PARTES: [&str; 8] = ["apps", "musica", "widgets", "downloads", "estado", "relogio", "versao", "avisos"];
 /// As notificações ficam antes do estado do PC.
@@ -42,6 +47,8 @@ pub struct Config {
     pub transparencia: f32,
     pub desfoque: f32,
     pub tamanho_ilha: f32,
+    /// Cor de destaque livre: a posição no arco-íris.
+    pub matiz: f32,
     pub ilha: bool,
     /// Widgets na barra, na ordem em que aparecem.
     pub widgets: Vec<&'static str>,
@@ -52,7 +59,7 @@ pub struct Config {
     ops: [u8; OPS.len()],
 }
 impl Default for Config {
-    fn default() -> Self { Config { transparencia: 0.5, desfoque: 0.35, tamanho_ilha: 0.4, ilha: true, widgets: crate::widgets::PADRAO.to_vec(), ordem: ORDEM, pets: [1, 0, 0, 0, 0], ops: OPS.map(|o| o.1) } }
+    fn default() -> Self { Config { transparencia: 0.5, desfoque: 0.35, tamanho_ilha: 0.4, matiz: 0.72, ilha: true, widgets: crate::widgets::PADRAO.to_vec(), ordem: ORDEM, pets: [1, 0, 0, 0, 0], ops: OPS.map(|o| o.1) } }
 }
 
 /// "kiko:2,mochi:1"; o que passar do limite da barra fica de fora.
@@ -78,6 +85,7 @@ impl Config {
                 ("transparencia", Some(n)) => c.transparencia = n,
                 ("desfoque", Some(n)) => c.desfoque = n,
                 ("tamanho_ilha", Some(n)) => c.tamanho_ilha = n,
+                ("matiz", Some(n)) => c.matiz = n,
                 ("ilha", _) => c.ilha = v != "nao",
                 ("ordem", _) => {
                     // Uma parte nova ou esquecida entra no fim.
@@ -101,10 +109,30 @@ impl Config {
         c
     }
     pub fn salvar(&self) {
-        let mut s = format!("transparencia={:.3}\ndesfoque={:.3}\ntamanho_ilha={:.3}\nilha={}\nwidgets={}\nordem={}\npets={}\n",
-            self.transparencia, self.desfoque, self.tamanho_ilha, if self.ilha { "sim" } else { "nao" }, self.widgets.join(","), self.ordem.map(|i| PARTES[i]).join(","), gravar_pets(&self.pets));
+        let mut s = format!("transparencia={:.3}\ndesfoque={:.3}\ntamanho_ilha={:.3}\nmatiz={:.3}\nilha={}\nwidgets={}\nordem={}\npets={}\n",
+            self.transparencia, self.desfoque, self.tamanho_ilha, self.matiz, if self.ilha { "sim" } else { "nao" }, self.widgets.join(","), self.ordem.map(|i| PARTES[i]).join(","), gravar_pets(&self.pets));
         for (o, v) in OPS.iter().zip(self.ops) { s += &format!("{}={v}\n", o.0); }
         if let Some(a) = arquivo() { let _ = std::fs::write(a, s); }
+    }
+    pub fn codigo(&self) -> String {
+        let v: Vec<String> = OPS.iter().zip(self.ops).filter(|(o, _)| VISUAL.contains(&o.0)).map(|(o, v)| format!("{}={v}", o.0)).collect();
+        format!("{CODIGO}{},transparencia={:.2},desfoque={:.2},matiz={:.2}", v.join(","), self.transparencia, self.desfoque, self.matiz)
+    }
+    /// Usa um código recebido. O que não for de aparência ou estiver fora do limite é ignorado; devolve se valeu algo.
+    pub fn usar_codigo(&mut self, s: &str) -> bool {
+        let Some(s) = s.trim().strip_prefix(CODIGO) else { return false };
+        let mut valeu = false;
+        for (k, v) in s.split(',').take(60).filter_map(|p| p.trim().split_once('=')) {
+            let n = v.parse::<f32>().ok().filter(|n| n.is_finite()).map(|n| n.clamp(0.0, 1.0));
+            valeu |= match (k, n) {
+                ("transparencia", Some(n)) => { self.transparencia = n; true }
+                ("desfoque", Some(n)) => { self.desfoque = n; true }
+                ("matiz", Some(n)) => { self.matiz = n; true }
+                _ if VISUAL.contains(&k) => if let (Some(i), Ok(n)) = (OPS.iter().position(|o| o.0 == k), v.parse::<u8>()) && n < OPS[i].2 { self.ops[i] = n; true } else { false },
+                _ => false,
+            };
+        }
+        valeu
     }
     pub fn op(&self, o: Op) -> u8 { self.ops[o as usize] }
     pub fn mudar(&mut self, o: Op, v: u8) { self.ops[o as usize] = v.min(OPS[o as usize].2 - 1); }
@@ -122,6 +150,15 @@ impl Config {
         let r = 1 + (self.desfoque * 6.0).round() as usize;
         // Os temas de vidro deixam ver muito do fundo: sem desfoque não daria para ler o texto.
         if corpo(self.op(Op::Tema)) == Corpo::Vidro { r.max(5) } else { r }
+    }
+    /// A cor de destaque escolhida e a do texto em cima dela; `None` quando vale a do tema.
+    pub fn realce(&self, painel: Cor) -> Option<(Cor, Cor)> {
+        let c = match self.op(Op::Realce) {
+            17 => temas::legivel(temas::cor_do_windows()?, painel),
+            18 => temas::legivel(temas::hsl(self.matiz, 0.85, 0.66), painel),
+            i => cor(*temas::CORES.iter().find(|c| c.0 == i).map(|c| &c.1)?, 1.0),
+        };
+        Some((c, temas::tinta_sobre(c)))
     }
     pub fn escala_ilha(&self) -> f32 { 0.8 + 0.5 * self.tamanho_ilha }
 }
@@ -157,5 +194,23 @@ mod testes {
         assert_eq!(gravar_pets(&[2, 0, 0, 0, 1]), "kiko:2,puff:1");
         assert_eq!(ler_pets("mochi:200,kiko:4"), [0, 0, 0, pets::MAX, 0]);
         assert_eq!(ler_pets(&gravar_pets(&[0; QUANTOS])), [0; QUANTOS]);
+    }
+}
+
+#[cfg(test)]
+mod testes_codigo {
+    use super::*;
+    #[test]
+    fn codigo_do_visual() {
+        let mut a = Config::default();
+        for (o, v) in [(Op::Tema, 43), (Op::Realce, 18), (Op::Formato, 2), (Op::Menus, 1)] { a.mudar(o, v); }
+        a.matiz = 0.25;
+        let mut b = Config::default();
+        assert!(b.usar_codigo(&format!(" {}\r\n", a.codigo())));
+        assert_eq!((b.op(Op::Tema), b.op(Op::Realce), b.op(Op::Formato), b.op(Op::Menus), b.matiz), (43, 18, 2, 0, 0.25));
+        let c = b.clone();
+        for s in ["", "tema=3", "prisma-1:", "prisma-1:tema=250,realce=x", "prisma-1:barra=2,ilha=nao,tecla_windows=1", "prisma-1:matiz=NaN"] { assert!(!b.usar_codigo(s), "{s}"); }
+        assert_eq!(b, c);
+        for v in VISUAL { assert!(OPS.iter().any(|o| o.0 == v), "{v}"); }
     }
 }

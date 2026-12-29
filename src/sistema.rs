@@ -73,16 +73,17 @@ fn topo_original() -> Option<i32> {
         (r.top > tela().1 / 2).then_some(r.top)
     }
 }
-static ALTO: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+/// Quanto o próprio Prisma reservou à esquerda, em cima e à direita.
+static MEU: std::sync::Mutex<(i32, i32, i32)> = std::sync::Mutex::new((0, 0, 0));
 /// Muda de onde até onde vão as janelas maximizadas. Vale só nesta sessão; nada é gravado.
-pub fn definir_area(alto: i32, baixo: i32) {
-    use std::sync::atomic::Ordering::Relaxed;
-    let (mut r, sw) = (area_util(), tela().0);
+pub fn definir_area(nova: RECT) {
+    let (antes, sw) = (area_util(), tela().0);
+    let meu = *MEU.lock().unwrap();
     // Se outro programa reservou espaço nas bordas, não mexe.
-    if (r.top, r.bottom) == (alto, baixo) || (r.left, r.right) != (0, sw) || (r.top != 0 && r.top != ALTO.load(Relaxed)) || topo_original().is_none() { return; }
-    let antes = r;
-    (r.top, r.bottom) = (alto, baixo);
-    ALTO.store(alto, Relaxed);
+    let dele = |v: i32, m: i32| v != 0 && v != m;
+    if antes == nova || dele(antes.left, meu.0) || dele(antes.top, meu.1) || dele(sw - antes.right, meu.2) || topo_original().is_none() { return; }
+    let mut r = nova;
+    *MEU.lock().unwrap() = (nova.left, nova.top, sw - nova.right);
     unsafe {
         // Sem aviso geral: avisado, o Explorer desfaz a mudança na hora e os dois ficam brigando.
         if SystemParametersInfoW(SPI_SETWORKAREA, 0, Some(&mut r as *mut _ as _), Default::default()).is_err() { return; }
@@ -91,23 +92,24 @@ pub fn definir_area(alto: i32, baixo: i32) {
         let _ = EnumWindows(Some(coletar), LPARAM(&mut todas as *mut _ as isize));
         for h in todas.into_iter().filter(|h| IsZoomed(*h).as_bool() && !IsIconic(*h).as_bool() && do_usuario(*h)) {
             let mut j = RECT::default();
-            if GetWindowRect(h, &mut j).is_err() || !(antes.bottom..=antes.bottom + 16).contains(&j.bottom) || !(antes.top - 16..=antes.top).contains(&j.top) { continue; }
-            let (y, fim) = (j.top + alto - antes.top, j.bottom + baixo - antes.bottom);
-            let _ = SetWindowPos(h, None, j.left, y, j.right - j.left, fim - y, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+            if GetWindowRect(h, &mut j).is_err() || !(antes.bottom..=antes.bottom + 16).contains(&j.bottom) || !(antes.top - 16..=antes.top).contains(&j.top) || !(antes.left - 16..=antes.left).contains(&j.left) || !(antes.right..=antes.right + 16).contains(&j.right) { continue; }
+            let (x, y) = (j.left + nova.left - antes.left, j.top + nova.top - antes.top);
+            let (fx, fy) = (j.right + nova.right - antes.right, j.bottom + nova.bottom - antes.bottom);
+            let _ = SetWindowPos(h, None, x, y, fx - x, fy - y, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
         }
     }
 }
-/// Com `alto`, a parte de cima que o Prisma reservava (o vigia não tem como saber sozinho).
-pub fn area_original(alto: Option<i32>) {
-    if let Some(a) = alto { ALTO.store(a, std::sync::atomic::Ordering::Relaxed); }
-    if let Some(t) = topo_original() { definir_area(0, t); }
+/// Com `meu`, o que o Prisma reservava nas bordas (o vigia não tem como saber sozinho).
+pub fn area_original(meu: Option<(i32, i32, i32)>) {
+    if let Some(m) = meu { *MEU.lock().unwrap() = m; }
+    if let Some(t) = topo_original() { definir_area(RECT { left: 0, top: 0, right: tela().0, bottom: t }); }
 }
 
-/// Manda um arquivo para a Lixeira.
+/// Manda um arquivo para a Lixeira. Se ele não couber nela, o Windows pergunta antes de apagar.
 pub fn para_lixeira(a: &std::path::Path) -> bool {
     use std::os::windows::ffi::OsStrExt;
     let de: Vec<u16> = a.as_os_str().encode_wide().chain([0, 0]).collect();
-    let mut o = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(de.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI).0 as u16, ..Default::default() };
+    let mut o = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: PCWSTR(de.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING).0 as u16, ..Default::default() };
     unsafe { SHFileOperationW(&mut o) == 0 && !o.fAnyOperationsAborted.as_bool() }
 }
 
@@ -293,6 +295,26 @@ fn alvo_do_atalho(lnk: &str) -> Result<String> {
 }
 
 /// O ícone do programa, sem margem e pronto para ser reduzido ao tamanho em que vai aparecer.
+/// A miniatura que o Explorador mostraria (fotos, vídeos, PDF...), com até `lado` pontos.
+pub fn miniatura(caminho: &str, lado: i32) -> Option<Imagem> {
+    unsafe {
+        let f: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(caminho), None).ok()?;
+        let bmp = f.GetImage(SIZE { cx: lado, cy: lado }, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK).ok()?;
+        let mut b = BITMAP::default();
+        let n = GetObjectW(bmp.into(), size_of::<BITMAP>() as i32, Some(&mut b as *mut _ as _));
+        let (w, h) = (b.bmWidth, b.bmHeight.abs());
+        let mut px = vec![0u8; if n > 0 && (1..=4096).contains(&w) && (1..=4096).contains(&h) { (w * h * 4) as usize } else { 0 }];
+        let mut bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+        let dc = CreateCompatibleDC(None);
+        let ok = !px.is_empty() && GetDIBits(dc, bmp, 0, h as u32, Some(px.as_mut_ptr() as _), &mut bi, DIB_RGB_COLORS) != 0;
+        let _ = DeleteDC(dc);
+        let _ = DeleteObject(bmp.into());
+        if !ok { return None; }
+        if px.iter().skip(3).step_by(4).all(|a| *a == 0) { px.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255); }
+        multiplicar(&mut px);
+        Some(Imagem { w: w as u32, h: h as u32, px })
+    }
+}
 pub fn icone(caminho: &str) -> Option<Imagem> { ler_icone(caminho, 64).map(crate::nitidez::aparar) }
 fn ler_icone(caminho: &str, lado: usize) -> Option<Imagem> {
     unsafe {
@@ -369,6 +391,19 @@ pub fn abrir_como(alvo: &str, admin: bool) {
         let alvo = HSTRING::from(so_pasta(&alvo));
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_LOG_USAGE, lpVerb: if admin { w!("runas") } else { w!("open") }, lpFile: PCWSTR(alvo.as_ptr()), nShow: SW_SHOWNORMAL.0, ..Default::default() };
+        let _ = ShellExecuteExW(&mut i);
+        CoUninitialize();
+    });
+}
+
+/// Abre os arquivos com o programa escolhido.
+pub fn abrir_com(programa: &str, arquivos: &[String]) {
+    let programa = programa.to_string();
+    let lista = arquivos.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ");
+    std::thread::spawn(move || unsafe {
+        let (programa, lista) = (HSTRING::from(programa), HSTRING::from(lista));
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOASYNC, lpVerb: w!("open"), lpFile: PCWSTR(programa.as_ptr()), lpParameters: PCWSTR(lista.as_ptr()), nShow: SW_SHOWNORMAL.0, ..Default::default() };
         let _ = ShellExecuteExW(&mut i);
         CoUninitialize();
     });

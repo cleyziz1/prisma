@@ -19,6 +19,9 @@ pub enum Carta {
     Trocado(std::path::PathBuf),
     NaoTrocou(&'static str),
     Notif(crate::avisos::Notif),
+    /// Downloads que mudaram de lugar (de, para), se foi para desfazer e quantos eram.
+    Organizou(Vec<(String, String)>, bool, usize),
+    Olhada(Box<crate::olhada::Olhada>),
     /// A lista de notificações mudou; quantas são novas.
     Avisos(usize),
     /// Se a chamada foi desligada, e o programa dela (chave e caminho).

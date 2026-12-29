@@ -22,7 +22,8 @@ pub fn todos() -> &'static [Especie] {
     V.get_or_init(|| include_str!("pets.txt").split("\n#").skip(1).filter_map(ler).collect())
 }
 fn ler(s: &'static str) -> Option<Especie> {
-    let mut l = s.lines();
+    // Com quebras de linha do Windows, a última linha do bloco ficaria com um ponto a mais.
+    let mut l = s.trim_end_matches(['\r', '\n']).lines();
     let c: Vec<&str> = l.next()?.split('|').collect();
     let [id, nome, tipo, gesto, intervalo, vel, lado] = c[..] else { return None };
     let tinta: HashMap<u8, [u8; 4]> = l.next()?.split(' ').filter_map(|p| {
@@ -254,7 +255,7 @@ impl App {
     /// Conta aos pets onde está o chão agora. Só tem efeito quando algo muda.
     pub fn situar_pets(&self) {
         let (eb, esc) = (self.esc_barra(), self.esc);
-        let (modo, topo, dentro) = (self.cfg.op(Op::Barra), self.no_topo(), self.cfg.op(Op::PetLugar) == 1);
+        let (modo, topo, dentro) = (self.cfg.op(Op::Barra), self.no_topo(), self.cfg.op(Op::PetLugar) == 1 && self.lateral() == 0);
         let (sh, h) = (self.sh as f32, self.barra_px() as f32);
         let folga = if self.cfg.op(Op::Formato) == 3 { 0.0 } else { (ALTURA - PILULA) / 2.0 * eb };
         let na_tela = self.visivel && !self.recolhida;
@@ -263,7 +264,7 @@ impl App {
             (true, false) => sh - folga + if na_tela { 0.0 } else { h },
             _ => if modo == 3 { sh - ALTURA * esc } else { sh },
         };
-        let degrau = if dentro || topo || !na_tela { None } else if self.cfg.op(Op::Formato) == 3 { Some((0.0, self.sw as f32, sh - h)) } else {
+        let degrau = if dentro || topo || !na_tela || self.lateral() > 0 { None } else if self.cfg.op(Op::Formato) == 3 { Some((0.0, self.sw as f32, sh - h)) } else {
             let (a, b) = self.partes.iter().fold((f32::MAX, 0.0f32), |(a, b), p| (a.min(p.1), b.max(p.1 + p.2)));
             // Sem as pontas redondas, onde o pé ficaria no ar. A barra se ajeita aos poucos: arredonda para não avisar à toa.
             (b > a).then(|| (((a + 10.0) * eb / 4.0).round() * 4.0, ((b - 10.0) * eb / 4.0).round() * 4.0, (sh - h + folga).round()))
@@ -286,6 +287,7 @@ impl App {
             if sobe { for h in pets { if SetWindowPos(HWND(h as *mut _), Some(antes), 0, 0, 0, 0, f).is_ok() { antes = HWND(h as *mut _); } } }
             else if let Some(h) = pets.last() { antes = HWND(*h as *mut _); }
             let _ = SetWindowPos(self.barra.hwnd, Some(antes), 0, 0, 0, 0, f);
+            if self.menus_na_tela { let _ = SetWindowPos(self.menus.hwnd, Some(if sobe { HWND_TOPMOST } else { self.barra.hwnd }), 0, 0, 0, 0, f); }
             let _ = SetWindowPos(self.ilha.sup.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, f);
         }
     }
@@ -299,7 +301,7 @@ impl App {
     }
     pub fn menu_pet(&mut self, e: usize, x: f32) {
         let p = &todos()[e];
-        let i = |icone, nome: String, acao| Item { icone, nome, atalho: "", acao };
+        let i = |icone, nome: String, acao| Item { icone, nome, atalho: "".into(), acao };
         self.abrir_painel(Tipo::Menu(vec![
             i("\u{E734}", p.gesto.to_string(), Acao::PetGesto(e)),
             i("\u{E710}", format!("Mais um {}", p.nome), Acao::PetMuda(e, 1)),

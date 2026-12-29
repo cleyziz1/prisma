@@ -265,7 +265,7 @@ pub fn abrir(tipo: &str, alvo: isize) -> Result<()> {
         let tela = Tela::nova()?;
         let cfg = Config::ler();
         let mut p = temas::paleta(cfg.op(Op::Tema), None, sistema::windows_claro());
-        if let Some(h) = lancador::CORES.get(cfg.op(Op::Realce) as usize) { p.realce = cor(*h, 1.0); }
+        if let Some((r, s)) = cfg.realce(p.painel) { (p.realce, p.sobre) = (r, s); }
         tela.tema(p);
         let foto = if tipo == 2 { None } else {
             // Só para testes: uma imagem no lugar da tela.

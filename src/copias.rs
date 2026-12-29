@@ -50,8 +50,8 @@ impl App {
             let (y0, y1) = (q.y.max(area.y), (q.y + q.h).min(area.y + area.h));
             self.botao(1, R::new(q.x, y0, q.w, (y1 - y0).max(0.0)), 13.0, CARTAO, cor(0xFFFFFF, 0.10), Acao::Faz("copia_usar", i as i32));
             let (texto, fixa) = { let c = &self.wd.x.copias[i]; (c.texto.split_whitespace().take(40).collect::<Vec<_>>().join(" "), c.fixa) };
-            t.texto(&texto.chars().take(120).collect::<String>(), R::new(q.x + 14.0, q.y, q.w - 86.0, q.h), Fonte::Normal, 13.0, Lado::Esq, BRANCO);
-            for (dx, g, c, cmd) in [(64.0, if fixa { "\u{E841}" } else { "\u{E718}" }, if fixa { REALCE } else { SUAVE }, "copia_fixa"), (34.0, "\u{E711}", SUAVE, "copia_x")] {
+            t.texto(&texto.chars().take(120).collect::<String>(), R::new(q.x + 14.0, q.y, q.w - 116.0, q.h), Fonte::Normal, 13.0, Lado::Esq, BRANCO);
+            for (dx, g, c, cmd) in [(94.0, "\u{E8D2}", SUAVE, "copia_arruma"), (64.0, if fixa { "\u{E841}" } else { "\u{E718}" }, if fixa { REALCE } else { SUAVE }, "copia_fixa"), (34.0, "\u{E711}", SUAVE, "copia_x")] {
                 let b = R::new(q.x + q.w - dx, q.y + 8.0, 28.0, 28.0);
                 if b.y >= area.y && b.y + b.h <= area.y + area.h { self.glifo(t, b, g, c, cmd, i as i32); }
             }
@@ -66,6 +66,18 @@ impl App {
             "copia_liga" => { self.cfg.mudar(Op::Copias, 1); self.cfg.salvar(); self.wd.copia_n = widgets::numero_copia(); }
             "copia_windows" => { self.fechar_painel(); sistema::tecla_win(Some(VK_V)); }
             "copia_limpa" => self.wd.x.copias.retain(|c| c.fixa),
+            // Mostra só os jeitos que mudam este texto.
+            "copia_arruma" => if let Some(s) = self.wd.x.copias.get(i).map(|c| c.texto.clone()) {
+                let v = texto::servem(&s).into_iter().map(|k| Item { icone: "\u{E8D2}", nome: texto::JEITOS[k].0.into(), atalho: "".into(), acao: Acao::Faz("copia_jeito", k as i32) }).collect();
+                self.wd.x.arruma = s;
+                let c = self.painel.as_ref().map_or(self.meio_barra(), |p| p.centro);
+                self.abrir_painel(Tipo::Menu(v), c);
+            },
+            "copia_jeito" => {
+                let s = std::mem::take(&mut self.wd.x.arruma);
+                self.fechar_painel();
+                if let Some(n) = texto::JEITOS.get(i).and_then(|j| j.1(&s)) { let ok = copiar(&n); self.recado_curto("\u{E8C8}", if ok { "Arrumado e copiado" } else { "Não deu para copiar" }); }
+            }
             "copia_x" => if i < self.wd.x.copias.len() { self.wd.x.copias.remove(i); },
             "copia_fixa" => if let Some(c) = self.wd.x.copias.get_mut(i) { c.fixa = !c.fixa; },
             _ => {

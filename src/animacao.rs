@@ -102,6 +102,25 @@ fn rodar(ms: u64, mut quadro: impl FnMut(f32)) {
 fn sai(k: f32) -> f32 { 1.0 - (1.0 - k).powi(3) }
 fn entra_sai(k: f32) -> f32 { if k < 0.5 { 4.0 * k * k * k } else { 1.0 - (2.0 - 2.0 * k).powi(3) / 2.0 } }
 
+/// Onde fica, no instante `k`, o pedaço da janela entre as alturas `v0` e `v1`: esquerda, direita, topo e
+/// base. Primeiro a ponta de perto do ícone se estreita e chega nele; depois o resto desce pelo funil.
+fn faixa(j: RECT, i: RECT, k: f32, v0: f32, v1: f32) -> (i32, i32, i32, i32) {
+    let suave = |x: f32| { let x = x.clamp(0.0, 1.0); x * x * (3.0 - 2.0 * x) };
+    let (fecha, desce) = (suave(k / 0.5), suave((k - 0.22) / 0.78));
+    let desce = desce * desce.sqrt();
+    let f = |a: i32, b: i32, k: f32| a as f32 + (b - a) as f32 * k;
+    // Com a barra em cima da tela, tudo se inverte: a ponta de cima é que vai na frente.
+    let em_cima = i.top + i.bottom < j.top + j.bottom;
+    let (perto, longe, alvo) = if em_cima { (j.top, j.bottom, i.top) } else { (j.bottom, j.top, i.bottom) };
+    let (p, l) = (f(perto, alvo, fecha), f(longe, alvo, desce));
+    let (topo, base) = if em_cima { (p, l) } else { (l, p) };
+    let y = |v: f32| topo + (base - topo) * v;
+    let (y0, y1) = (y(v0), y(v1));
+    let caminho = (alvo - longe) as f32;
+    let s = if caminho.abs() < 1.0 { 1.0 } else { suave(((y0 + y1) / 2.0 - longe as f32) / caminho) } * fecha;
+    (f(j.left, i.left, s).round() as i32, f(j.right, i.right, s).round() as i32, y0.round() as i32, y1.round() as i32)
+}
+
 struct Frente { h: HWND, r: RECT, max: bool }
 
 struct Motor {
@@ -169,12 +188,51 @@ impl Motor {
         }
     }
 
+    /// O "gênio": a janela se afunila e escorre para dentro do ícone. São faixas da mesma miniatura viva,
+    /// cada uma com a sua largura. `volta` faz o caminho contrário.
+    fn genio(&self, h: HWND, janela: RECT, icone: RECT, volta: bool) {
+        // Cada faixa custa uma chamada ao Windows por quadro: mais que isso e o movimento perde fluidez.
+        const FAIXAS: i32 = 36;
+        unsafe {
+            let (sw, sh) = sistema::tela();
+            let ids: Vec<isize> = (0..FAIXAS).map_while(|_| DwmRegisterThumbnail(self.vitrine, h).ok()).collect();
+            let soltar = || for id in &ids { let _ = DwmUnregisterThumbnail(*id); };
+            let tam = ids.first().and_then(|id| DwmQueryThumbnailSourceSize(*id).ok()).unwrap_or_default();
+            if ids.len() < FAIXAS as usize || tam.cx <= 0 || tam.cy < FAIXAS { return soltar(); }
+            let _ = SetWindowPos(self.vitrine, Some(HWND_TOPMOST), 0, 0, sw, sh, SWP_NOACTIVATE);
+            let antes = std::cell::RefCell::new(vec![((0, 0, 0, 0), 0u8); FAIXAS as usize]);
+            let quadro = |k: f32| {
+                let k = if volta { 1.0 - k } else { k };
+                for (i, id) in ids.iter().enumerate() {
+                    let i = i as i32;
+                    let (v0, v1) = (i as f32 / FAIXAS as f32, (i + 1) as f32 / FAIXAS as f32);
+                    let lugar @ (e, d, y0, y1) = faixa(janela, icone, k, v0, v1);
+                    let opacity = (255.0 * (1.0 - ((k - 0.9) / 0.1).max(0.0))) as u8;
+                    if std::mem::replace(&mut antes.borrow_mut()[i as usize], (lugar, opacity)) == (lugar, opacity) { continue; }
+                    let p = DWM_THUMBNAIL_PROPERTIES {
+                        dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY | DWM_TNP_VISIBLE,
+                        rcSource: RECT { left: 0, top: tam.cy * i / FAIXAS, right: tam.cx, bottom: tam.cy * (i + 1) / FAIXAS },
+                        rcDestination: RECT { left: e, top: y0, right: d.max(e + 1), bottom: y1.max(y0 + 1) },
+                        opacity, fVisible: (y1 > y0).into(), ..Default::default()
+                    };
+                    let _ = DwmUpdateThumbnailProperties(*id, &p);
+                }
+            };
+            quadro(0.0);
+            self.exibir(self.vitrine);
+            rodar(if volta { 380 } else { 420 }, quadro);
+            let _ = ShowWindow(self.vitrine, SW_HIDE);
+            soltar();
+        }
+    }
+
     fn minimizar(&mut self, h: HWND) {
         let de = match &self.frente { Some(f) if f.h == h => f.r, _ => posicao_salva(h) };
         let para = icone_de(h);
         match op(1) {
             0 => self.mover(h, 300, |k| (entre(de, para, entra_sai(k)), 1.0 - ((k - 0.6) / 0.4).max(0.0))),
             1 => self.mover(h, 200, |k| (encolhido(de, 1.0 - 0.25 * sai(k)), 1.0 - sai(k))),
+            3 => self.genio(h, de, para, false),
             _ => self.mover(h, 180, |k| (de, 1.0 - k)),
         }
     }
@@ -199,6 +257,7 @@ impl Motor {
             match op(1) {
                 0 => self.mover(h, 280, |k| (entre(de, para, sai(k)), (k * 3.0).min(1.0))),
                 1 => self.mover(h, 200, |k| (encolhido(para, 0.75 + 0.25 * sai(k)), sai(k))),
+                3 => self.genio(h, para, de, true),
                 _ => self.mover(h, 180, |k| (para, k)),
             }
         }
@@ -334,4 +393,51 @@ pub fn configurar(c: &Config, original: bool) {
 /// Restaura uma janela minimizada com animação; `false` se as animações do Prisma estão desligadas.
 pub fn restaurar(h: HWND) -> bool {
     op(0) == PRISMA && unsafe { PostThreadMessageW(FIO.load(Relaxed), WM_RESTAURAR, WPARAM(0), LPARAM(h.0 as isize)).is_ok() }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    /// Só para olhar: PRISMA_GENIO diz a pasta onde gravar os quadros, com uma janela de teste.
+    #[test]
+    fn genio_na_tela() {
+        let Some(pasta) = std::env::var_os("PRISMA_GENIO") else { return };
+        unsafe extern "system" fn nada(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT { unsafe { DefWindowProcW(h, m, w, l) } }
+        unsafe {
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(nada), lpszClassName: w!("PrismaVitrine"), ..Default::default() });
+            let m = Motor::novo().unwrap();
+            OPS[4].store(1, Relaxed);
+            let (sw, sh) = sistema::tela();
+            let nova = |x, y, l, a, c: Cor| { let mut s = Superficie::com("PrismaVitrine", "t", WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WS_POPUP, None, l, a).unwrap(); let _ = s.redimensionar(l, a); m.tela.comecar(&s, 1.0); m.tela.cru(true); m.tela.caixa(R::new(0.0, 0.0, l as f32, a as f32), 0.0, c); if x > 0 { for i in 0..8 { m.tela.caixa(R::new(30.0, 30.0 + 60.0 * i as f32, l as f32 - 60.0, 30.0), 8.0, cor(0x4CC2FF, 1.0)); } } m.tela.terminar(); s.mostrar(x, y, 1.0); m.exibir(s.hwnd); s };
+            let _fundo = nova(0, 0, sw, sh, cor(0x202228, 1.0));
+            let j = RECT { left: 240, top: 80, right: 1000, bottom: 600 };
+            let alvo = nova(j.left, j.top, j.right - j.left, j.bottom - j.top, cor(0xF2F2F2, 1.0));
+            let _ = DwmFlush();
+            let icone = RECT { left: 760, top: sh - 28, right: 784, bottom: sh - 10 };
+            for volta in [false, true] {
+                let f = std::thread::spawn(move || (0..6).map(|_| { std::thread::sleep(Duration::from_millis(if volta { 45 } else { 50 })); vidro::capturar(0, 0, sw, sh) }).collect::<Vec<_>>());
+                let _ = ShowWindow(alvo.hwnd, SW_SHOWNOACTIVATE);
+                let i = Instant::now();
+                m.genio(alvo.hwnd, j, icone, volta);
+                println!("volta {volta}: {} ms", i.elapsed().as_millis());
+                for (n, q) in f.join().unwrap().into_iter().flatten().enumerate() {
+                    let mut b = b"BM".to_vec();
+                    for x in [54 + q.px.len() as u32, 0, 54, 40, q.w, (q.h as i32).wrapping_neg() as u32, 1 | 32 << 16, 0, 0, 0, 0, 0, 0] { b.extend(x.to_le_bytes()); }
+                    b.extend(&q.px);
+                    std::fs::write(std::path::Path::new(&pasta).join(format!("g{}{n}.bmp", volta as u8)), b).unwrap();
+                }
+            }
+        }
+    }
+    #[test]
+    fn genio_sai_da_janela_e_entra_no_icone() {
+        let j = RECT { left: 100, top: 80, right: 900, bottom: 600 };
+        for i in [RECT { left: 500, top: 740, right: 524, bottom: 758 }, RECT { left: 500, top: 10, right: 524, bottom: 28 }] {
+            assert_eq!(faixa(j, i, 0.0, 0.0, 1.0), (100, 900, 80, 600));
+            let (e, d, y0, y1) = faixa(j, i, 1.0, 0.0, 1.0);
+            assert!((e, d) == (500, 524) && (y1 - y0).abs() <= 1);
+            // As faixas se encostam, sem buracos, do começo ao fim.
+            for k in 0..=20 { for n in 0..55 { let (a, b) = (n as f32 / 56.0, (n + 1) as f32 / 56.0); assert_eq!(faixa(j, i, k as f32 / 20.0, a, b).3, faixa(j, i, k as f32 / 20.0, b, b + 1.0 / 56.0).2); } }
+        }
+    }
 }

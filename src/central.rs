@@ -9,24 +9,27 @@ pub const PETS: usize = 10;
 pub const WIDGETS: usize = 11;
 pub const INICIO: usize = 12;
 pub const ILHA: usize = 13;
-const BUSCA: usize = 14;
+pub const PONTEIRO: usize = 14;
+const BUSCA: usize = 15;
 /// Ordem das páginas no menu do lado.
-const MENU: [usize; 14] = [INICIO, 0, FORMATO, ILHA, PETS, WIDGETS, 1, 5, 9, 2, 4, 3, 7, 6];
+const MENU: [usize; 15] = [INICIO, 0, FORMATO, ILHA, PETS, WIDGETS, 1, PONTEIRO, 5, 9, 2, 4, 3, 7, 6];
 pub const CHAVE: &str = "prisma-central";
-const PASSO_MENU: f32 = 39.0;
-const DESCRICOES: [&str; 14] = ["O que aparece nela e onde ela fica", "Cores, transparência e desfoque", "O que os botões e a tecla Windows abrem", "Como janelas e painéis se movem", "Alt + Tab e janelas lado a lado",
+const PASSO_MENU: f32 = 37.0;
+const DESCRICOES: [&str; 15] = ["O que aparece nela e onde ela fica", "Cores, transparência e desfoque", "O que os botões e a tecla Windows abrem", "Como janelas e painéis se movem", "Alt + Tab e janelas lado a lado",
     "Música, painel rápido, fundo e contorno", "Início com o Windows, versão e padrões", "Atalhos, volume, busca e outras ajudas", "Desenho, tamanho e cantos", "Notificações, códigos, prévias e o que você copiou",
-    "Escolha quais passeiam na barra, e quantos", "Clique em um para pôr na barra ou tirar", "Assim está a sua barra agora", "Onde ela fica, o estilo e a forma"];
+    "Escolha quais passeiam na barra, e quantos", "Clique em um para pôr na barra ou tirar", "Assim está a sua barra agora", "Onde ela fica, o estilo e a forma", "Cor, forma e tamanho dos ponteiros do mouse"];
 
 /// O que a busca encontra: nome do ajuste, outras palavras para ele e a página.
 const AJUSTES: &[(&str, &str, usize)] = &[
-    ("Exibição", "ocultar esconder automatico barra visivel", 0), ("Lugar na tela", "topo cima embaixo", 0), ("Alinhamento", "centro esquerda", 0), ("Formato e tamanho", "", 0), ("Pesquisa e tarefas", "lupa botoes", 0),
+    ("Exibição", "ocultar esconder automatico barra visivel", 0), ("Lugar na tela", "topo cima embaixo lateral esquerda direita", 0), ("Alinhamento", "centro esquerda", 0), ("Formato e tamanho", "", 0), ("Pesquisa e tarefas", "lupa botoes", 0),
     ("Música", "musica tocando capsula", 0), ("Estado do PC", "rede volume bateria", 0), ("Relógio", "hora data", 0),
-    ("Cor de destaque", "cores realce", 1), ("Tema do Windows", "escuro claro modo", 1), ("Transparência", "vidro", 1), ("Desfoque", "blur vidro", 1),
+    ("Cor de destaque", "cores realce", 1), ("Tema do Windows", "escuro claro modo", 1), ("Transparência", "vidro", 1), ("Desfoque", "blur vidro", 1), ("Cor livre", "arco iris matiz destaque windows", 1),
+    ("Ponteiro do mouse", "cursor seta mao cor", PONTEIRO), ("Cor do ponteiro", "cursor colorido", PONTEIRO), ("Tamanho do ponteiro", "cursor grande", PONTEIRO),
+    ("Soltar arquivos na barra", "prateleira arrastar", 7), ("Olhada com a tecla espaço", "quick look previa explorador", 7), ("Menus no topo", "mac barra de menus", 0),
     ("Botão Iniciar", "launcher menu", 2), ("Tecla Windows", "win launcher", 2), ("Pesquisa", "lupa busca win s", 2), ("Aplicativos no launcher", "programas usados todos", 2), ("Lugar do launcher", "centro", 2), ("Botões de energia", "desligar reiniciar suspender bloquear", 2),
     ("Animações de janelas", "efeitos", 3), ("Painéis e ilha", "movimento efeitos", 3), ("Minimizar e restaurar", "animacao", 3), ("Maximizar", "animacao", 3), ("Fechar", "animacao", 3), ("Velocidade", "animacao rapida lenta", 3),
     ("Janelas minimizadas", "alt tab", 4), ("Janelas automáticas", "organizar mosaico tiling", 4), ("Disposição das janelas", "organizar colunas grade", 4),
-    ("Painel rápido", "volume rede", 5), ("Painel de música", "disco capa", 5), ("Fundo dos painéis", "vidro papel de parede", 5), ("Acabamento", "brilho aurora", 5), ("Contorno", "borda linha", 5), ("Cantos", "redondos retos", 5), ("Ponteiro do mouse", "cursor seta", 5),
+    ("Painel rápido", "volume rede", 5), ("Painel de música", "disco capa", 5), ("Fundo dos painéis", "vidro papel de parede", 5), ("Acabamento", "brilho aurora", 5), ("Contorno", "borda linha", 5), ("Cantos", "redondos retos", 5),
     ("Abrir com o Windows", "iniciar junto inicializar", 6), ("Quando sair versão nova", "atualizar update", 6), ("Voltar ao padrão", "restaurar redefinir", 6), ("Fechar o Prisma", "sair", 6),
     ("Atalhos com Win + Alt", "teclado", 7), ("Volume por aplicativo", "roda som", 7), ("Arrastar partes da barra", "ordem mover", 7), ("Downloads na barra", "baixar", 7), ("Continuar de onde parou", "sessao reiniciar", 7), ("Arquivos na busca", "pesquisa", 7), ("Letra das músicas", "lyrics", 7), ("Atalhos do teclado", "lista teclas", 7),
     ("Tamanho", "barra grande pequena", FORMATO), ("Espaço entre os ícones", "", FORMATO), ("Cantos da barra", "redondos retos", FORMATO), ("Onda dos ícones", "macos dock mouse crescer zoom animacao", FORMATO), ("Imagem do vídeo", "capa youtube", FORMATO),
@@ -303,6 +306,7 @@ impl App {
             7 => o(Op::Atalhos, &["Atalhos desligados", "Atalhos ligados"]),
             FORMATO => format!("{}, {}", o(Op::Formato, &["Cápsulas", "Unida", "Compacta", "Inteira"]), o(Op::Tamanho, &["mini", "pequena", "média", "grande", "enorme"])),
             9 => o(Op::Avisos, &["Na ilha", "Só no painel", "Do Windows"]),
+            PONTEIRO => match self.cfg.op(Op::Ponteiro) { 0 => "Do Windows".into(), 1 => "Claro".into(), 2 => "Escuro".into(), 3 => "Cor de destaque".into(), _ => "Colorido".into() },
             ILHA => if self.cfg.ilha { o(Op::IlhaLugar, &["No topo", "Topo, à esquerda", "Topo, à direita", "Lado esquerdo", "Lado direito"]) } else { "Desligada".into() },
             PETS => match (self.cfg.op(Op::Pets), self.cfg.pets.iter().map(|n| *n as u32).sum::<u32>()) { (0, _) => "Escondidos".into(), (_, 0) => "Nenhum na barra".into(), (_, 1) => "1 na barra".into(), (_, n) => format!("{n} na barra") },
             _ => match self.cfg.widgets.len() { 0 => "Nenhum na barra".into(), 1 => "1 na barra".into(), n => format!("{n} na barra") },
@@ -311,9 +315,9 @@ impl App {
     fn pagina_inicio(&mut self, t: &Tela, x: f32, y: f32, w: f32) {
         self.cascata(t, 0);
         self.previa(t, R::new(x, y, w, 204.0));
-        // Cinco cartões na primeira fileira e quatro em cada uma das outras.
+        // Cinco cartões em cada uma das duas primeiras fileiras e quatro na última.
         for (i, s) in MENU[1..].iter().copied().enumerate() {
-            let (n, col, lin) = if i < 5 { (5, i, 0) } else { (4, (i - 5) % 4, 1 + (i - 5) / 4) };
+            let (n, col, lin) = if i < 10 { (5, i % 5, i / 5) } else { (4, i - 10, 2) };
             let l = (w - 8.0 * (n - 1) as f32) / n as f32;
             let r = R::new(x + (l + 8.0) * col as f32, y + 216.0 + 108.0 * lin as f32, l, 100.0);
             self.cascata(t, 1 + i);
@@ -341,12 +345,13 @@ impl App {
         let y = r.y + (r.h - alto - 12.0) * (1.0 - cima) + 12.0 * cima + if fina { 12.0 * (1.0 - 2.0 * cima) } else { 0.0 };
         let canto = self.suave("c_canto".into(), if fina { 0.0 } else { alto / 2.0 * [1.0, 0.5, 0.16][self.cfg.op(Op::BarraCantos) as usize % 3] });
         let passo = [31.0, 34.0, 41.0][self.cfg.op(Op::Espaco) as usize % 3] * e;
-        let grupos: Vec<_> = self.grupos.iter().take(5).map(|g| (g.chave.clone(), g.abrir.clone())).collect();
+        let grupos: Vec<_> = self.grupos.iter().filter(|g| !g.oculto && g.membros.is_empty()).take(5).map(|g| (g.chave.clone(), g.abrir.clone())).collect();
         let (hora, data) = relogio();
         let compacta = formato == 2;
         let l_hora = t.medir(&hora, Fonte::Forte, 13.0 * e, 90.0).0;
         let l_data = if compacta { 0.0 } else { t.medir(&data, Fonte::Normal, 12.0 * e, 90.0).0 + 8.0 * e };
-        let mostra = |o: Op| self.cfg.op(o) == 1;
+        let cfg = self.cfg.clone();
+        let mostra = |o: Op| cfg.op(o) == 1;
         let larguras = [passo * (grupos.len() + 1) as f32 + 10.0 * e, if mostra(Op::MostraMusica) { if compacta { alto } else { 128.0 * e } } else { 0.0 }, if mostra(Op::MostraEstado) { 74.0 * e } else { 0.0 }, if mostra(Op::MostraRelogio) { l_hora + l_data + 26.0 * e } else { 0.0 }];
         let mut v = [0.0; 4];
         for (i, l) in larguras.into_iter().enumerate() { v[i] = self.suave(format!("c_l{i}"), l); }
@@ -357,7 +362,35 @@ impl App {
         let fundo = com_alfa(p.painel, self.cfg.fundo()[3].max(0.42));
         let peca = |q: R, c: f32| { t.cru(true); t.caixa(q, c, fundo); t.cru(false); };
         let some = self.suave("c_oculta".into(), if self.cfg.op(Op::Barra) >= 2 { 1.0 } else { 0.0 });
-        if some < 1.0 {
+        if self.lateral() > 0 && some < 1.0 {
+            // Em pé: os aplicativos, o estado e o relógio, um embaixo do outro.
+            let partes = [passo * (grupos.len() + 1) as f32 + 8.0 * e, if mostra(Op::MostraEstado) { 56.0 * e } else { 0.0 }, if mostra(Op::MostraRelogio) { 40.0 * e } else { 0.0 }];
+            // A tela em miniatura é baixa: a barra encolhe para caber inteira.
+            let k = ((r.h - 16.0) / (partes.iter().sum::<f32>() + vao * 2.0)).min(1.0);
+            let (larg, total) = (alto * k, partes.iter().filter(|p| **p > 0.0).map(|p| (p + vao) * k).sum::<f32>() - vao * k);
+            let x = if self.lateral() == 1 { r.x + if fina { 0.0 } else { 10.0 } } else { r.x + r.w - larg - if fina { 0.0 } else { 10.0 } };
+            let mut y = if self.cfg.op(Op::Lado) == 1 { r.y + 8.0 } else { r.y + (r.h - total) / 2.0 };
+            let (cx, f) = (x + larg / 2.0, e * k);
+            if fina { peca(R::new(x, r.y, larg, r.h), 0.0); } else if formato != 0 { peca(R::new(x, y, larg, total), canto * k); }
+            for (i, h) in partes.into_iter().enumerate().filter(|p| p.1 > 0.0) {
+                let h = h * k;
+                if formato == 0 { peca(R::new(x, y, larg, h), canto * k); }
+                match i {
+                    0 => {
+                        let m = y + 4.0 * f + passo * k / 2.0;
+                        for (dx, dy) in [(-1.0, -1.0), (0.12, -1.0), (-1.0, 0.12), (0.12, 0.12)] { t.caixa(R::new(cx + dx * 8.0 * f, m + dy * 8.0 * f, 7.0 * f, 7.0 * f), 1.2, REALCE); }
+                        for (n, (chave, abrir)) in grupos.iter().enumerate() {
+                            let l = 21.0 * f;
+                            let c = R::new(cx - l / 2.0, m + passo * k * (n + 1) as f32 - l / 2.0, l, l);
+                            match self.icone(chave, abrir) { Some(b) => t.icone_app(&b, c), None => t.caixa(c, 6.0, cor(0xFFFFFF, 0.25)) }
+                        }
+                    }
+                    1 => for (n, g) in ["\u{E701}", "\u{E995}"].into_iter().enumerate() { t.icone(g, R::new(x, y + h * n as f32 / 2.0, larg, h / 2.0), 14.0 * f, BRANCO); },
+                    _ => for (n, s) in hora.split(':').take(2).enumerate() { t.texto(s, R::new(x, y + h * (0.06 + 0.42 * n as f32), larg, h * 0.46), Fonte::Forte, 13.0 * f, Lado::Centro, BRANCO); },
+                }
+                y += h + vao * k;
+            }
+        } else if some < 1.0 {
             if fina { peca(R::new(r.x, y, r.w, alto), 0.0); } else if formato != 0 { peca(R::new(x0, y, total, alto), canto); }
             let (mut x, cy) = (x0, y + alto / 2.0);
             for (i, l) in v.into_iter().enumerate() {

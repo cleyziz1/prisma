@@ -297,7 +297,32 @@ fn recentes() -> Vec<(String, PathBuf)> {
     mais_novos(PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Recent"),
         |p| extensao(p) == "lnk" && p.file_stem().is_some_and(|n| (2..=5).contains(&extensao(std::path::Path::new(n)).len())))
 }
-fn pasta_downloads() -> Option<PathBuf> {
+/// O programa que abre este tipo de arquivo: o caminho dele ou, nos da Store, a identificação.
+fn quem_abre(ext: &str) -> Vec<String> {
+    use windows::Win32::UI::Shell::*;
+    let ext = HSTRING::from(format!(".{ext}"));
+    [ASSOCSTR_EXECUTABLE, ASSOCSTR_APPID].into_iter().filter_map(|q| {
+        let mut b = [0u16; 512];
+        let mut n = b.len() as u32;
+        unsafe { AssocQueryStringW(ASSOCF_INIT_IGNOREUNKNOWN, q, &ext, w!("open"), Some(windows::core::PWSTR(b.as_mut_ptr())), &mut n) }.is_ok().then(|| String::from_utf16_lossy(&b[..(n as usize).saturating_sub(1)]).to_lowercase())
+    }).collect()
+}
+/// Os últimos arquivos que você abriu e que este programa abre: nome e atalho.
+pub fn recentes_do(chave: &str) -> Vec<(String, String)> { recentes_em(PathBuf::from(std::env::var("APPDATA").unwrap_or_default()).join(r"Microsoft\Windows\Recent"), chave) }
+fn recentes_em(pasta: PathBuf, chave: &str) -> Vec<(String, String)> {
+    let chave = chave.to_lowercase();
+    let mut v: Vec<_> = std::fs::read_dir(pasta).into_iter().flatten().flatten().filter_map(|e| { let p = e.path(); (extensao(&p) == "lnk").then_some((e.metadata().ok()?.modified().ok()?, p)) }).collect();
+    v.sort_by_key(|x| std::cmp::Reverse(x.0));
+    let mut tipos: HashMap<String, bool> = HashMap::new();
+    v.into_iter().take(80).filter_map(|(_, p)| {
+        let nome = p.file_stem()?.to_string_lossy().into_owned();
+        let ext = extensao(std::path::Path::new(&nome));
+        if !(2..=5).contains(&ext.len()) { return None; }
+        let dele = *tipos.entry(ext.clone()).or_insert_with(|| quem_abre(&ext).contains(&chave));
+        dele.then(|| (nome, p.to_string_lossy().into_owned()))
+    }).take(5).collect()
+}
+pub fn pasta_downloads() -> Option<PathBuf> {
     unsafe { SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).map(|p| { let s = p.to_string().unwrap_or_default(); CoTaskMemFree(Some(p.0 as _)); s.into() }).ok() }
 }
 fn recente(p: &std::path::Path, segundos: u64) -> bool { std::fs::metadata(p).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|d| d.as_secs() < segundos)) }
@@ -376,10 +401,34 @@ pub fn letra(titulo: &str, artista: &str, dur: f64) -> Option<String> {
     j.lista().iter().filter(|x| x.em("duration").num().is_some_and(|d| (d - dur).abs() < 4.0)).find_map(|x| x.em("syncedLyrics").txt())
 }
 pub fn json(url: &str) -> Option<J> { ler_json(&baixar(url)?) }
+pub fn pagina(url: &str) -> Option<String> { String::from_utf8(baixar(url)?).ok() }
+/// Para onde o endereço manda, sem ir até lá.
+pub fn destino(url: &str) -> Option<String> {
+    let (host, resto) = url.strip_prefix("https://")?.split_once('/')?;
+    let caminho = HSTRING::from(format!("/{resto}"));
+    unsafe {
+        let s = WinHttpOpen(w!("Mozilla/5.0 Prisma"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0);
+        if s.is_null() { return None; }
+        let _ = WinHttpSetTimeouts(s, 6000, 6000, 6000, 8000);
+        let c = WinHttpConnect(s, &HSTRING::from(host), 443, 0);
+        let r = if c.is_null() { c } else { WinHttpOpenRequest(c, w!("GET"), &caminho, PCWSTR::null(), PCWSTR::null(), std::ptr::null(), WINHTTP_FLAG_SECURE) };
+        let mut b = None;
+        if !r.is_null() && WinHttpSetOption(Some(r), WINHTTP_OPTION_DISABLE_FEATURE, Some(&WINHTTP_DISABLE_REDIRECTS.to_ne_bytes())).is_ok()
+            && WinHttpSendRequest(r, None, None, 0, 0, 0).is_ok() && WinHttpReceiveResponse(r, std::ptr::null_mut()).is_ok() {
+            let mut t = [0u16; 512];
+            let mut n = size_of_val(&t) as u32;
+            if WinHttpQueryHeaders(r, WINHTTP_QUERY_LOCATION, PCWSTR::null(), Some(t.as_mut_ptr() as _), &mut n, std::ptr::null_mut()).is_ok() { b = Some(String::from_utf16_lossy(&t[..n as usize / 2])); }
+        }
+        for h in [r, c, s] { if !h.is_null() { let _ = WinHttpCloseHandle(h); } }
+        b
+    }
+}
 pub fn ler_json(b: &[u8]) -> Option<J> { Leitor { b, i: 0 }.valor(0) }
+/// O texto inteiro é um JSON, sem nada sobrando no fim.
+pub fn e_json(s: &str) -> bool { let mut l = Leitor { b: s.as_bytes(), i: 0 }; l.valor(0).is_some() && l.ve().is_none() }
 
 /// Texto seguro para entrar em um endereço.
-fn codificar(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
+pub fn codificar(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 
 fn cidade(nome: &str) -> Option<(String, f64, f64)> {
     let j = json(&format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language=pt&format=json", codificar(nome.trim())))?;
@@ -507,6 +556,17 @@ impl Leitor<'_> {
 mod testes {
     use super::*;
     /// Precisa de internet: cargo test -- --nocapture
+    #[test]
+    fn recentes_por_programa() {
+        let pasta = std::env::temp_dir().join("prisma-teste-recentes");
+        std::fs::create_dir_all(&pasta).unwrap();
+        for n in ["a.txt", "b.txt", "c.png", "pasta", "d.txt", "e.txt", "f.txt", "g.txt"] { std::fs::write(pasta.join(format!("{n}.lnk")), "x").unwrap(); }
+        let dono = quem_abre("txt").first().cloned().unwrap();
+        let v = recentes_em(pasta.clone(), &dono.to_uppercase());
+        assert!(v.len() == 5 && v.iter().all(|x| x.0.ends_with(".txt") && x.1.ends_with(".txt.lnk")), "{v:?}");
+        assert!(recentes_em(pasta.clone(), "c:\\nada.exe").is_empty());
+        let _ = std::fs::remove_dir_all(pasta);
+    }
     #[test]
     fn fontes_respondem() {
         let mut v: Vec<(String, std::thread::JoinHandle<String>)> = vec![];

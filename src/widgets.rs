@@ -106,6 +106,7 @@ pub const TODOS: &[Info] = &[
     i("imagens", 7, "\u{E8B9}", "Imagens", "Abre a pasta", NADA, None),
     i("capturas", 7, "\u{E91B}", "Capturas de tela", "Abre a pasta", NADA, None),
     i("lixeira", 7, "\u{E74D}", "Lixeira", "Quantos itens há nela", LIXO, None),
+    i("prateleira", 7, "\u{E8E5}", "Prateleira", "Arquivos soltos na barra, à mão", NADA, Some(Cartao::Prateleira)),
     i("mesa", 7, "\u{E7F4}", "Área de trabalho", "Mostra e volta", NADA, None),
     i("visao", 7, "\u{E7C4}", "Visão de tarefas", "Todas as janelas lado a lado", NADA, None),
     i("gerenciador", 7, "\u{E9D9}", "Gerenciador", "Abre o Gerenciador de Tarefas", NADA, None),
@@ -185,7 +186,9 @@ pub fn parar_alarme() { unsafe { let _ = windows::Win32::Media::Audio::PlaySound
 
 /// O que os cartões de cadernos, agenda e letra e o código recebido precisam lembrar.
 #[derive(Default)]
-pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apagar: Option<(bool, i32)>, pub dia: i32, pub codigo: Option<String>, pub codigo_de: avisos::Notif, pub copias: Vec<copias::Copia>, pub rola_copias: f32, pub rola_som: f32, pub letra: Vec<(f64, String)>, pub nao_vistos: usize, pub rola_avisos: f32 }
+pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apagar: Option<(bool, i32)>, pub dia: i32, pub codigo: Option<String>, pub codigo_de: avisos::Notif, pub copias: Vec<copias::Copia>, pub rola_copias: f32, pub prat: Vec<(String, bool)>, pub rola_prat: f32, pub rola_som: f32, pub letra: Vec<(f64, String)>, pub nao_vistos: usize, pub rola_avisos: f32,
+    /// Grupo da barra aberto, se está em edição, o programa que vai entrar em um; o texto a arrumar; e os downloads soltos.
+    pub pasta: String, pub pasta_edita: bool, pub pasta_de: Option<pastas::Membro>, pub arruma: String, pub organiza: Vec<(std::path::PathBuf, usize)>, pub livre_ate: Option<Instant> }
 
 pub struct Widgets {
     pub pergunta: Option<Pergunta>, pub adiar: String, pub x: Extra,
@@ -455,6 +458,7 @@ impl App {
             "recente" => ic(l.recentes.first().map_or("Nenhum".into(), |x| cortar(&x.0, 22)), ""),
             "baixado" => ic(l.baixados.first().map_or("Nenhum".into(), |x| cortar(&x.0, 22)), ""),
             "janelas" => ic(self.grupos.iter().map(|g| g.janelas.len()).sum::<usize>().to_string(), ""),
+            "prateleira" => ic(match self.wd.p.s("prateleira").lines().count() { 0 => String::new(), n => n.to_string() }, ""),
             "lixeira" => ic(if l.lixo == 0 { String::new() } else { l.lixo.to_string() }, ""),
             "volume" => Bloco { glifo: self.icone_volume(), minimo: "00%", texto: if self.vol.1 { "mudo".into() } else { pct(self.vol.0) }, ..Default::default() },
             "microfone" => Bloco { glifo: if self.som.mic_mudo { "\u{EC54}" } else { "\u{E720}" }, alerta: self.som.mic_mudo, texto: if self.som.mic_mudo { "mudo".into() } else { String::new() }, ..Default::default() },
@@ -480,7 +484,7 @@ impl App {
         18.0 + peca + if peca > 0.0 && txt > 0.0 { 7.0 } else { 0.0 } + txt + sub
     }
     /// O que vai para a barra: os escolhidos e, enquanto conta, o timer.
-    fn na_barra(&self) -> Vec<&'static str> {
+    pub fn na_barra(&self) -> Vec<&'static str> {
         let mut v = self.cfg.widgets.clone();
         if self.wd.t.timer.anda() && !self.tem("timer") { v.insert(0, "timer"); }
         if self.wd.t.pomo.anda() && !self.tem("pomodoro") { v.insert(0, "pomodoro"); }
@@ -662,6 +666,7 @@ impl App {
             let n = copia::numero();
             if n != self.wd.copia_n { self.wd.copia_n = n; self.wd.copiado = copia::ler(true).unwrap_or_default(); if guarda { let s = self.wd.copiado.clone(); self.copia_nova(s); } }
         }
+        self.guardar_foco();
         self.conferir_lembretes();
         self.nt.guardar(false);
         self.arejar();
@@ -778,7 +783,7 @@ impl App {
     }
     pub fn menu_widget(&mut self, id: &'static str) {
         let w = info(id);
-        let i = |icone, nome: &str, acao| Item { icone, nome: nome.into(), atalho: "", acao };
+        let i = |icone, nome: &str, acao| Item { icone, nome: nome.into(), atalho: "".into(), acao };
         let mut v = vec![];
         if w.cartao.is_some() { v.push(i("\u{E8A7}", w.nome, Acao::Widget(id))); }
         let n = self.cfg.widgets.iter().position(|x| *x == id).unwrap_or(0);

@@ -117,11 +117,12 @@ impl App {
 
     /// Valor mudando enquanto arrasta.
     pub fn ajustar(&mut self, k: usize, v: f32) {
-        match k { 0 => self.cfg.transparencia = v, 1 => self.cfg.desfoque = v, _ => self.cfg.tamanho_ilha = v }
+        match k { 0 => self.cfg.transparencia = v, 1 => self.cfg.desfoque = v, 3 => { self.cfg.matiz = v; self.cfg.mudar(Op::Realce, 18); self.aplicar_tema(); } _ => self.cfg.tamanho_ilha = v }
     }
     /// Soltou: aplica o que é caro recalcular e salva.
     pub fn aplicar_ajuste(&mut self, k: usize) {
         self.cfg.salvar();
+        if k == 3 { self.aplicar_tema(); }
         if k == 2 {
             let e = self.esc_ilha();
             let _ = self.ilha.sup.redimensionar((ilha::LARG * e) as i32, (ilha::ALT * e) as i32);

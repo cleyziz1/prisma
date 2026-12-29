@@ -11,8 +11,7 @@ const GRADE: f32 = 372.0; // altura visível dela
 const LINHA_CFG: f32 = 54.0;
 pub const NADA: Cor = cor(0, 0.0);
 pub const LEVE: Cor = cor(0xFFFFFF, 0.10);
-pub const CORES: [u32; 8] = [0x4CC2FF, 0x3B82F6, 0x8B7CF6, 0xF472B6, 0xF87171, 0xFB923C, 0xFACC15, 0x34D399];
-pub const SECOES: [(&str, &str); 14] = [("\u{E90E}", "Barra de tarefas"), ("\u{E790}", "Tema"), ("\u{E8FC}", "Menu Iniciar"), ("\u{E768}", "Animações"), ("\u{E7C4}", "Janelas"), ("\u{E771}", "Painéis"), ("\u{E713}", "Geral"), ("\u{E945}", "Recursos"), ("\u{E70F}", "Formato da barra"), ("\u{EA8F}", "Avisos"), ("\u{E76E}", "Pets"), ("\u{F246}", "Widgets"), ("\u{E80F}", "Início"), ("\u{E8D6}", "Dynamic Island")];
+pub const SECOES: [(&str, &str); 15] = [("\u{E90E}", "Barra de tarefas"), ("\u{E790}", "Tema"), ("\u{E8FC}", "Menu Iniciar"), ("\u{E768}", "Animações"), ("\u{E7C4}", "Janelas"), ("\u{E771}", "Painéis"), ("\u{E713}", "Geral"), ("\u{E945}", "Recursos"), ("\u{E70F}", "Formato da barra"), ("\u{EA8F}", "Avisos"), ("\u{E76E}", "Pets"), ("\u{F246}", "Widgets"), ("\u{E80F}", "Início"), ("\u{E8D6}", "Dynamic Island"), ("\u{E962}", "Ponteiro")];
 
 pub struct Lancador {
     pub sup: Superficie, pub aberto: bool, mexia: bool, inicio: Instant, pub fechando: Option<Instant>, vidro: Option<Vidro>,
@@ -25,7 +24,7 @@ pub struct Lancador {
     /// O que a pesquisa mostra e onde o mouse estava quando escolheu uma linha.
     pub itens: Vec<Achado>, pub rato: Option<(f32, f32)>,
     /// Central: trocas de página, de aba e de grupo; quando a página entrou, seu desvio e a linha atual.
-    pub passa: [central::Passagem; 3], pub entrou: Option<Instant>, pub base: (f32, f32), pub n_linha: usize, pub grupo_antes: usize, pub dir_grupo: f32, pub fim: f32,
+    pub passa: [central::Passagem; 3], pub entrou: Option<Instant>, pub base: (f32, f32), pub n_linha: usize, pub grupo_antes: usize, pub grupo_tema: Option<usize>, pub ponteiros: Option<(ponteiro::Estilo, usize, Vec<ID2D1Bitmap>)>, pub dir_grupo: f32, pub fim: f32,
     /// Central: onde você a deixou, por onde o mouse a segura, se volta depois do launcher (e minimizada) e se abre sem foco.
     pub lugar: Option<(f32, f32)>, pub leva: Option<(i32, i32)>, pub volta: Option<bool>, pub quieta: bool,
     pub achou: Vec<central::Resultado>, pub destaque: Option<(&'static str, Instant)>,
@@ -35,12 +34,12 @@ pub struct Lancador {
 struct Pega { y: f32, rol: f32, barra: bool, anda: bool, antes: (f32, Instant), vel: f32 }
 impl Lancador {
     pub fn novo(sup: Superficie) -> Lancador {
-        Lancador { sup, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
+        Lancador { sup, grupo_tema: None, ponteiros: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
     }
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum Que { App, Conta, Fechar, Ajuste, Arquivo, Web }
+pub enum Que { Pedido, App, Conta, Fechar, Ajuste, Arquivo, Web }
 pub struct Achado { pub que: Que, pub nome: String, pub caminho: String, pub chave: Option<String> }
 /// O que a busca achou e onde cada item e cada título fica, sem a rolagem.
 struct Lista { v: Vec<Achado>, lugar: Vec<R>, titulos: Vec<(&'static str, f32)>, fim: f32 }
@@ -50,15 +49,18 @@ impl App {
     fn lanc_lugar(&self) -> (f32, f32) {
         let (w, h) = self.lanc_tam();
         let (lw, lh) = (self.sw as f32 / self.esc, self.sh as f32 / self.esc);
+        let (esq, dir) = self.lados();
         // A central é grande: fica no meio do espaço que a barra deixa.
         if self.lanc.aba == 1 {
             if let Some(l) = self.lanc.lugar { return l; }
             let b = self.altura_barra() + 6.0;
-            return ((lw - w) / 2.0 - SOMBRA, (if self.no_topo() { b + (lh - b - h) / 2.0 } else { (lh - b - h) / 2.0 }).max(4.0) - SOMBRA);
+            return ((lw - w + esq - dir) / 2.0 - SOMBRA, (if self.no_topo() { b + (lh - b - h) / 2.0 } else { (lh - b - h) / 2.0 }).max(4.0) - SOMBRA);
         }
         let x = if self.cfg.op(Op::Lado) == 1 && self.cfg.op(Op::LancLugar) == 0 { 8.0 } else { (lw - w) / 2.0 };
         let y = if self.cfg.op(Op::LancLugar) == 1 { (lh - h) / 2.0 } else if self.no_topo() { self.altura_barra() + 6.0 } else { lh - self.altura_barra() - 6.0 - h };
-        (x - SOMBRA, y.max(4.0) - SOMBRA)
+        // Com a barra em pé, abre encostado nela.
+        let x = if self.lateral() == 0 || self.cfg.op(Op::LancLugar) == 1 { x } else if dir > 0.0 { lw - dir - 6.0 - w } else { esq + 6.0 };
+        (x - SOMBRA, y.max(self.alto_menus() + 4.0) - SOMBRA)
     }
 
     pub fn abrir_lancador(&mut self, aba: usize) {
@@ -187,6 +189,7 @@ impl App {
             return (v, n);
         }
         let mut r = vec![];
+        if let Some((nome, _)) = comandos::entender(&self.lanc.busca) { r.push(Achado { que: Que::Pedido, nome, caminho: self.lanc.busca.clone(), chave: None }); }
         if let Some(x) = calc::conta(&self.lanc.busca) { let s = calc::escrever(x); r.push(Achado { que: Que::Conta, nome: s.clone(), caminho: s, chave: None }); }
         else if let Some((v, m)) = unidades::converter(&self.lanc.busca) { r.push(Achado { que: Que::Conta, nome: format!("{v} {m}"), caminho: v, chave: None }); }
         // "fechar brave" pede às janelas dele que se fechem, como o X de cada uma.
@@ -331,9 +334,9 @@ impl App {
         if r.y + r.h > self.lanc.rol + GRADE { self.lanc.rol = r.y + r.h - GRADE; }
         self.pedir_quadro();
     }
-    pub fn ao_abrir(&self, a: &Achado) -> Acao { if a.que == Que::Conta { Acao::Copiar(self.lanc.busca.trim().into(), a.caminho.clone()) } else if a.que == Que::Fechar { Acao::FecharJanelas(a.caminho.clone()) } else if a.que == Que::Arquivo && busca::executa(&a.caminho) { Acao::Mostrar(a.caminho.clone()) } else { Acao::Abrir(a.caminho.clone()) } }
+    pub fn ao_abrir(&self, a: &Achado) -> Acao { if a.que == Que::Pedido { comandos::entender(&a.caminho).map_or(Acao::FecharLauncher, |x| Acao::Pedir(x.1)) } else if a.que == Que::Conta { Acao::Copiar(self.lanc.busca.trim().into(), a.caminho.clone()) } else if a.que == Que::Fechar { Acao::FecharJanelas(a.caminho.clone()) } else if a.que == Que::Arquivo && busca::executa(&a.caminho) { Acao::Mostrar(a.caminho.clone()) } else { Acao::Abrir(a.caminho.clone()) } }
     pub fn mostrar_atalhos(&mut self) {
-        self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Atalhos), self.sw as f32 / self.esc / 2.0);
+        self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Atalhos), self.meio_barra());
     }
     pub fn esconder_lancador(&mut self) {
         if !self.lanc_por_cima() { return; }
@@ -400,15 +403,15 @@ impl App {
                     t.texto("Enter copia", R::new(r.x, r.y, r.w - 18.0, r.h), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
                     continue;
                 }
-                Que::Ajuste | Que::Arquivo | Que::Web | Que::Fechar => {
+                Que::Ajuste | Que::Arquivo | Que::Web | Que::Fechar | Que::Pedido => {
                     let p = std::path::Path::new(&a.caminho);
                     let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-                    let g = if a.que == Que::Ajuste { "\u{E713}" } else if a.que == Que::Fechar { "\u{E711}" } else { match ext.as_str() {
+                    let g = if a.que == Que::Ajuste { "\u{E713}" } else if a.que == Que::Fechar { "\u{E711}" } else if a.que == Que::Pedido { "\u{E945}" } else { match ext.as_str() {
                         "" => "\u{E8B7}", "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "heic" => "\u{EB9F}", "mp4" | "mkv" | "mov" | "avi" | "webm" => "\u{E714}", "mp3" | "wav" | "flac" | "ogg" | "m4a" => "\u{E8D6}",
                         "pdf" => "\u{EA90}", "zip" | "rar" | "7z" => "\u{F012}", "exe" | "msi" => "\u{ECAA}", _ => "\u{E8A5}" } };
                     t.icone(g, R::new(r.x + 12.0, r.y, 26.0, r.h), 15.0, if a.que == Que::Ajuste { REALCE } else { SUAVE });
                     t.texto(&a.nome, R::new(r.x + 50.0, r.y, r.w - 270.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
-                    let onde = if matches!(a.que, Que::Ajuste | Que::Fechar) { String::new() } else { p.parent().and_then(|d| d.file_name()).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default() };
+                    let onde = if matches!(a.que, Que::Ajuste | Que::Fechar | Que::Pedido) { String::new() } else { p.parent().and_then(|d| d.file_name()).map(|d| d.to_string_lossy().into_owned()).unwrap_or_default() };
                     t.texto(&onde, R::new(r.x + r.w - 214.0, r.y, 200.0, r.h), Fonte::Normal, 11.5, Lado::Dir, SUAVE);
                     continue;
                 }
@@ -538,16 +541,18 @@ impl App {
         if s == 1 { return self.secao_tema(t, x, y, w); }
         if s == central::FORMATO { return self.secao_formato(t, x, y, w); }
         if s == central::ILHA { return self.secao_ilha(t, x, y, w); }
+        if s == central::PONTEIRO { return self.secao_ponteiro(t, x, y, w); }
         if s == 4 { return self.secao_alttab(t, x, y, w); }
         let prisma = self.cfg.op(Op::Animacao) == 1;
-        let linhas = match s { 0 => 8, 2 => 6, 3 => if prisma { 7 } else { 3 }, 5 => 8, 6 => 5, 9 => 5, 7 => 8, _ => 5 };
+        let linhas = match s { 0 => 9, 2 => 6, 3 => if prisma { 7 } else { 3 }, 5 => 7, 6 => 5, 9 => 5, 7 => 10, _ => 5 };
         self.cfg_cartao(t, x, y, linhas);
         let y = &mut y;
         let nota = match s {
             0 => {
                 self.cfg_op(t, y, x, "Exibição", ["Sempre na tela", "Aparece no rodapé da tela", "Some por completo", "A barra original volta"][self.cfg.op(Op::Barra) as usize & 3], Op::Barra, &["Visível", "Auto", "Oculta", "Windows"]);
-                self.cfg_op(t, y, x, "Lugar na tela", "", Op::BarraLugar, &["Embaixo", "Em cima"]);
-                self.cfg_op(t, y, x, "Alinhamento", "", Op::Lado, &["Centro", "Esquerda"]);
+                self.cfg_op(t, y, x, "Lugar na tela", "", Op::BarraLugar, &["Embaixo", "Em cima", "Esquerda", "Direita"]);
+                self.cfg_mostra(t, y, x, "Menus no topo", if self.no_topo() { "Pede a barra em outro lugar" } else { "Os menus do programa em uso, como no Mac" }, Op::Menus);
+                self.cfg_op(t, y, x, "Alinhamento", "", Op::Lado, &["Centro", if self.lateral() > 0 { "Topo" } else { "Esquerda" }]);
                 self.cfg_botao(t, y, x, "Formato e tamanho", ["Cápsulas soltas", "Uma peça só", "Compacta, só os ícones", "De ponta a ponta"][self.cfg.op(Op::Formato) as usize & 3], "Escolher", Acao::Secao(8));
                 self.cfg_mostra(t, y, x, "Pesquisa e tarefas", "Botões ao lado do Iniciar", Op::MostraBusca);
                 self.cfg_mostra(t, y, x, "Música", "Cápsula com o que está tocando", Op::MostraMusica);
@@ -570,7 +575,7 @@ impl App {
                 self.cfg_op(t, y, x, "Barra ao sumir e voltar", ["Fecha no centro e se abre dele", "Desce e sobe inteira", "Uma parte depois da outra", "Aparece aos poucos"][self.cfg.op(Op::BarraAnima) as usize & 3], Op::BarraAnima, &["Centro", "Deslizar", "Cascata", "Suave"]);
                 self.cfg_op(t, y, x, "Painéis e ilha", "Como eles entram na tela", Op::Movimento, &["Soltos", "Calmos", "Parados"]);
                 if prisma {
-                    self.cfg_op(t, y, x, "Minimizar e restaurar", "", Op::Minimizar, &["Voar", "Encolher", "Sumir"]);
+                    self.cfg_op(t, y, x, "Minimizar e restaurar", "", Op::Minimizar, &["Voar", "Encolher", "Sumir", "Gênio"]);
                     self.cfg_op(t, y, x, "Maximizar", "", Op::Maximizar, &["Crescer", "Nenhuma"]);
                     self.cfg_op(t, y, x, "Fechar", "", Op::Fechar, &["Encolher", "Cair", "Sumir", "Nenhuma"]);
                     self.cfg_op(t, y, x, "Velocidade", "", Op::Velocidade, &["Rápida", "Normal", "Lenta"]);
@@ -585,6 +590,8 @@ impl App {
                 self.cfg_mostra(t, y, x, "Continuar de onde parou", "Pergunta depois de reiniciar o PC", Op::Retomar);
                 self.cfg_mostra(t, y, x, "Arquivos na busca", "Só os nomes, e só neste PC", Op::Arquivos);
                 self.cfg_mostra(t, y, x, "Letra das músicas", "Envia título e artista ao lrclib.net", Op::Letras);
+                self.cfg_mostra(t, y, x, "Soltar arquivos na barra", "Vão para a prateleira ou abrem no programa", Op::Soltar);
+                self.cfg_mostra(t, y, x, "Olhada com a tecla espaço", "Mostra o arquivo selecionado no Explorador", Op::Olhada);
                 self.cfg_botao(t, y, x, "Atalhos do teclado", "", "Ver a lista", Acao::VerAtalhos);
                 ""
             }
@@ -596,8 +603,7 @@ impl App {
                 self.cfg_op(t, y, x, "Acabamento", "Luz por cima do fundo", Op::Acabamento, &["Liso", "Brilho", "Aurora", "Brasa"]);
                 self.cfg_op(t, y, x, "Contorno", "Linha em volta", Op::Contorno, &["Nenhum", "Fino", "Destaque"]);
                 self.cfg_op(t, y, x, "Cantos", "", Op::Cantos, &["Redondos", "Discretos", "Retos"]);
-                self.cfg_op(t, y, x, "Ponteiro do mouse", "", Op::Ponteiro, &["Windows", "Claro", "Escuro", "Destaque"]);
-                "Vale para os painéis, o launcher e o Alt + Tab. O ponteiro do Windows volta ao sair."
+                "Vale para os painéis, o launcher e o Alt + Tab."
             }
             9 => {
                 self.cfg_op(t, y, x, "Notificações", "E o calendário do relógio", Op::Avisos, &["Na ilha", "Só no painel", "Windows"]);
@@ -719,12 +725,22 @@ impl App {
     /// Galeria de temas, com uma barrinha de exemplo em cada um, e os ajustes de aparência.
     fn secao_tema(&mut self, t: &Tela, x: f32, y0: f32, w: f32) {
         let (atual, claro) = (self.cfg.op(Op::Tema), sistema::windows_claro());
+        // As abas abrem na do tema em uso, até você escolher outra.
+        let g = self.lanc.grupo_tema.unwrap_or_else(|| temas::GRUPOS.iter().position(|g| g.1.contains(&atual)).unwrap_or(0));
+        for (i, (nome, _)) in temas::GRUPOS.into_iter().enumerate() {
+            let r = R::new(x + 112.0 * i as f32, y0, 106.0, 32.0);
+            let sel = i == g;
+            self.botao(3, r, 16.0, if sel { REALCE } else { CARTAO }, LEVE, Acao::Faz("tema_grupo", i as i32));
+            t.texto(nome, r, Fonte::Forte, 12.5, Lado::Centro, if sel { ESCURO } else { BRANCO });
+        }
+        let y0 = y0 + 42.0;
         let l = (w - 4.0 * 6.0) / 5.0;
-        for (i, nome) in temas::NOMES.into_iter().enumerate() {
-            let p = temas::paleta(i as u8, self.tom, claro);
+        for (i, id) in temas::GRUPOS[g].1.iter().copied().enumerate() {
+            let nome = temas::NOMES[id as usize];
+            let p = temas::paleta(id, self.tom, claro);
             let r = R::new(x + (l + 6.0) * (i % 5) as f32, y0 + 47.0 * (i / 5) as f32, l, 42.0);
             self.cascata(t, i % 5 + i / 5);
-            if i as u8 == atual { t.caixa(r.folga(2.0), 13.0, REALCE); }
+            if id == atual { t.caixa(r.folga(2.0), 13.0, REALCE); }
             t.cru(true);
             t.caixa(r, 11.0, p.base);
             if p.corpo == temas::Corpo::Vidro { t.recortar(r, 11.0); t.fundir(r, if p.claro { cor(0xFFFFFF, 0.9) } else { cor(0xFFFFFF, 0.30) }, com_alfa(p.base, 0.0)); t.soltar(); }
@@ -736,28 +752,101 @@ impl App {
             for k in 0..3 { t.caixa(R::new(b.x + 28.0 + 9.0 * k as f32, b.y + 3.0, 6.0, 6.0), 2.0, com_alfa(letra, 0.4)); }
             t.caixa(R::new(b.x + b.w - 19.0, b.y + 3.0, 16.0, 6.0), 3.0, com_alfa(letra, 0.65));
             t.cru(false);
-            self.botao(3, r, 11.0, NADA, cor(0xFFFFFF, 0.05), Acao::EscolherTema(i as u8));
+            self.botao(3, r, 11.0, NADA, cor(0xFFFFFF, 0.05), Acao::EscolherTema(id));
         }
-        let mut y = y0 + 47.0 * 5.0 + 6.0;
+        // Sempre o espaço de três fileiras, para os ajustes não pularem de uma aba para outra.
+        let mut y = y0 + 47.0 * 3.0 + 6.0;
         t.deslocar(self.lanc.base);
-        self.cfg_cartao(t, x, y, 4);
+        self.cfg_cartao(t, x, y, 5);
         let y = &mut y;
         let r = self.cfg_linha(t, y, x, "Cor de destaque", "A primeira é a do tema");
         let propria = temas::paleta(atual, self.tom, claro).realce;
-        // A cor 8 é a do próprio tema e aparece primeiro.
-        for (k, i) in [8u8, 0, 1, 2, 3, 4, 5, 6, 7].into_iter().enumerate() {
-            let b = R::new(r.x + r.w - 14.0 - 34.0 * (9 - k) as f32, r.y + 11.0, 32.0, 32.0);
-            let e = self.botao(3, b, 16.0, NADA, LEVE, Acao::Opcao(Op::Realce, i));
-            if self.cfg.op(Op::Realce) == i { t.caixa(b.folga(-1.0), 15.0, BRANCO); }
-            // Desenho cru: a amostra não pode virar a cor de destaque atual.
-            t.cru(true);
-            t.caixa(b.folga(-4.0 - 10.0 * (1.0 - e)), 12.0, CORES.get(i as usize).map_or(propria, |h| cor(*h, 1.0)));
-            t.cru(false);
+        let cores: Vec<(u8, Cor)> = [(8, propria)].into_iter().chain(temas::CORES.map(|(i, h)| (i, cor(h, 1.0)))).collect();
+        let n = cores.len();
+        for (k, (i, c)) in cores.into_iter().enumerate() {
+            let b = R::new(r.x + r.w - 12.0 - 31.0 * (n - k) as f32, r.y + 12.0, 30.0, 30.0);
+            self.bolinha(t, b, c, self.cfg.op(Op::Realce) == i, Acao::Opcao(Op::Realce, i));
+        }
+        let r = self.cfg_linha(t, y, x, "Cor livre", "Deslize até a que quiser");
+        let livre = self.cfg.op(Op::Realce) == 18;
+        let tr = R::new(r.x + r.w - 330.0, r.y + 24.0, 300.0, 6.0);
+        let v = self.deslizante(3, t, tr, self.cfg.matiz, NADA, Acao::Ajuste(3));
+        t.cru(true);
+        for i in 0..50 { t.caixa(R::new(tr.x + 6.0 * i as f32, tr.y - 2.0, 6.5, 10.0), 0.0, temas::hsl((i as f32 + 0.5) / 50.0, 0.85, 0.66)); }
+        t.caixa(R::new(tr.x + tr.w * v - 10.0, tr.y - 7.0, 20.0, 20.0), 10.0, cor(0xFFFFFF, 1.0));
+        t.caixa(R::new(tr.x + tr.w * v - 7.0, tr.y - 4.0, 14.0, 14.0), 7.0, temas::hsl(v, 0.85, if livre { 0.66 } else { 0.80 }));
+        t.cru(false);
+        if let Some(c) = temas::cor_do_windows() {
+            let b = R::new(tr.x - 176.0, r.y + 12.0, 30.0, 30.0);
+            self.bolinha(t, b, c, self.cfg.op(Op::Realce) == 17, Acao::Opcao(Op::Realce, 17));
+            t.texto("A do Windows", R::new(b.x + 34.0, r.y, 110.0, r.h), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
         }
         self.cfg_seg(t, y, x, "Tema do Windows", "Muda o Windows e os aplicativos", &["Escuro", "Claro"], claro as u8, |i| Acao::TemaWindows(i == 1));
         let (a, b) = (self.cfg.transparencia, self.cfg.desfoque);
         self.cfg_desl(t, y, x, "Transparência", 0, a);
         self.cfg_desl(t, y, x, "Desfoque", 1, b);
+        // Compartilhar o visual inteiro em um texto curto.
+        for (i, (nome, cmd)) in [("Copiar o código do meu visual", "visual_copia"), ("Usar um código copiado", "visual_usa")].into_iter().enumerate() {
+            let r = R::new(x + 250.0 * i as f32, *y + 10.0, 240.0, 34.0);
+            self.botao(3, r, 17.0, cor(0xFFFFFF, 0.12), LEVE, Acao::Faz(cmd, 0));
+            t.texto(nome, r, Fonte::Forte, 12.5, Lado::Centro, BRANCO);
+        }
+    }
+
+    fn bolinha(&mut self, t: &Tela, b: R, c: Cor, sel: bool, acao: Acao) {
+        let e = self.botao(3, b, b.w / 2.0, NADA, LEVE, acao);
+        if sel { t.caixa(b.folga(-1.0), b.w / 2.0 - 1.0, BRANCO); }
+        // Desenho cru: a amostra não pode virar a cor de destaque atual.
+        t.cru(true);
+        let d = b.folga(-4.0 - 10.0 * (1.0 - e));
+        t.caixa(d, d.w / 2.0, c);
+        t.cru(false);
+    }
+
+    /// A família de ponteiros na cor e na forma escolhidas, e os ajustes deles.
+    fn secao_ponteiro(&mut self, t: &Tela, x: f32, y0: f32, w: f32) {
+        let (qual, forma) = (self.cfg.op(Op::Ponteiro), self.cfg.op(Op::PonteiroForma));
+        let realce = t.tema_atual().realce;
+        let n = (44.0 * t.escala_atual()).round() as usize;
+        let chave = ponteiro::Estilo::novo(qual, forma, 0, realce);
+        if self.lanc.ponteiros.as_ref().is_none_or(|p| p.0 != chave || p.1 != n) {
+            let mut v: Vec<ID2D1Bitmap> = ponteiro::TODOS[..12].iter().filter_map(|(q, _)| t.bitmap(&ponteiro::amostra(*q, &chave, n))).collect();
+            v.extend((0..4).filter_map(|f| t.bitmap(&ponteiro::amostra(ponteiro::Qual::Seta, &ponteiro::Estilo::novo(qual, f, 0, realce), n))));
+            self.lanc.ponteiros = Some((chave, n, v));
+        }
+        let v = self.lanc.ponteiros.as_ref().map(|p| p.2.clone()).unwrap_or_default();
+        self.cascata(t, 0);
+        // Fundo sempre escuro: os claros sumiriam em um tema claro, e os escuros têm borda branca.
+        t.cru(true);
+        t.caixa(R::new(x, y0, w, 172.0), 18.0, cor(if qual == 2 { 0xD9DAE0 } else { 0x1B1626 }, 1.0));
+        for (i, b) in v.iter().take(12).enumerate() {
+            let (cx, cy) = (x + w * ((i % 6) as f32 + 0.5) / 6.0, y0 + 48.0 + 76.0 * (i / 6) as f32);
+            t.imagem(b, R::new(cx - 22.0, cy - 22.0, 44.0, 44.0));
+        }
+        t.cru(false);
+        let y = y0 + 184.0;
+        let l = (w - 24.0) / 4.0;
+        for (i, nome) in ponteiro::FORMAS.into_iter().enumerate() {
+            let r = R::new(x + (l + 8.0) * i as f32, y, l, 84.0);
+            self.cascata(t, 1 + i);
+            let sel = i as u8 == forma;
+            self.botao(3, r, 16.0, if sel { com_alfa(REALCE, 0.20) } else { CARTAO }, LEVE, Acao::Opcao(Op::PonteiroForma, i as u8));
+            if let Some(b) = v.get(12 + i) { t.imagem(b, R::new(r.x + r.w / 2.0 - 14.0, r.y + 10.0, 44.0, 44.0)); }
+            t.texto(nome, R::new(r.x, r.y + 56.0, r.w, 22.0), Fonte::Forte, 12.5, Lado::Centro, BRANCO);
+        }
+        let mut y = y + 96.0;
+        t.deslocar(self.lanc.base);
+        self.cfg_cartao(t, x, y, 3);
+        let y = &mut y;
+        // O número salvo é o da opção; a do Windows deixa tudo como está.
+        self.cfg_seg(t, y, x, "Ponteiro do mouse", "O do Windows volta ao sair", &["Windows", "Claro", "Escuro", "Destaque", "Colorido"], qual.min(4), |i| Acao::Opcao(Op::Ponteiro, i));
+        let r = self.cfg_linha(t, y, x, "Cor do ponteiro", "Com a borda branca");
+        for (i, h) in ponteiro::CORES.into_iter().enumerate() {
+            let b = R::new(r.x + r.w - 14.0 - 34.0 * (8 - i) as f32, r.y + 11.0, 32.0, 32.0);
+            self.bolinha(t, b, cor(h, 1.0), qual == 4 + i as u8, Acao::Opcao(Op::Ponteiro, 4 + i as u8));
+        }
+        self.cfg_op(t, y, x, "Tamanho do ponteiro", "Sobre o escolhido na acessibilidade", Op::PonteiroTam, &["Normal", "Médio", "Grande", "Enorme"]);
+        t.texto(if qual == 0 { "Os do Windows estão em uso. Escolha uma cor para trocar por estes." } else { "Vale em todos os programas que usam os ponteiros do Windows." }, R::new(x + 16.0, *y + 4.0, 560.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
     // ---------- Widgets ----------
@@ -875,6 +964,8 @@ impl App {
         self.cfg.salvar();
         self.aplicar_tema();
         crate::teclado::BARRA_NATIVA.store(self.cfg.op(Op::Barra) == 3, std::sync::atomic::Ordering::Relaxed);
+        self.aceitar_soltos();
+        crate::teclado::OLHADA.store(self.cfg.op(Op::Olhada) == 1, std::sync::atomic::Ordering::Relaxed);
         avisos::MODO.store(self.cfg.op(Op::Avisos), Ordering::Relaxed);
         self.ligar_teclado();
         if self.cfg.op(Op::Letras) == 0 && !self.letra.is_empty() { self.ver_letra = false; self.buscar_letra(); }
@@ -890,8 +981,10 @@ impl App {
     }
     pub fn aplicar_tema(&mut self) {
         let mut p = temas::paleta(self.cfg.op(Op::Tema), self.tom, sistema::windows_claro());
-        if let Some(h) = CORES.get(self.cfg.op(Op::Realce) as usize) { (p.realce, p.sobre) = (cor(*h, 1.0), temas::TINTA); }
+        if let Some((r, s)) = self.cfg.realce(p.painel) { (p.realce, p.sobre) = (r, s); }
         if self.tela.tema(p) { self.resumo.clear(); self.pedir_quadro(); }
-        ponteiro::aplicar(self.cfg.op(Op::Ponteiro), self.tela.tema_atual().realce);
+        let o = |o| self.cfg.op(o);
+        // Enquanto a cor livre desliza, os ponteiros esperam: refazer todos a cada passo travaria.
+        if !matches!(self.apertado, Some((_, Acao::Ajuste(3)))) { ponteiro::aplicar(ponteiro::Estilo::novo(o(Op::Ponteiro), o(Op::PonteiroForma), o(Op::PonteiroTam), self.tela.tema_atual().realce)); }
     }
 }

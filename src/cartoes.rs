@@ -8,7 +8,7 @@ use widgets::*;
 pub enum Cartao {
     Central, Relogio, Mundo, Calendario, Ano, Sol, Lua, Clima, Ar, Tarefas, Timer, Pomodoro, Cronometro, Alarme, Expediente, Habitos, Nota, Agua, Contador, Pausa,
     Sistema, Processos, Discos, Rede, Mercado, Conversor, Noticias(usize), Recentes, Baixados, Calculadora, Espacos, Agenda, Cadernos, Letra,
-    Notas, Baixando, Atalhos, Dia, Copias, Frase,
+    Notas, Baixando, Atalhos, Dia, Copias, Frase, Prateleira, Pasta, Organiza, Olhada,
 }
 use Cartao::*;
 impl Cartao {
@@ -24,10 +24,10 @@ impl Cartao {
             Alarme => (290.0, 216.0), Expediente => (290.0, 206.0), Habitos => (300.0, 356.0), Nota => (340.0, 330.0), Agua => (290.0, 280.0), Contador => (290.0, 182.0), Pausa => (310.0, 420.0), Copias => (380.0, 500.0), Frase => (320.0, 130.0),
             Sistema => (320.0, 296.0), Processos => (320.0, 326.0), Discos => (320.0, 240.0), Rede => (320.0, 290.0), Mercado => (360.0, 452.0), Conversor => (300.0, 316.0),
             Noticias(_) => (440.0, 452.0), Recentes | Baixados => (380.0, 330.0), Calculadora => (300.0, 506.0), Espacos => (380.0, 496.0), Agenda => (320.0, 500.0), Cadernos => (700.0, 440.0), Letra => (380.0, 360.0),
-            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (640.0, 472.0), Dia => (350.0, 640.0),
+            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (640.0, 472.0), Prateleira => (360.0, 420.0), Pasta => (340.0, 356.0), Organiza => (330.0, 412.0), Olhada => (680.0, 520.0), Dia => (350.0, 640.0),
         }
     }
-    fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos | Notas | Copias | Frase) }
+    fn tem_campo(self) -> bool { matches!(self, Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos | Notas | Copias | Frase | Pasta) }
 }
 
 /// Separa as páginas de um caderno no arquivo.
@@ -141,7 +141,7 @@ impl App {
             }
             Habitos => self.c_habitos(t, r),
             Notas => self.c_notas(t, r), Baixando => self.c_baixando(t, r), Atalhos => self.c_atalhos(t, r), Dia => self.c_dia(t, r),
-            Copias => self.c_copias(t, r),
+            Copias => self.c_copias(t, r), Prateleira => self.c_prateleira(t, r), Pasta => self.c_pasta(t, r), Organiza => self.c_organiza(t, r), Olhada => self.c_olhada(t, r),
             Frase => {
                 self.titulo(t, r, "Seu texto");
                 self.campo(t, R::new(r.x, r.y + 34.0, r.w, 36.0), "Escreva a frase da barra");
@@ -319,6 +319,7 @@ impl App {
             Recentes | Baixados => {
                 let l = if k == Recentes { self.wd.l.recentes.clone() } else { self.wd.l.baixados.clone() };
                 self.titulo(t, r, if k == Recentes { "Arquivos recentes" } else { "Últimos downloads" });
+                if k == Baixados && self.wd.l.baixando.is_empty() { self.faz(t, R::new(r.x + r.w - 92.0, r.y - 1.0, 92.0, 26.0), "Organizar", false, "org_ver", 0); }
                 if k == Baixados && !self.wd.l.baixando.is_empty() {
                     let v = &self.wd.l.baixando;
                     t.texto(&format!("baixando {} · {}/s", tamanho(v.iter().map(|x| x.tem as f64).sum()), tamanho(v.iter().map(|x| x.vel).sum())), R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, REALCE);
@@ -832,17 +833,22 @@ impl App {
         if c == Dia { (self.wd.x.nao_vistos, self.wd.x.rola_avisos) = (0, 0.0); avisos::ler(); self.pedir(0); }
         if c == Cadernos { self.abrir_pagina(); }
         if c == Copias { self.wd.x.rola_copias = 0.0; }
+        if c == Prateleira { self.wd.x.rola_prat = 0.0; self.ver_prateleira(); }
+        self.wd.x.pasta_edita = false;
+        if c == Organiza { self.ver_downloads(); }
         if c == Letra && self.wd.x.letra.is_empty() { self.buscar_letra(); }
         self.wd.editando = c == Clima && self.wd.p.lugar().is_none();
     }
     pub fn cartao_letra(&mut self, ch: char) {
+        if self.cartao_aberto() == Some(Olhada) { match ch { ' ' => self.fechar_painel(), '\r' => self.abrir_olhada(), _ => {} } return; }
         let Some(c) = self.cartao_aberto().filter(|c| c.tem_campo()) else { return };
+        if c == Pasta && !self.wd.x.pasta_edita { return; }
         if c == Clima && !self.wd.editando { return; }
         if c == Notas { self.nt.letra(ch); return self.pedir(1); }
         // Texto livre: Enter pula linha e tudo é salvo enquanto você escreve.
         let livre = c == Nota || (c == Cadernos && !self.wd.x.nomeando);
         if c == Cadernos { self.wd.x.apagar = None; }
-        let max = if livre { 4000 } else if c == Cadernos { 30 } else { 120 };
+        let max = if livre { 4000 } else if matches!(c, Cadernos | Pasta) { 30 } else { 120 };
         if c == Calculadora && ch == '=' { return self.cartao_enter(c); }
         let vale = |x: char| if c == Conversor { x.is_ascii_digit() || x == ',' } else if c == Calculadora { x.is_ascii_digit() || "+-*/xX×÷−()^%,. raizdepRAIZDEP".contains(x) } else { !x.is_control() || (livre && x == '\n') };
         match ch {
@@ -866,6 +872,7 @@ impl App {
     fn cartao_enter(&mut self, c: Cartao) {
         let s = self.wd.campo.trim().to_string();
         if c == Copias { return self.copia_enter(); }
+        if c == Pasta { return self.nomear_pasta(); }
         if c == Frase { self.wd.p.por("frase", s); return self.fechar_painel(); }
         if s.is_empty() { return; }
         match c {
@@ -954,13 +961,28 @@ impl App {
     }
     pub fn fazer(&mut self, cmd: &'static str, n: i32) {
         if cmd == "esp_criar" { self.fechar_painel(); return self.executar(Acao::Launcher(3)); }
+        if cmd == "tema_grupo" { self.lanc.grupo_tema = Some(n as usize % temas::GRUPOS.len()); return self.pedir_quadro(); }
+        if cmd.starts_with("prat_") { return self.fazer_prateleira(cmd, n); }
+        if cmd.starts_with("pasta_") { return self.fazer_pasta(cmd, n); }
+        if cmd.starts_with("org_") { return self.fazer_organiza(cmd); }
+        match cmd {
+            "olhada_abre" => return self.abrir_olhada(),
+            "foco_libera" => { self.wd.x.livre_ate = Some(Instant::now() + Duration::from_secs(60 * n as u64)); return self.executar(Acao::Responder(0)); }
+            "foco_marca" => { if let Some(k) = self.grupos.get(n as usize).map(|g| g.chave.clone()) { self.alternar_distrai(&k); } return self.fechar_painel(); }
+            "visual_copia" => { let c = self.cfg.codigo(); let ok = copiar(&c); return self.recado_curto("\u{E8C8}", if ok { "Código copiado" } else { "Não deu para copiar" }); }
+            "visual_usa" => {
+                if colado().is_some_and(|s| self.cfg.usar_codigo(&s)) { self.aplicar_opcoes(); self.recado_curto("\u{E790}", "Visual trocado"); } else { self.recado_curto("\u{E783}", "Copie antes um código do Prisma"); }
+                return self.pedir_quadro();
+            }
+            _ => {}
+        }
         if cmd.starts_with("copia_") { return self.fazer_copia(cmd, n); }
         if cmd.starts_with("esp_") { return self.fazer_espaco(cmd, n); }
         if cmd.starts_with("nota_") || cmd.starts_with("caderno") { return self.fazer_nota(cmd, n); }
         match cmd {
             "dia" => {
                 let d = Data::de_dias(n);
-                if self.cartao_aberto() != Some(Agenda) { let x = self.painel.as_ref().map_or(self.sw as f32 / self.esc / 2.0, |p| p.centro); self.abrir_painel(Tipo::Cartao(Agenda), x); }
+                if self.cartao_aberto() != Some(Agenda) { let x = self.painel.as_ref().map_or(self.meio_barra(), |p| p.centro); self.abrir_painel(Tipo::Cartao(Agenda), x); }
                 let h = Data::hoje();
                 self.wd.mes = (d.a * 12 + d.m) - (h.a * 12 + h.m);
                 self.wd.x.dia = n;
@@ -1058,7 +1080,7 @@ impl App {
                 p.por_habitos(&v);
             }
             "cidade" => {
-                let x = self.painel.as_ref().map_or(self.sw as f32 / self.esc / 2.0, |p| p.centro);
+                let x = self.painel.as_ref().map_or(self.meio_barra(), |p| p.centro);
                 if self.cartao_aberto() != Some(Clima) { self.abrir_painel(Tipo::Cartao(Clima), x); }
                 self.wd.editando = true;
                 self.wd.campo.clear();

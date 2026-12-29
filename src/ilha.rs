@@ -216,7 +216,11 @@ impl App {
     /// Onde a janela da ilha começa, em pixels.
     fn ilha_canto(&self) -> (i32, i32) {
         let (w, h) = (self.ilha.sup.w, self.ilha.sup.h);
-        match self.cfg.op(Op::IlhaLugar) { 1 => (0, self.topo_ilha()), 2 => (self.sw - w, self.topo_ilha()), 3 => (0, (self.sh - h) / 2), 4 => (self.sw - w, (self.sh - h) / 2), _ => ((self.sw - w) / 2, self.topo_ilha()) }
+        // A barra em pé e os menus do topo ficam com a borda; no meio, a ilha divide o topo com os menus.
+        let (l, r) = if self.visivel && !self.recolhida { self.lados() } else { (0.0, 0.0) };
+        let (l, r) = ((l * self.esc) as i32, self.sw - w - (r * self.esc) as i32);
+        let topo = self.topo_ilha() + if self.menus_na_tela { (self.alto_menus() * self.esc) as i32 } else { 0 };
+        match self.cfg.op(Op::IlhaLugar) { 1 => (l, topo), 2 => (r, topo), 3 => (l, (self.sh - h) / 2), 4 => (r, (self.sh - h) / 2), _ => ((self.sw - w) / 2, self.topo_ilha()) }
     }
     /// Mostra a ilha por alguns segundos, para ver como ficou.
     pub fn ver_ilha(&mut self) {

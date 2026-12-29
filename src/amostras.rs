@@ -1,0 +1,144 @@
+//! Prévias das opções com animação: uma tela em miniatura em cada escolha. Cada uma toca uma vez ao
+//! abrir a página e repete enquanto o mouse está sobre ela; fora isso, fica parada no meio do gesto.
+use super::*;
+
+/// Altura de uma linha de prévias.
+pub const LINHA: f32 = 74.0;
+const DURA: f32 = 1.9;
+/// Onde cada prévia para quando ninguém olha: um pouco antes da metade da saída.
+fn parada(ritmo: f32) -> f32 { 0.15 + 0.12 * ritmo }
+fn ritmo(op: Op, i: u8) -> f32 { if op == Op::Velocidade { [0.45, 0.8, 1.27][i as usize % 3] } else { 1.0 } }
+
+/// Quanto está à vista, de 1 a 0 e de volta. `ritmo` maior que 1 demora mais.
+fn vaivem(u: f32, ritmo: f32) -> f32 {
+    let (sai, entra) = (0.27 * ritmo, 0.30 * ritmo);
+    if u < 0.15 { 1.0 } else if u < 0.15 + sai { 1.0 - (u - 0.15) / sai } else if u < 0.27 + sai { 0.0 } else { ((u - 0.27 - sai) / entra).min(1.0) }
+}
+fn suaviza(k: f32) -> f32 { let k = k.clamp(0.0, 1.0); k * k * (3.0 - 2.0 * k) }
+fn entre(a: R, b: R, k: f32) -> R { let m = |a: f32, b: f32| a + (b - a) * k; R::new(m(a.x, b.x), m(a.y, b.y), m(a.w, b.w), m(a.h, b.h)) }
+fn escala(r: R, e: f32) -> R { R::new(r.x + r.w * (1.0 - e) / 2.0, r.y + r.h * (1.0 - e) / 2.0, r.w * e, r.h * e) }
+
+/// Desenha a escolha `i` de `op` na tela em miniatura `s`, no ponto `u` (0 a 1) do gesto.
+fn cena(t: &Tela, op: Op, i: u8, s: R, u: f32, f: Cor) {
+    let apagado = cor(0xFFFFFF, 0.30);
+    let (mx, chao) = (s.x + s.w / 2.0, s.y + s.h);
+    let v = vaivem(u, ritmo(op, i));
+    let (j, icone) = (R::new(mx - 21.0, s.y + 5.0, 42.0, 23.0), R::new(mx - 3.0, chao - 6.0, 6.0, 4.0));
+    let janela = |r: R, a: f32| if a > 0.01 && r.h > 1.0 {
+        t.caixa(r, 3.0_f32.min(r.h / 2.0), com_alfa(f, 0.92 * a));
+        if r.h > 12.0 { t.caixa(R::new(r.x + r.w - 7.0, r.y + 3.0, 3.5, 3.5), 1.7, cor(0, 0.35 * a)); }
+    };
+    let voar = |v: f32| { let k = suaviza(1.0 - v); janela(entre(j, icone, k), (v / 0.25).min(1.0)); };
+    // Os ícones da barra, onde a janela se guarda.
+    if matches!(op, Op::Animacao | Op::Minimizar | Op::Velocidade) { for d in [-10.0, 0.0, 10.0] { t.caixa(R::new(mx + d - 3.0, chao - 6.0, 6.0, 4.0), 1.5, apagado); } }
+    match (op, i) {
+        (Op::Animacao, 0) => janela(entre(j, icone, suaviza(1.0 - v) * 0.55), v),
+        (Op::Animacao, 1) | (Op::Velocidade, _) | (Op::Minimizar, 0) => voar(v),
+        (Op::Minimizar, 1) => janela(escala(j, 0.6 + 0.4 * suaviza(v)), v),
+        (Op::Minimizar, 3) => {
+            // Gênio: primeiro o pé da janela afina até o ícone, depois ela escorre por ele.
+            let (afina, desce) = (suaviza((1.0 - v) / 0.45), suaviza((0.75 - v) / 0.75));
+            let n = 14;
+            for k in 0..n {
+                let y = j.y + j.h * k as f32 / n as f32 + (chao - 4.0 - j.y) * desce;
+                if y > chao - 4.0 { break; }
+                let c = suaviza((y - j.y) / (chao - 4.0 - j.y)) * afina;
+                let w = j.w + (icone.w - j.w) * c;
+                t.caixa(R::new(mx - w / 2.0, y, w, j.h / n as f32 + 0.4), 0.0, com_alfa(f, 0.92));
+            }
+        }
+        (Op::Minimizar | Op::Fechar, 2) => janela(j, v),
+        (Op::Maximizar, 0) => janela(entre(s, escala(j, 0.8), suaviza(v)), 1.0),
+        (Op::Maximizar, _) => janela(if v > 0.5 { escala(j, 0.8) } else { s }, 1.0),
+        (Op::Fechar, 0) => janela(escala(j, 0.78 + 0.22 * suaviza(v)), v),
+        (Op::Fechar, 1) => { let k = 1.0 - v; janela(R::new(j.x, j.y + 30.0 * k * k, j.w, j.h), v); }
+        (Op::Animacao | Op::Fechar, _) => janela(j, if v > 0.5 { 1.0 } else { 0.0 }),
+        (Op::BarraAnima, _) => {
+            let (w, h, y) = (68.0, 11.0, chao - 15.0);
+            let sai = |k: f32| 1.0 - (1.0 - k.clamp(0.0, 1.0)).powi(3);
+            // As três partes da barra, com um pontinho em cada uma.
+            let parte = |x: f32, w: f32, dy: f32, a: f32| { t.caixa(R::new(x, y + dy, w, h), h / 2.0, com_alfa(f, 0.92 * a)); t.caixa(R::new(x + 4.0, y + dy + 4.0, 3.0, 3.0), 1.0, cor(0, 0.4 * a)); };
+            let partes = |dy: &dyn Fn(usize) -> f32, a: f32| for (k, (x, l)) in [(0.0, 30.0), (33.0, 20.0), (56.0, 12.0)].into_iter().enumerate() { parte(mx - w / 2.0 + x, l, dy(k), a) };
+            match i {
+                0 => { let (nasce, estica) = (sai(v / 0.34), sai((v - 0.16) / 0.84)); t.recortar(R::new(mx - (h + (w - h) * estica) * nasce / 2.0, y, (h + (w - h) * estica) * nasce, h), 0.0); if estica < 0.6 { t.caixa(R::new(mx - w / 2.0, y, w, h), h / 2.0, com_alfa(f, 0.92 * (1.0 - estica / 0.6))); } partes(&|_| 0.0, (estica / 0.6).min(1.0)); t.soltar(); }
+                1 => partes(&|_| 18.0 * (1.0 - sai(v)), 1.0),
+                2 => partes(&|k| 18.0 * (1.0 - sai(v * 1.56 - 0.28 * k as f32)), 1.0),
+                _ => partes(&|_| 4.0 * (1.0 - v), v),
+            }
+        }
+        (Op::Movimento, _) => {
+            // Um painel que sobe da barra.
+            let k = if u > 0.5 { match i { 0 => mola(v), 1 => 1.0 - (1.0 - v).powi(3), _ => if v > 0.0 { 1.0 } else { 0.0 } } } else if i == 2 { if v > 0.5 { 1.0 } else { 0.0 } } else { v };
+            t.caixa(R::new(mx - 30.0, chao - 6.0, 60.0, 4.0), 2.0, apagado);
+            janela(R::new(mx - 17.0, s.y + 5.0 + 20.0 * (1.0 - k), 34.0, 24.0), if i == 2 { k } else { (v * 2.5).min(1.0) });
+        }
+        (Op::Onda, _) => {
+            let casas: Vec<f32> = (0..8).map(|k| mx - 40.0 + 10.0 * k as f32).collect();
+            let m = mx - 34.0 * (u * std::f32::consts::TAU).cos();
+            let o = onda::onda(&casas, 10.0, 7.0, [0.0, 0.4, 0.75, 1.1][i as usize & 3], m, (8.0, 8.0));
+            let mut x = casas[0] + o.desvio;
+            for (e, sobra) in o.escala.iter().zip(&o.sobra) { let l = 7.0 * e; t.caixa(R::new(x + (10.0 + sobra - l) / 2.0, chao - 11.0 - l, l, l), 2.0 * e, com_alfa(f, 0.92)); x += 10.0 + sobra; }
+            // O mouse passando por baixo.
+            t.caixa(R::new(m - 2.0, chao - 7.0, 4.0, 4.0), 2.0, apagado);
+        }
+        _ => {
+            // A ilha aberta se recolhe até o jeito de repousar.
+            let (aberta, k) = (R::new(mx - 31.0, s.y + 5.0, 62.0, 20.0), suaviza(v));
+            let fim = match i { 0 => R::new(mx - 13.0, s.y + 4.0, 26.0, 2.5), 1 => R::new(mx - 17.0, s.y + 5.0, 34.0, 10.0), _ => R::new(mx - 13.0, s.y - 9.0, 26.0, 6.0) };
+            let r = entre(fim, aberta, k);
+            t.caixa(r, (r.h / 2.0).min(8.0), com_alfa(f, 0.92));
+            if r.h > 8.0 { t.caixa(R::new(r.x + 3.0, r.y + 3.0, r.h - 6.0, r.h - 6.0), 2.0, cor(0, 0.35)); }
+        }
+    }
+}
+
+impl App {
+    /// Fundo de `n` linhas de prévias.
+    pub fn cfg_fundo(&mut self, t: &Tela, x: f32, y: f32, n: usize) {
+        let w = self.lanc.fim - x;
+        t.caixa(R::new(x, y, w, LINHA * n as f32), 18.0, cor(0xFFFFFF, 0.06));
+        for i in 1..n { t.caixa(R::new(x + 16.0, y + LINHA * i as f32, w - 32.0, 1.0), 0.0, cor(0xFFFFFF, 0.06)); }
+    }
+    /// Uma linha de ajuste em que cada escolha mostra a animação dela.
+    pub fn cfg_previas(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &'static str, op: Op, ops: &[&str]) {
+        let r = R::new(x, *y, self.lanc.fim - x, LINHA);
+        *y += LINHA;
+        self.lanc.n_linha += 1;
+        self.cascata(t, self.lanc.n_linha);
+        self.acender(t, r.folga(-4.0), 14.0, nome);
+        t.texto(nome, R::new(r.x + 16.0, r.y, 156.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+        let atual = self.cfg.op(op);
+        let abriu = self.lanc.passa[0].inicio.elapsed().as_secs_f32() / DURA;
+        let l = 126.0;
+        for (i, o) in ops.iter().enumerate() {
+            let q = R::new(r.x + r.w - 10.0 - (l + 6.0) * (ops.len() - i) as f32 + 6.0, r.y + 4.0, l, LINHA - 8.0);
+            let (i, sel) = (i as u8, i as u8 == atual);
+            self.botao(3, q, 12.0, if sel { com_alfa(REALCE, 0.20) } else { cor(0xFFFFFF, 0.05) }, cor(0xFFFFFF, 0.08), Acao::Opcao(op, i));
+            let u = if self.sobre(3, q) {
+                if !self.lanc.amostra.is_some_and(|a| (a.0, a.1) == (op, i)) { self.lanc.amostra = Some((op, i, Instant::now())); }
+                self.animando = true;
+                self.lanc.amostra.map_or(0.0, |a| a.2.elapsed().as_secs_f32() / DURA % 1.0)
+            } else if abriu < 1.0 { self.animando = true; abriu } else { parada(ritmo(op, i)) };
+            let s = R::new(q.x + 8.0, q.y + 4.0, q.w - 16.0, 42.0);
+            t.recortar(s, 0.0);
+            cena(t, op, i, s, u, if sel { REALCE } else { BRANCO });
+            t.soltar();
+            t.texto(o, R::new(q.x, q.y + 47.0, q.w, 17.0), Fonte::Forte, 11.5, Lado::Centro, BRANCO);
+        }
+        // Saiu de cima: da próxima vez começa do início.
+        if self.lanc.amostra.is_some_and(|a| a.0 == op) && !self.mouse.is_some_and(|m| m.0 == 3 && r.contem((m.1, m.2))) { self.lanc.amostra = None; }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn vai_e_volta() {
+        for ritmo in [0.45, 0.8, 1.27] {
+            assert_eq!((vaivem(0.0, ritmo), vaivem(1.0, ritmo)), (1.0, 1.0));
+            assert_eq!(vaivem(0.2 + 0.27 * ritmo, ritmo), 0.0);
+            assert!((0.51..0.6).contains(&vaivem(parada(ritmo), ritmo)));
+        }
+    }
+}

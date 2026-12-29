@@ -42,7 +42,7 @@ pub struct Resultado { glifo: &'static str, nome: String, onde: String, acao: Ac
 
 /// Troca de uma página por outra: a que sai termina rápido, de onde estiver, e a nova entra deslizando.
 #[derive(Clone)]
-pub struct Passagem { id: usize, de: Option<usize>, inicio: Instant, dir: (f32, f32), resto: (f32, f32), alfa: f32 }
+pub struct Passagem { id: usize, de: Option<usize>, pub inicio: Instant, dir: (f32, f32), resto: (f32, f32), alfa: f32 }
 impl Default for Passagem { fn default() -> Self { Passagem { id: usize::MAX, de: None, inicio: Instant::now(), dir: (0.0, 0.0), resto: (0.0, 0.0), alfa: 0.0 } } }
 const ENTRA: f32 = 0.36;
 const SAI: f32 = 0.15;

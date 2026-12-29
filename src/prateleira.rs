@@ -61,7 +61,7 @@ impl App {
         }
         if v.is_empty() { return; }
         let e = self.esc_barra();
-        let alvo = if j == 0 { self.alvo(0, p.x as f32 / e, (p.y - if self.no_topo() { 0 } else { self.folga_px() }) as f32 / e) } else { None };
+        let alvo = if j == 0 { self.alvo(0, (p.x - self.desvio_barra().0) as f32 / e, (p.y - self.desvio_barra().1) as f32 / e) } else { None };
         match alvo {
             Some(Acao::App(i)) if self.grupos.get(i).is_some_and(|g| std::path::Path::new(&g.abrir).is_file() && !g.chave.ends_with("\\explorer.exe")) => sistema::abrir_com(&self.grupos[i].abrir, &v),
             Some(Acao::Widget("lixeira")) => {

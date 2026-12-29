@@ -45,7 +45,7 @@ pub fn aplicar(e: Estilo) {
     let antes = std::mem::replace(&mut *ATUAL.lock().unwrap(), novo);
     if antes == novo { return; }
     if novo.is_none() { return restaurar(); }
-    let n = (base() as f32 * [1.0, 1.25, 1.5, 2.0][e.tam as usize % 4]).round().min(256.0) as usize;
+    let n = (base() as f32 * [1.0, 1.15, 1.4, 1.8][e.tam as usize % 4]).round().min(256.0) as usize;
     for (q, id) in TODOS {
         // O Windows fica dono do ponteiro entregue a ele.
         if let Ok(h) = criar(q, &e, n) { unsafe { let _ = SetSystemCursor(h, SYSTEM_CURSOR_ID(id)); } }
@@ -119,8 +119,20 @@ fn seta(forma: u8) -> (F, P) {
         _ => (F::Poli(vec![(3.6, 3.6), (5.4, 18.6), (9.8, 14.4), (17.6, 11.8)], 1.7), (2.6, 2.4)),
     }
 }
-/// O que desenhar e onde o clique vale. `giro` anda de 0 a 1 nos que têm movimento.
+/// O desenho no tamanho dos ponteiros do Windows: a seta já sai certa, os outros encolhem em volta do ponto do clique.
 fn cena(q: Qual, e: &Estilo, giro: f32) -> (Vec<Camada>, P) {
+    let (mut v, p) = inteira(q, e, giro);
+    let k = match q { Seta | Fundo | Ajuda => 1.0, Mao => 0.78, Texto => 0.72, Espera | Caneta => 0.8, Proibido => 0.85, Mira => 0.78, _ => 0.75 };
+    let m = |a: &mut P| *a = (p.0 + (a.0 - p.0) * k, p.1 + (a.1 - p.1) * k);
+    if k < 1.0 { for f in v.iter_mut().flat_map(|c| &mut c.f) { match f {
+        F::Poli(c, r) => { c.iter_mut().for_each(m); *r *= k; }
+        F::Linha(a, b, r) => { m(a); m(b); *r *= k; }
+        F::Arco(c, r, e, ..) => { m(c); *r *= k; *e *= k; }
+    } } }
+    (v, p)
+}
+/// O que desenhar e onde o clique vale. `giro` anda de 0 a 1 nos que têm movimento.
+fn inteira(q: Qual, e: &Estilo, giro: f32) -> (Vec<Camada>, P) {
     let (dentro, borda) = e.tintas();
     let uma = |f: Vec<F>| Camada { f, cor: dentro, borda: Some(borda) };
     let arco = |c: P, r: f32, esp: f32| Camada { f: vec![F::Arco(c, r, esp, giro * TAU + PI, 3.5)], cor: e.realce, borda: Some(LUZ) };

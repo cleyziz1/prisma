@@ -9,6 +9,7 @@ mod baixando;
 mod bandeja;
 mod busca;
 mod calc;
+mod amostras;
 mod cartoes;
 mod comandos;
 mod lateral;
@@ -222,7 +223,9 @@ impl App {
     fn esc_barra(&self) -> f32 { self.esc * self.cfg.escala_barra() }
     /// Altura da barra em pixels, e a do espaço transparente da janela dela.
     fn barra_px(&self) -> i32 { (ALTURA * self.esc_barra()) as i32 }
-    fn folga_px(&self) -> i32 { if self.lateral() > 0 { 0 } else { (FOLGA * self.esc_barra()).ceil() as i32 } }
+    fn folga_px(&self) -> i32 { (FOLGA * self.esc_barra()).ceil() as i32 }
+    /// Onde a barra começa dentro da janela dela: a folga fica do lado de dentro da tela.
+    fn desvio_barra(&self) -> (i32, i32) { match self.lateral() { 1 => (0, 0), 2 => (self.folga_px(), 0), _ if self.no_topo() => (0, 0), _ => (0, self.folga_px()) } }
     /// Quanto a barra ocupa no rodapé.
     pub fn altura_barra(&self) -> f32 {
         match self.cfg.op(Op::Barra) { 2 => 0.0, 3 => ALTURA, _ if self.lateral() > 0 => 0.0, _ => ALTURA * self.cfg.escala_barra() }
@@ -969,7 +972,7 @@ impl App {
         let _m = medir("leitura total");
         unsafe {
             (self.sw, self.sh) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-            let _ = if self.lateral() > 0 { self.barra.redimensionar(self.barra_px(), self.sh) } else { self.barra.redimensionar(self.sw, self.barra_px() + self.folga_px()) };
+            let _ = if self.lateral() > 0 { self.barra.redimensionar(self.barra_px() + self.folga_px(), self.sh) } else { self.barra.redimensionar(self.sw, self.barra_px() + self.folga_px()) };
             // Janelas auxiliares (diálogos, controles do vídeo) contam como a janela dona.
             let f = GetAncestor(GetForegroundWindow(), GA_ROOTOWNER);
             let mut pid = 0;
@@ -1347,7 +1350,8 @@ impl App {
     fn mensagem(&mut self, h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> bool {
         let j = if h == self.barra.hwnd { 0 } else if h == self.ilha.sup.hwnd { 2 } else if h == self.lanc.sup.hwnd { 3 } else if h == self.troca.sup.hwnd { 4 } else if h == self.menus.hwnd { 5 } else { 1 };
         let e = match j { 0 => self.esc_barra(), 2 => self.esc_ilha(), _ => self.esc };
-        let (x, y) = ((lp.0 & 0xFFFF) as i16 as f32 / e, (((lp.0 >> 16) & 0xFFFF) as i16 as i32 - if j == 0 && !self.no_topo() { self.folga_px() } else { 0 }) as f32 / e);
+        let d = if j == 0 { self.desvio_barra() } else { (0, 0) };
+        let (x, y) = (((lp.0 & 0xFFFF) as i16 as i32 - d.0) as f32 / e, (((lp.0 >> 16) & 0xFFFF) as i16 as i32 - d.1) as f32 / e);
         match msg {
             WM_TIMER => match wp.0 {
                 T_LEITURA => self.ler_sistema(),

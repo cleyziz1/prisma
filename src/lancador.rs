@@ -24,7 +24,7 @@ pub struct Lancador {
     /// O que a pesquisa mostra e onde o mouse estava quando escolheu uma linha.
     pub itens: Vec<Achado>, pub rato: Option<(f32, f32)>,
     /// Central: trocas de página, de aba e de grupo; quando a página entrou, seu desvio e a linha atual.
-    pub passa: [central::Passagem; 3], pub entrou: Option<Instant>, pub base: (f32, f32), pub n_linha: usize, pub grupo_antes: usize, pub grupo_tema: Option<usize>, pub ponteiros: Option<(ponteiro::Estilo, usize, Vec<ID2D1Bitmap>)>, pub dir_grupo: f32, pub fim: f32,
+    pub passa: [central::Passagem; 3], pub entrou: Option<Instant>, pub base: (f32, f32), pub n_linha: usize, pub grupo_antes: usize, pub grupo_tema: Option<usize>, pub ponteiros: Option<(ponteiro::Estilo, usize, Vec<ID2D1Bitmap>)>, pub amostra: Option<(Op, u8, Instant)>, pub dir_grupo: f32, pub fim: f32,
     /// Central: onde você a deixou, por onde o mouse a segura, se volta depois do launcher (e minimizada) e se abre sem foco.
     pub lugar: Option<(f32, f32)>, pub leva: Option<(i32, i32)>, pub volta: Option<bool>, pub quieta: bool,
     pub achou: Vec<central::Resultado>, pub destaque: Option<(&'static str, Instant)>,
@@ -34,7 +34,7 @@ pub struct Lancador {
 struct Pega { y: f32, rol: f32, barra: bool, anda: bool, antes: (f32, Instant), vel: f32 }
 impl Lancador {
     pub fn novo(sup: Superficie) -> Lancador {
-        Lancador { sup, grupo_tema: None, ponteiros: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
+        Lancador { sup, grupo_tema: None, ponteiros: None, amostra: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
     }
 }
 
@@ -543,8 +543,8 @@ impl App {
         if s == central::ILHA { return self.secao_ilha(t, x, y, w); }
         if s == central::PONTEIRO { return self.secao_ponteiro(t, x, y, w); }
         if s == 4 { return self.secao_alttab(t, x, y, w); }
-        let prisma = self.cfg.op(Op::Animacao) == 1;
-        let linhas = match s { 0 => 9, 2 => 6, 3 => if prisma { 7 } else { 3 }, 5 => 7, 6 => 5, 9 => 5, 7 => 10, _ => 5 };
+        if s == 3 { return self.secao_animacoes(t, x, y); }
+        let linhas = match s { 0 => 9, 2 => 6, 5 => 7, 6 => 5, 9 => 5, 7 => 10, _ => 5 };
         self.cfg_cartao(t, x, y, linhas);
         let y = &mut y;
         let nota = match s {
@@ -570,18 +570,7 @@ impl App {
                 self.cfg_mostra(t, y, x, "Botões de energia", "Bloquear, suspender, reiniciar e desligar", Op::Energia);
                 "Ctrl + Alt + Espaço abre o launcher em qualquer caso."
             }
-            3 => {
-                self.cfg_op(t, y, x, "Animações de janelas", "", Op::Animacao, &["Windows", "Prisma", "Nenhuma"]);
-                self.cfg_op(t, y, x, "Barra ao sumir e voltar", ["Fecha no centro e se abre dele", "Desce e sobe inteira", "Uma parte depois da outra", "Aparece aos poucos"][self.cfg.op(Op::BarraAnima) as usize & 3], Op::BarraAnima, &["Centro", "Deslizar", "Cascata", "Suave"]);
-                self.cfg_op(t, y, x, "Painéis e ilha", "Como eles entram na tela", Op::Movimento, &["Soltos", "Calmos", "Parados"]);
-                if prisma {
-                    self.cfg_op(t, y, x, "Minimizar e restaurar", "", Op::Minimizar, &["Voar", "Encolher", "Sumir", "Gênio"]);
-                    self.cfg_op(t, y, x, "Maximizar", "", Op::Maximizar, &["Crescer", "Nenhuma"]);
-                    self.cfg_op(t, y, x, "Fechar", "", Op::Fechar, &["Encolher", "Cair", "Sumir", "Nenhuma"]);
-                    self.cfg_op(t, y, x, "Velocidade", "", Op::Velocidade, &["Rápida", "Normal", "Lenta"]);
-                }
-                "As animações do Windows voltam ao normal quando o Prisma fecha."
-            }
+
             7 => {
                 self.cfg_mostra(t, y, x, "Atalhos com Win + Alt", "Notas, agenda, espaços e outros", Op::Atalhos);
                 self.cfg_mostra(t, y, x, "Volume por aplicativo", "Roda do mouse sobre o ícone dele", Op::VolumeApp);
@@ -627,6 +616,23 @@ impl App {
         t.texto(nota, R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
+    /// Cada animação com a prévia de todas as escolhas.
+    fn secao_animacoes(&mut self, t: &Tela, x: f32, mut y: f32) {
+        let prisma = self.cfg.op(Op::Animacao) == 1;
+        self.cfg_fundo(t, x, y, if prisma { 7 } else { 3 });
+        let y = &mut y;
+        self.cfg_previas(t, y, x, "Animações de janelas", Op::Animacao, &["Windows", "Prisma", "Nenhuma"]);
+        self.cfg_previas(t, y, x, "Barra ao sumir e voltar", Op::BarraAnima, &["Centro", "Deslizar", "Cascata", "Suave"]);
+        self.cfg_previas(t, y, x, "Painéis e ilha", Op::Movimento, &["Soltos", "Calmos", "Parados"]);
+        if prisma {
+            self.cfg_previas(t, y, x, "Minimizar e restaurar", Op::Minimizar, &["Voar", "Encolher", "Sumir", "Gênio"]);
+            self.cfg_previas(t, y, x, "Maximizar", Op::Maximizar, &["Crescer", "Nenhuma"]);
+            self.cfg_previas(t, y, x, "Fechar", Op::Fechar, &["Encolher", "Cair", "Sumir", "Nenhuma"]);
+            self.cfg_previas(t, y, x, "Velocidade", Op::Velocidade, &["Rápida", "Normal", "Lenta"]);
+        }
+        t.texto("Passe o mouse em uma opção para ver a animação dela.", R::new(x + 16.0, *y + 4.0, 560.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+    }
+
     /// Os lugares da ilha, cada um em uma tela em miniatura, e o jeito dela.
     fn secao_ilha(&mut self, t: &Tela, x: f32, y0: f32, w: f32) {
         let atual = self.cfg.op(Op::IlhaLugar);
@@ -644,14 +650,17 @@ impl App {
         }
         let mut y = y0 + 112.0;
         t.deslocar(self.lanc.base);
-        self.cfg_cartao(t, x, y, 5);
+        self.cfg_cartao(t, x, y, 4);
         let y = &mut y;
         let (ilha, tam) = (self.cfg.ilha, self.cfg.tamanho_ilha);
         self.cfg_chave(t, y, x, "Dynamic Island", "Música e avisos na borda da tela", ilha, Acao::LigarIlha);
         self.cfg_op(t, y, x, "Estilo da ilha", "", Op::IlhaEstilo, &["Vidro", "Preta", "Colorida", "Neon"]);
         self.cfg_op(t, y, x, "Forma da ilha", "", Op::IlhaForma, &["Flutuante", "Entalhe", "Cartão"]);
-        self.cfg_op(t, y, x, "Em repouso", "Enquanto a música toca", Op::IlhaRepouso, &["Fio", "Cápsula", "Escondida"]);
         self.cfg_desl(t, y, x, "Tamanho da ilha", 2, tam);
+        *y += 8.0;
+        t.deslocar(self.lanc.base);
+        self.cfg_fundo(t, x, *y, 1);
+        self.cfg_previas(t, y, x, "Em repouso", Op::IlhaRepouso, &["Fio", "Cápsula", "Escondida"]);
         t.texto("Cada mudança mostra a ilha por um instante no lugar dela.", R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
@@ -677,13 +686,16 @@ impl App {
         }
         let mut y = y0 + 106.0;
         t.deslocar(self.lanc.base);
-        self.cfg_cartao(t, x, y, 5);
+        self.cfg_cartao(t, x, y, 4);
         let y = &mut y;
         self.cfg_op(t, y, x, "Tamanho", "", Op::Tamanho, &["Mini", "Pequena", "Média", "Grande", "Enorme"]);
         self.cfg_op(t, y, x, "Espaço entre os ícones", "", Op::Espaco, &["Juntos", "Normal", "Soltos"]);
         self.cfg_op(t, y, x, "Cantos da barra", "", Op::BarraCantos, &["Redondos", "Suaves", "Retos"]);
-        self.cfg_op(t, y, x, "Onda dos ícones", "Crescem quando o mouse passa", Op::Onda, &["Nenhuma", "Leve", "Média", "Forte"]);
         self.cfg_mostra(t, y, x, "Imagem do vídeo", "Quando o site não envia uma capa", Op::Video);
+        *y += 8.0;
+        t.deslocar(self.lanc.base);
+        self.cfg_fundo(t, x, *y, 1);
+        self.cfg_previas(t, y, x, "Onda dos ícones", Op::Onda, &["Nenhuma", "Leve", "Média", "Forte"]);
         t.texto("A imagem do vídeo é lida da janela dele e fica só na memória.", R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 

@@ -17,6 +17,7 @@ mod lateral;
 mod menus;
 mod olhada;
 mod organiza;
+mod passagem;
 mod pastas;
 mod texto;
 mod central;
@@ -1366,7 +1367,7 @@ impl App {
         let (x, y) = (((lp.0 & 0xFFFF) as i16 as i32 - d.0) as f32 / e, (((lp.0 >> 16) & 0xFFFF) as i16 as i32 - d.1) as f32 / e);
         match msg {
             WM_TIMER => match wp.0 {
-                T_LEITURA => self.ler_sistema(),
+                T_LEITURA => { self.ler_sistema(); ponteiro::conferir(); }
                 T_SOBE => { unsafe { let _ = KillTimer(Some(self.barra.hwnd), T_SOBE); } self.subir_musica(); }
                 T_CENA => if self.central_viva() {
                     if self.lanc.fixo.is_some() { self.quente[3] = true; self.ligar(); } else if self.pagina() != 5 || self.folha_velha() { self.pedir(3); }
@@ -1600,7 +1601,7 @@ impl App {
         match c {
             Carta::Recado(g, s) => self.recado(g, &s, false),
             Carta::Nova(n, pedido) => self.chegou_versao(n, pedido),
-            Carta::Trocado(exe) => if atualizar::reabrir(&exe) { SAIDA.store(CONTINUA, Ordering::Relaxed); self.executar(Acao::Sair); } else { self.recado("\u{E783}", "A versão nova não abriu; a anterior continua", false); atualizar::PARTE.store(-1, Ordering::Relaxed); },
+            Carta::Trocado(exe) => if atualizar::reabrir(&exe, self.levar()) { SAIDA.store(CONTINUA, Ordering::Relaxed); self.executar(Acao::Sair); } else { self.recado("\u{E783}", "A versão nova não abriu; a anterior continua", false); atualizar::PARTE.store(-1, Ordering::Relaxed); },
             Carta::NaoTrocou(e) => { atualizar::PARTE.store(-1, Ordering::Relaxed); self.ilha.versao = None; self.pedir(0); self.pedir(1); self.recado("\u{E783}", e, false); }
             Carta::Notif(n) => self.notificar(n),
             Carta::Organizou(v, volta, total) => self.organizou(v, volta, total),
@@ -1683,14 +1684,19 @@ const CONTINUA: u32 = 77;
 
 /// Devolve a barra, a área das janelas e as animações do Windows como estavam.
 fn devolver(anim: bool) {
-    if SAIDA.load(Ordering::Relaxed) != CONTINUA { sistema::mostrar_original(); }
+    // Os ponteiros, a área das janelas e a barra seguem como estão para a versão nova.
+    if SAIDA.load(Ordering::Relaxed) == CONTINUA { animacao::do_windows(Some(anim)); return; }
+    sistema::mostrar_original();
+    sistema::area_original(Some(reservado()));
+    ponteiro::restaurar();
+    animacao::do_windows(Some(anim));
+}
+fn reservado() -> (i32, i32, i32) {
     let r = sistema::area_util();
     // O que a configuração diz que o Prisma reservava; mais que uma barra é de outro programa.
     let (c, sw) = (Config::ler(), sistema::tela().0);
     let (lugar, meu) = (c.op(Op::BarraLugar), |v: i32, sim: bool| if sim && v > 0 && v < 200 { v } else { 0 });
-    sistema::area_original(Some((meu(r.left, lugar == 2), meu(r.top, lugar == 1 || c.op(Op::Menus) == 1), meu(sw - r.right, lugar == 3))));
-    ponteiro::restaurar();
-    animacao::do_windows(Some(anim));
+    (meu(r.left, lugar == 2), meu(r.top, lugar == 1 || c.op(Op::Menus) == 1), meu(sw - r.right, lugar == 3))
 }
 
 /// Este código de saída é de uma falha? Fechar pelo Gerenciador de Tarefas não é.
@@ -1729,7 +1735,12 @@ fn main() -> Result<()> {
             }
             return Ok(());
         }
-        ["--depois", pid] => atualizar::esperar(pid),
+        ["--depois", pid, resto @ ..] => {
+            let estado = resto.contains(&"--estado");
+            atualizar::esperar(pid, estado);
+            // A anterior deixou a área das janelas como estava: o espaço reservado nela é do Prisma.
+            if estado { unsafe { let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); } sistema::lembrar_area(reservado()); }
+        }
         _ => {}
     }
     if let Ok(h) = unsafe { FindWindowW(w!("PrismaBarra"), None) } && !h.is_invalid() {
@@ -1818,6 +1829,8 @@ fn main() -> Result<()> {
         onda_x: 0.0, pets_img: Default::default(), foco: HWND::default(), visivel: false,
         filtro: args.iter().position(|a| *a == "--filtro").and_then(|i| args.get(i + 1)).map(|s| s.to_string()), inicio: Instant::now(), resumo: String::new(), tinha_rede: true,
     };
+    let mut app = app;
+    app.trazer(&std::mem::take(&mut *passagem::CHEGOU.lock().unwrap()));
     APP.with(|a| *a.borrow_mut() = Some(app));
     unsafe {
         // A barra responde primeiro quando o processador está ocupado; ela quase não o usa.

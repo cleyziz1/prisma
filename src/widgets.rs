@@ -160,6 +160,25 @@ pub struct Tempos {
     pub timer: Contagem, pub pomo: Contagem, pub pausa: bool, pub crono: Duration, pub crono_desde: Option<Instant>,
     pub acordado: bool, segundo: u16, minuto_alarme: String, pub seguido: u32, avisou_pausa: bool,
 }
+impl Tempos {
+    /// Em números, para a versão nova continuar daqui.
+    pub fn levar(&self) -> String {
+        let c = |c: &Contagem| format!("{} {} {}", c.anda() as u8, c.resta().as_millis(), c.total.as_millis());
+        let crono = self.crono + self.crono_desde.map_or(Duration::ZERO, |d| d.elapsed());
+        format!("{} {} {} {} {} {} {} {}", c(&self.timer), c(&self.pomo), self.pausa as u8, crono.as_millis(), self.crono_desde.is_some() as u8, self.acordado as u8, self.seguido, self.avisou_pausa as u8)
+    }
+    /// `passou` é o tempo gasto na troca: só o que estava andando o perde.
+    pub fn trazer(&mut self, s: &str, passou: Duration) {
+        let v: Vec<u64> = s.split(' ').filter_map(|x| x.parse().ok()).collect();
+        let [ta, tr, tt, pa, pr, pt, pausa, crono, andando, acordado, seguido, avisou] = v[..] else { return };
+        let ms = Duration::from_millis;
+        let c = |anda: u64, resta: u64, total: u64| if anda == 1 { Contagem { fim: Some(Instant::now() + ms(resta).saturating_sub(passou)), resta: ms(resta), total: ms(total) } } else { Contagem { fim: None, resta: ms(resta), total: ms(total) } };
+        (self.timer, self.pomo, self.pausa) = (c(ta, tr, tt), c(pa, pr, pt), pausa == 1);
+        self.crono = ms(crono) + if andando == 1 { passou } else { Duration::ZERO };
+        self.crono_desde = (andando == 1).then(Instant::now);
+        (self.acordado, self.seguido, self.avisou_pausa) = (acordado == 1, seguido as u32, avisou == 1);
+    }
+}
 /// Contagem regressiva que pode ser pausada.
 #[derive(Default)]
 pub struct Contagem { fim: Option<Instant>, resta: Duration, pub total: Duration }

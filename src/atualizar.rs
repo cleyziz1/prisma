@@ -107,16 +107,25 @@ pub fn instalar(n: Nova) {
     });
 }
 /// Abre a versão nova, que espera esta fechar. Se ela não abrir, a anterior volta.
-pub fn reabrir(exe: &PathBuf) -> bool {
-    if std::process::Command::new(exe).args(["--depois", &std::process::id().to_string()]).spawn().is_ok() { return true; }
+pub fn reabrir(exe: &PathBuf, estado: String) -> bool {
+    use std::io::Write;
+    if let Ok(mut c) = std::process::Command::new(exe).args(["--depois", &std::process::id().to_string(), "--estado"]).stdin(std::process::Stdio::piped()).spawn() {
+        let (foi, espera) = std::sync::mpsc::channel();
+        if let Some(mut e) = c.stdin.take() { std::thread::spawn(move || { let _ = e.write_all(estado.as_bytes()); drop(e); let _ = foi.send(()); }); }
+        let _ = espera.recv_timeout(Duration::from_secs(4));
+        return true;
+    }
     let antigo = exe.with_extension("antigo");
     if antigo.exists() { let _ = std::fs::remove_file(exe); let _ = std::fs::rename(&antigo, exe); }
     false
 }
 /// Na versão nova: espera a anterior sair e devolver a barra ao Windows.
-pub fn esperar(pid: &str) {
+pub fn esperar(pid: &str, com_estado: bool) {
+    // Lê antes de esperar: a anterior só fecha depois de entregar tudo.
+    if com_estado { let mut b = vec![]; let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut b); *passagem::CHEGOU.lock().unwrap() = String::from_utf8_lossy(&b).into_owned(); }
     unsafe { if let Some(p) = pid.parse().ok().and_then(|p| OpenProcess(PROCESS_SYNCHRONIZE, false, p).ok()) { WaitForSingleObject(p, 20_000); let _ = CloseHandle(p); } }
-    std::thread::sleep(Duration::from_millis(900));
+    // Até a 0.8.3 era o auxiliar da versão anterior que devolvia tudo ao Windows, um pouco depois.
+    if !com_estado { std::thread::sleep(Duration::from_millis(900)); }
 }
 /// Apaga o que a última atualização deixou e conta que ela terminou.
 pub fn limpar(contar: bool) {

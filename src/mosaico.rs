@@ -113,7 +113,7 @@ fn animar(passos: Vec<Passo>, maximizar: Vec<isize>) {
 
 /// Modo automático: a ordem em que as janelas estão arrumadas.
 #[derive(Default)]
-pub struct Auto { pub ligado: bool, ordem: Vec<isize> }
+pub struct Auto { pub ligado: bool, pub ordem: Vec<isize> }
 
 impl App {
     pub fn area_livre(&self) -> RECT {

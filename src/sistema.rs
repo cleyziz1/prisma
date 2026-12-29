@@ -88,6 +88,7 @@ fn topo_original() -> Option<i32> {
 }
 /// Quanto o próprio Prisma reservou à esquerda, em cima e à direita.
 static MEU: std::sync::Mutex<(i32, i32, i32)> = std::sync::Mutex::new((0, 0, 0));
+pub fn lembrar_area(m: (i32, i32, i32)) { *MEU.lock().unwrap() = m; }
 /// Muda de onde até onde vão as janelas maximizadas. Vale só nesta sessão; nada é gravado.
 pub fn definir_area(nova: RECT) {
     let (antes, sw) = (area_util(), tela().0);

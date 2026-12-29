@@ -3,6 +3,8 @@
 use crate::desenho::{Cor, Imagem};
 use std::f32::consts::{PI, TAU};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::time::Instant;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -50,6 +52,35 @@ pub fn aplicar(e: Estilo) {
         // O Windows fica dono do ponteiro entregue a ele.
         if let Ok(h) = criar(q, &e, n) { unsafe { let _ = SetSystemCursor(h, SYSTEM_CURSOR_ID(id)); } }
     }
+    MARCA.store(marca(), Relaxed);
+}
+
+static MARCA: AtomicU64 = AtomicU64::new(0);
+static REPOSTOS: Mutex<Vec<Instant>> = Mutex::new(vec![]);
+/// Um número que muda com o desenho da seta em uso.
+fn marca() -> u64 {
+    unsafe {
+        let (Ok(c), mut i) = (LoadCursorW(None, IDC_ARROW), ICONINFO::default()) else { return 0 };
+        if GetIconInfo(c.into(), &mut i).is_err() { return 0; }
+        let mut b = vec![0u8; 1 << 16];
+        let q = if i.hbmColor.is_invalid() { i.hbmMask } else { i.hbmColor };
+        let n = GetBitmapBits(q, b.len() as i32, b.as_mut_ptr() as _).max(0) as usize;
+        for x in [i.hbmColor, i.hbmMask] { if !x.is_invalid() { let _ = DeleteObject(x.into()); } }
+        b[..n].iter().chain(&[i.xHotspot as u8, i.yHotspot as u8, n as u8]).fold(0xcbf2_9ce4_8422_2325, |h, x| (h ^ *x as u64).wrapping_mul(0x100_0000_01b3))
+    }
+}
+/// O Windows recarrega os ponteiros dele ao trocar de tema, voltar da suspensão e em outras horas: os escolhidos aqui voltam.
+pub fn conferir() {
+    let Some(e) = *ATUAL.lock().unwrap() else { return };
+    let m = marca();
+    if m == 0 || m == MARCA.load(Relaxed) { return; }
+    // Outro programa insistindo em trocar os ponteiros: não fica brigando com ele.
+    let mut r = REPOSTOS.lock().unwrap();
+    r.retain(|t| t.elapsed().as_secs() < 60);
+    if r.len() >= 5 { return; }
+    r.push(Instant::now());
+    *ATUAL.lock().unwrap() = None;
+    aplicar(e);
 }
 
 /// O tamanho escolhido na acessibilidade do Windows.

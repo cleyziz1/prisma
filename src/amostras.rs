@@ -72,6 +72,33 @@ fn cena(t: &Tela, op: Op, i: u8, s: R, u: f32, f: Cor) {
             t.caixa(R::new(mx - 30.0, chao - 6.0, 60.0, 4.0), 2.0, apagado);
             janela(R::new(mx - 17.0, s.y + 5.0 + 20.0 * (1.0 - k), 34.0, 24.0), if i == 2 { k } else { (v * 2.5).min(1.0) });
         }
+        (Op::LancLugar | Op::LancAnima, _) => {
+            // A tela, a barra embaixo e o launcher onde ele vai abrir.
+            let (tw, th) = (62.0, 38.0);
+            let q = R::new(mx - tw / 2.0, s.y + 2.0, tw, th);
+            t.caixa(q, 5.0, cor(0xFFFFFF, 0.10));
+            t.caixa(R::new(mx - 13.0, q.y + th - 5.0, 26.0, 3.0), 1.5, apagado);
+            let (w, h, baixo) = (26.0, 19.0, q.y + th - 7.0 - 19.0);
+            let k = suaviza((v * 2.0).min(1.0));
+            let (x, y) = if op == Op::LancAnima { (mx - w / 2.0, baixo) } else {
+                match i { 0 => (mx - w / 2.0, baixo), 1 => (mx - w / 2.0, q.y + (th - h) / 2.0), 2 => (q.x + 3.0, baixo), 3 => (q.x + tw - w - 3.0, baixo), 4 => (mx - w / 2.0, q.y + 3.0), _ => (q.x + 26.0, q.y + 5.0) }
+            };
+            let r = R::new(x, y, w, h);
+            if op == Op::LancLugar {
+                janela(R::new(x, y + 4.0 * (1.0 - k), w, h), k);
+                if i == 5 { let m = (x + w / 2.0, y + h + 1.0); t.forma(&[m, (m.0 + 6.0, m.1 + 5.0), (m.0 + 2.4, m.1 + 5.4), (m.0, m.1 + 8.0)], BRANCO); }
+                return;
+            }
+            let calma = 1.0 - (1.0 - v).powi(3);
+            match i {
+                0 => janela(R::new(x, y + 12.0 * (1.0 - calma), w, h), (v * 2.0).min(1.0)),
+                1 => { let e = 0.45 + 0.55 * calma; janela(R::new(mx - w * e / 2.0, y + h * (1.0 - e), w * e, h * e), (v * 2.0).min(1.0)); }
+                2 => { t.recortar(R::new(x, y, w, h), 0.0); janela(R::new(x, y + h * (1.0 - calma), w, h), 1.0); t.soltar(); }
+                3 => janela(R::new(x - 18.0 * (1.0 - calma), y, w, h), (v * 1.6).min(1.0)),
+                4 => janela(r, v),
+                _ => janela(r, if v > 0.5 { 1.0 } else { 0.0 }),
+            }
+        }
         (Op::Onda, _) => {
             let casas: Vec<f32> = (0..8).map(|k| mx - 40.0 + 10.0 * k as f32).collect();
             let m = mx - 34.0 * (u * std::f32::consts::TAU).cos();
@@ -109,7 +136,7 @@ impl App {
         t.texto(nome, R::new(r.x + 16.0, r.y, 156.0, r.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
         let atual = self.cfg.op(op);
         let abriu = self.lanc.passa[0].inicio.elapsed().as_secs_f32() / DURA;
-        let l = 126.0;
+        let l = ((r.w - 170.0) / ops.len() as f32 - 6.0).min(126.0);
         for (i, o) in ops.iter().enumerate() {
             let q = R::new(r.x + r.w - 10.0 - (l + 6.0) * (ops.len() - i) as f32 + 6.0, r.y + 4.0, l, LINHA - 8.0);
             let (i, sel) = (i as u8, i as u8 == atual);

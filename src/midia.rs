@@ -23,12 +23,14 @@ pub struct Estado {
     /// Como o Windows chama o programa que está tocando.
     pub app: String,
     pub capa: Option<Arc<Imagem>>, pub cor: Cor,
+    /// Identifica o arquivo da capa lida, para notar quando ele muda.
+    marca: u64,
     pub pos: f64, pub dur: f64, pub lido: Instant,
 }
 impl Default for Estado {
     fn default() -> Self {
         Estado { ativa: false, tocando: false, aleatorio: false, repetir: false, titulo: String::new(), artista: String::new(), app: String::new(),
-            capa: None, cor: CORAL, pos: 0.0, dur: 0.0, lido: Instant::now() }
+            capa: None, cor: CORAL, marca: 0, pos: 0.0, dur: 0.0, lido: Instant::now() }
     }
 }
 impl Estado {
@@ -56,15 +58,18 @@ impl Midia {
 fn laco(rx: Receiver<Cmd>, saida: Arc<Mutex<Estado>>, avisar: impl Fn()) {
     unsafe { let _ = CoInitializeEx(None, COINIT_MULTITHREADED); }
     let mut gerente: Option<Gerente> = None;
-    let mut tentativas = 0;
+    let mut trocou = Instant::now();
     loop {
         let velho = saida.lock().unwrap().clone();
-        let novo = ler(&mut gerente, &velho, &mut tentativas).unwrap_or_default();
+        let novo = ler(&mut gerente, &velho).unwrap_or_default();
         *saida.lock().unwrap() = novo.clone();
         avisar();
-        match rx.recv_timeout(Duration::from_secs(1)) {
+        // Logo depois de uma troca a imagem certa ainda está chegando: olha mais vezes.
+        if (&novo.titulo, &novo.artista) != (&velho.titulo, &velho.artista) { trocou = Instant::now(); }
+        let espera = if trocou.elapsed() < Duration::from_secs(3) { 250 } else { 1000 };
+        match rx.recv_timeout(Duration::from_millis(espera)) {
             Ok(c) => {
-                if let Some(s) = gerente.as_ref().and_then(|g| g.GetCurrentSession().ok()) { let _ = executar(&s, c, &novo); }
+                if let Some(s) = gerente.as_ref().and_then(|g| sessao(g).ok()) { let _ = executar(&s, c, &novo); }
                 std::thread::sleep(Duration::from_millis(120)); // o app leva um instante para refletir o comando
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -84,9 +89,38 @@ fn executar(s: &Sessao, c: Cmd, e: &Estado) -> Result<bool> {
     }
 }
 
-fn ler(ger: &mut Option<Gerente>, velho: &Estado, tentativas: &mut u32) -> Result<Estado> {
+/// A mídia que vale: a atual do Windows ou, se ela está parada, outra que esteja tocando.
+fn sessao(g: &Gerente) -> Result<Sessao> {
+    let toca = |s: &Sessao| s.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()).is_ok_and(|p| p == Situacao::Playing);
+    let atual = g.GetCurrentSession();
+    if atual.as_ref().is_ok_and(toca) { return atual; }
+    let outra = g.GetSessions().ok().and_then(|v| (0..v.Size().unwrap_or(0)).filter_map(|i| v.GetAt(i).ok()).find(toca));
+    outra.map_or(atual, Ok)
+}
+
+/// O que veio na leitura da capa.
+enum Lida { Falhou, Nada, Igual, Nova(u64, Imagem) }
+
+/// O navegador troca o título antes da imagem, e por um instante ela ainda é a do vídeo anterior. Por isso a
+/// capa é conferida a cada leitura e troca assim que a imagem muda, mesmo com o título igual.
+fn por_capa(e: &mut Estado, velho: &Estado, lida: Lida) {
+    let mesma = e.titulo == velho.titulo && e.artista == velho.artista;
+    match lida {
+        Lida::Nova(marca, img) => {
+            e.marca = marca;
+            // Sem capa do site, o Windows entrega o ícone do navegador: melhor nenhuma do que ele.
+            if !so_icone(&img) { e.cor = cor_da_capa(&img); e.capa = Some(Arc::new(img)); }
+        }
+        Lida::Igual => (e.capa, e.cor, e.marca) = (velho.capa.clone(), velho.cor, velho.marca),
+        // Uma falha passageira não apaga a capa de quem continua tocando.
+        Lida::Falhou | Lida::Nada if mesma => (e.capa, e.cor, e.marca) = (velho.capa.clone(), velho.cor, velho.marca),
+        _ => {}
+    }
+}
+
+fn ler(ger: &mut Option<Gerente>, velho: &Estado) -> Result<Estado> {
     if ger.is_none() { *ger = Some(Gerente::RequestAsync()?.join()?); }
-    let s = ger.as_ref().unwrap().GetCurrentSession()?;
+    let s = sessao(ger.as_ref().unwrap())?;
     let info = s.GetPlaybackInfo()?;
     let t = s.GetTimelineProperties()?;
     let p = s.TryGetMediaPropertiesAsync()?.join()?;
@@ -106,34 +140,35 @@ fn ler(ger: &mut Option<Gerente>, velho: &Estado, tentativas: &mut u32) -> Resul
     }
     e.pos = e.pos.clamp(0.0, e.dur.max(0.0));
 
-    if e.titulo == velho.titulo && e.artista == velho.artista {
-        e.capa = velho.capa.clone();
-        e.cor = velho.cor;
-    } else {
-        *tentativas = 0;
-    }
-    // A capa costuma chegar um pouco depois do título.
-    if e.capa.is_none() && *tentativas < 6 {
-        *tentativas += 1;
-        // Sem capa do site, o Windows entrega o ícone do navegador: melhor nenhuma do que ele.
-        if let Ok(img) = p.Thumbnail().and_then(|r| capa(&r)) && !so_icone(&img) {
-            e.cor = cor_da_capa(&img);
-            e.capa = Some(Arc::new(img));
-        }
-    }
+    let lida = match p.Thumbnail() {
+        Err(_) => Lida::Nada,
+        Ok(r) => match bytes_da_capa(&r) {
+            Err(_) => Lida::Falhou,
+            Ok(b) => {
+                let mut h = std::hash::DefaultHasher::new();
+                std::hash::Hash::hash(&b, &mut h);
+                let marca = std::hash::Hasher::finish(&h);
+                if marca == velho.marca { Lida::Igual } else { abrir_capa(&b).map_or(Lida::Falhou, |i| Lida::Nova(marca, i)) }
+            }
+        },
+    };
+    por_capa(&mut e, velho, lida);
     Ok(e)
 }
 
-fn capa(r: &IRandomAccessStreamReference) -> Result<Imagem> {
+fn bytes_da_capa(r: &IRandomAccessStreamReference) -> Result<Vec<u8>> {
     let s = r.OpenReadAsync()?.join()?;
     let n = s.Size()? as u32;
     let leitor = DataReader::CreateDataReader(&s)?;
     leitor.LoadAsync(n)?.join()?;
     let mut bytes = vec![0u8; n as usize];
     leitor.ReadBytes(&mut bytes)?;
+    Ok(bytes)
+}
+fn abrir_capa(bytes: &[u8]) -> Result<Imagem> {
     unsafe {
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-        let mem = SHCreateMemStream(Some(&bytes)).ok_or_else(windows::core::Error::empty)?;
+        let mem = SHCreateMemStream(Some(bytes)).ok_or_else(windows::core::Error::empty)?;
         let quadro = f.CreateDecoderFromStream(&mem, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?.GetFrame(0)?;
         let (mut w, mut h) = (0, 0);
         quadro.GetSize(&mut w, &mut h)?;
@@ -183,5 +218,23 @@ mod testes {
         let img = |f: fn(i32, i32) -> bool| Imagem { w: 40, h: 40, px: (0..1600).flat_map(|p| if f(p % 40, p / 40) { [30, 60, 250, 255] } else { [0; 4] }).collect() };
         assert!(so_icone(&img(|x, y| (x - 20).pow(2) + (y - 20).pow(2) < 380)));
         assert!(!so_icone(&img(|_, _| true)));
+    }
+    #[test]
+    fn capa_que_chega_depois_do_titulo() {
+        let img = |c: u8| Imagem { w: 8, h: 8, px: [c, c, c, 255].repeat(64) };
+        let icone = Imagem { w: 8, h: 8, px: vec![0; 256] };
+        let passo = |velho: &Estado, titulo: &str, l: Lida| { let mut e = Estado { titulo: titulo.into(), ..Default::default() }; por_capa(&mut e, velho, l); e };
+        let c = |e: &Estado| e.capa.as_ref().map(|i| i.px[0]);
+        let a = passo(&Estado::default(), "vídeo A", Lida::Nova(1, img(10)));
+        // O título já é o do vídeo B, mas a imagem ainda é a do A; quando a certa chega, ela entra.
+        let b = passo(&a, "vídeo B", Lida::Igual);
+        let b = passo(&b, "vídeo B", Lida::Nova(2, img(20)));
+        assert_eq!(c(&b), Some(20));
+        // Uma falha de leitura não apaga a capa; um vídeo novo sem imagem não herda a anterior.
+        assert_eq!(c(&passo(&b, "vídeo B", Lida::Falhou)), Some(20));
+        assert_eq!(c(&passo(&b, "vídeo C", Lida::Nada)), None);
+        // O site não mandou capa: vem o ícone do navegador, e ele continua de fora nas leituras seguintes.
+        let d = passo(&b, "vídeo D", Lida::Nova(3, icone));
+        assert_eq!((c(&d), c(&passo(&d, "vídeo D", Lida::Igual))), (None, None));
     }
 }

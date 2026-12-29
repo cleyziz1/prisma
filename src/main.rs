@@ -305,7 +305,7 @@ impl App {
         let w_nova = self.suave("versao".into(), if rotulo.is_some() { 38.0 + l_rot + if compacta { 0.0 } else { 4.0 } } else { 0.0 });
         let total = w_apps + [(w_nova, w_nova > 1.0), (w_mus, w_mus > 1.0), (w_bai, w_bai > 1.0), (w_avi, w_avi > 1.0), (w_est, ver_estado), (w_rel, ver_relogio)].iter().map(|(w, v)| if *v { w + VAO } else { 0.0 }).sum::<f32>();
         // Os widgets ocupam o que sobra na largura da tela.
-        let caps = self.widgets_que_cabem(&t, if compacta { 0.0 } else { self.sw as f32 / eb - 16.0 - total });
+        let caps = self.widgets_que_cabem(&t, if self.mostra_widgets() { self.sw as f32 / eb - 16.0 - total } else { 0.0 });
         let largura_cap = |c: &[(&'static str, widgets::Bloco, f32)]| 8.0 + c.iter().map(|x| x.2).sum::<f32>();
         let w_wid = caps.iter().map(|c| largura_cap(c) + VAO).sum::<f32>();
         let total = total + w_wid;
@@ -1380,7 +1380,7 @@ impl App {
                 let velho = std::mem::replace(&mut self.m, self.midia.estado.lock().unwrap().clone());
                 self.do_video = false;
                 self.por_video();
-                let igual = velho.ativa == self.m.ativa && velho.tocando == self.m.tocando && velho.titulo == self.m.titulo && velho.artista == self.m.artista && velho.capa.is_some() == self.m.capa.is_some();
+                let igual = velho.ativa == self.m.ativa && velho.tocando == self.m.tocando && velho.titulo == self.m.titulo && velho.artista == self.m.artista && match (&velho.capa, &self.m.capa) { (Some(a), Some(b)) => Arc::ptr_eq(a, b), (a, b) => a.is_none() && b.is_none() };
                 if !self.m.ativa && self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Musica) { self.fechar_painel(); }
                 if self.m.titulo != velho.titulo || self.m.artista != velho.artista { self.buscar_letra(); }
                 if self.m.tocando && self.m.titulo != velho.titulo { self.avisar(Aviso::Faixa); }

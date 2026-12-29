@@ -44,7 +44,7 @@ impl App {
         let chamada = self.som.chamada.is_some();
         let mut botoes = vec![(Acao::Iniciar, "")];
         if mostra(Op::MostraBusca) { botoes.extend([(Acao::Busca, "\u{E721}"), (Acao::Tarefas, "\u{E7C4}")]); }
-        let blocos: Vec<_> = if compacta { vec![] } else { self.na_barra() }.into_iter().map(|id| (id, self.bloco(id))).filter(|b| !matches!(b.1.peca, Peca::Linha | Peca::Espaco)).collect();
+        let blocos: Vec<_> = if self.mostra_widgets() { self.na_barra() } else { vec![] }.into_iter().map(|id| (id, self.bloco(id))).filter(|b| !matches!(b.1.peca, Peca::Linha | Peca::Espaco)).collect();
         let curto = |b: &widgets::Bloco| !b.texto.is_empty() && b.texto.chars().count() <= 6;
         let h_bloco = |b: &widgets::Bloco| if curto(b) { 42.0 } else { 32.0 };
         let mut altos = [
@@ -56,6 +56,7 @@ impl App {
         let topo = self.alto_menus() / self.cfg.escala_barra();
         let (mut cabem, mut soma) = (0, 8.0);
         for b in &blocos { if usado + soma + h_bloco(&b.1) + VAO > tudo - topo - 12.0 { break; } soma += h_bloco(&b.1); cabem += 1; }
+        self.wd.cabem = cabem;
         if cabem > 0 { altos[2] = soma; }
         let total = altos.iter().filter(|a| **a > 0.0).map(|a| a + VAO).sum::<f32>() - VAO;
         let alvo = if self.cfg.op(Op::Lado) == 1 { topo + 8.0 } else { (topo + (tudo - topo - total) / 2.0).max(topo + 4.0) };

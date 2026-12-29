@@ -448,10 +448,24 @@ impl Superficie {
         unsafe { GetDIBits(self.dc, self.bmp, 0, self.h as u32, Some(px.as_mut_ptr() as _), &mut bi, DIB_RGB_COLORS); }
         Imagem { w: self.w as u32, h: self.h as u32, px }
     }
-    pub fn mostrar(&self, x: i32, y: i32, alfa: f32) {
+    pub fn mostrar(&self, x: i32, y: i32, alfa: f32) { self.mostrar_corte(x, y, alfa, (0, 0), (self.w, self.h)); }
+    /// Gaveta: só a parte `v` (0 a 1) da janela aparece, saindo do lado de `origem` (0 a 1 em cada direção).
+    pub fn mostrar_parte(&self, x: i32, y: i32, alfa: f32, v: f32, (fx, fy): (f32, f32)) {
+        let parte = |t: i32| ((t as f32 * v) as i32).clamp(1, t);
+        // De cima ou de baixo; dos lados quando ela nasce de uma barra em pé; do meio, para os dois lados.
+        if fy == 0.5 && fx != 0.5 {
+            let w = parte(self.w);
+            let (dx, sx) = if fx > 0.5 { (self.w - w, 0) } else { (0, self.w - w) };
+            return self.mostrar_corte(x + dx, y, alfa, (sx, 0), (w, self.h));
+        }
+        let h = parte(self.h);
+        let (dy, sy) = if fy > 0.5 { (self.h - h, 0) } else if fy < 0.5 { (0, self.h - h) } else { ((self.h - h) / 2, (self.h - h) / 2) };
+        self.mostrar_corte(x, y + dy, alfa, (0, sy), (self.w, h));
+    }
+    fn mostrar_corte(&self, x: i32, y: i32, alfa: f32, (sx, sy): (i32, i32), (cx, cy): (i32, i32)) {
         unsafe {
             let b = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (alfa.clamp(0.0, 1.0) * 255.0) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
-            let _ = UpdateLayeredWindow(self.hwnd, None, Some(&POINT { x, y }), Some(&SIZE { cx: self.w, cy: self.h }), Some(self.dc), Some(&POINT::default()), COLORREF(0), Some(&b), ULW_ALPHA);
+            let _ = UpdateLayeredWindow(self.hwnd, None, Some(&POINT { x, y }), Some(&SIZE { cx, cy }), Some(self.dc), Some(&POINT { x: sx, y: sy }), COLORREF(0), Some(&b), ULW_ALPHA);
         }
     }
 }

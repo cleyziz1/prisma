@@ -27,6 +27,8 @@ pub struct Lancador {
     pub passa: [central::Passagem; 3], pub entrou: Option<Instant>, pub base: (f32, f32), pub n_linha: usize, pub grupo_antes: usize, pub grupo_tema: Option<usize>, pub ponteiros: Option<(ponteiro::Estilo, usize, Vec<ID2D1Bitmap>)>, pub amostra: Option<(Op, u8, Instant)>, pub dir_grupo: f32, pub fim: f32,
     /// Central: onde você a deixou, por onde o mouse a segura, se volta depois do launcher (e minimizada) e se abre sem foco.
     pub lugar: Option<(f32, f32)>, pub leva: Option<(i32, i32)>, pub volta: Option<bool>, pub quieta: bool,
+    /// Onde o mouse estava ao abrir, e a cópia da janela usada enquanto ela cresce.
+    ponto: (f32, f32), quadro: Option<ID2D1Bitmap>,
     pub achou: Vec<central::Resultado>, pub destaque: Option<(&'static str, Instant)>,
 }
 /// Lista segurada com o mouse (ou o dedo), pela grade ou pela barrinha.
@@ -34,7 +36,7 @@ pub struct Lancador {
 struct Pega { y: f32, rol: f32, barra: bool, anda: bool, antes: (f32, Instant), vel: f32 }
 impl Lancador {
     pub fn novo(sup: Superficie) -> Lancador {
-        Lancador { sup, grupo_tema: None, ponteiros: None, amostra: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
+        Lancador { sup, ponto: (0.0, 0.0), quadro: None, grupo_tema: None, ponteiros: None, amostra: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
     }
 }
 
@@ -56,11 +58,45 @@ impl App {
             let b = self.altura_barra() + 6.0;
             return ((lw - w + esq - dir) / 2.0 - SOMBRA, (if self.no_topo() { b + (lh - b - h) / 2.0 } else { (lh - b - h) / 2.0 }).max(4.0) - SOMBRA);
         }
-        let x = if self.cfg.op(Op::Lado) == 1 && self.cfg.op(Op::LancLugar) == 0 { 8.0 } else { (lw - w) / 2.0 };
-        let y = if self.cfg.op(Op::LancLugar) == 1 { (lh - h) / 2.0 } else if self.no_topo() { self.altura_barra() + 6.0 } else { lh - self.altura_barra() - 6.0 - h };
-        // Com a barra em pé, abre encostado nela.
-        let x = if self.lateral() == 0 || self.cfg.op(Op::LancLugar) == 1 { x } else if dir > 0.0 { lw - dir - 6.0 - w } else { esq + 6.0 };
-        (x - SOMBRA, y.max(self.alto_menus() + 4.0) - SOMBRA)
+        let b = self.altura_barra() + 6.0;
+        // O espaço livre: sem a barra e sem os menus do topo.
+        let (x0, x1) = (esq + 8.0, (lw - dir - 8.0 - w).max(esq + 8.0));
+        let y0 = (if self.no_topo() { b } else { 0.0 }).max(self.alto_menus() + 4.0);
+        let y1 = if self.no_topo() { lh - 6.0 - h } else { lh - b - h }.max(y0);
+        let junto = if self.no_topo() { y0 } else { y1 };
+        let (x, y) = match self.cfg.op(Op::LancLugar) {
+            1 => ((lw - w) / 2.0, ((lh - h) / 2.0).max(y0)),
+            2 => (x0, junto),
+            3 => (x1, junto),
+            4 => ((x0 + x1) / 2.0, y0),
+            // Perto do mouse: acima dele na metade de baixo da tela, abaixo na de cima.
+            5 => { let (mx, my) = self.lanc.ponto; ((mx - w / 2.0).clamp(x0, x1), if my > lh / 2.0 { my - h - 10.0 } else { my + 14.0 }.clamp(y0, y1)) }
+            // Com a barra em pé, abre encostado nela.
+            _ if self.lateral() > 0 => (if dir > 0.0 { lw - dir - 6.0 - w } else { esq + 6.0 }, junto),
+            _ => (if self.cfg.op(Op::Lado) == 1 { 8.0 } else { (lw - w) / 2.0 }, junto),
+        };
+        (x - SOMBRA, y - SOMBRA)
+    }
+    /// De que ponto da janela o launcher nasce (0 a 1 em cada direção): o lado da barra, do canto ou do mouse.
+    fn lanc_origem(&self) -> (f32, f32) {
+        let chao = if self.no_topo() { 0.0 } else { 1.0 };
+        match self.cfg.op(Op::LancLugar) {
+            1 => (0.5, 0.5),
+            2 => (0.0, chao),
+            3 => (1.0, chao),
+            4 => (0.5, 0.0),
+            5 => { let ((x, y), (w, h), (mx, my)) = (self.lanc_lugar(), self.lanc_tam(), self.lanc.ponto); (((mx - x - SOMBRA) / w).clamp(0.0, 1.0), if my > y + SOMBRA + h / 2.0 { 1.0 } else { 0.0 }) }
+            _ => match self.lateral() { 1 => (0.0, 0.5), 2 => (1.0, 0.5), _ => (if self.cfg.op(Op::Lado) == 1 { 0.0 } else { 0.5 }, chao) },
+        }
+    }
+    /// A abertura escolhida; a central é uma janela comum e sempre sobe.
+    fn lanc_anima(&self) -> u8 { if self.lanc.aba == 1 { 0 } else { self.cfg.op(Op::LancAnima) } }
+    fn lanc_dura(&self) -> (f32, f32) { [(0.32, 0.13), (0.30, 0.15), (0.34, 0.20), (0.34, 0.16), (0.24, 0.16), (0.0, 0.0)][self.lanc_anima() as usize % 6] }
+    fn lanc_mexe(&self) -> bool { self.lanc.fechando.is_some() || self.lanc.inicio.elapsed().as_secs_f32() < self.lanc_dura().0 }
+    /// Termina o desenho; se a janela está crescendo, guarda uma cópia para esticar nos próximos quadros.
+    fn lanc_pronto(&mut self, t: &Tela) {
+        self.lanc.quadro = if self.lanc_anima() == 1 && self.lanc_mexe() { t.guardar(&self.lanc.sup) } else { None };
+        t.terminar();
     }
 
     pub fn abrir_lancador(&mut self, aba: usize) {
@@ -84,6 +120,9 @@ impl App {
         let px = |v: f32| ((v + 2.0 * SOMBRA) * e).ceil() as i32;
         self.lanc.aba = aba;
         self.lanc.leva = None;
+        let mut p = POINT::default();
+        unsafe { let _ = GetCursorPos(&mut p); }
+        self.lanc.ponto = (p.x as f32 / e, p.y as f32 / e);
         // A central é uma janela como as outras: fica na barra e no Alt+Tab, e pode ficar atrás.
         unsafe {
             let h = self.lanc.sup.hwnd;
@@ -127,7 +166,7 @@ impl App {
     /// Fecha o launcher ou a pesquisa. A central só fecha no X dela, com Esc ou Alt+F4.
     pub fn fechar_lancador(&mut self) { if self.lanc.aba != 1 { self.fechar_mesmo(); } }
     pub fn fechar_mesmo(&mut self) {
-        if self.lanc.aberto && self.lanc.fechando.is_none() { self.lanc.fechando = Some(Instant::now()); self.pedir_quadro(); }
+        if self.lanc.aberto && self.lanc.fechando.is_none() { self.lanc.fechando = Some(Instant::now()); if self.lanc_anima() == 1 { self.pedir(3); } self.pedir_quadro(); }
     }
 
     // ---------- Aplicativos ----------
@@ -544,7 +583,7 @@ impl App {
         if s == central::PONTEIRO { return self.secao_ponteiro(t, x, y, w); }
         if s == 4 { return self.secao_alttab(t, x, y, w); }
         if s == 3 { return self.secao_animacoes(t, x, y); }
-        let linhas = match s { 0 => 9, 2 => 6, 5 => 7, 6 => 5, 9 => 5, 7 => 10, _ => 5 };
+        let linhas = match s { 0 => 9, 2 => 5, 5 => 7, 6 => 5, 9 => 5, 7 => 10, _ => 5 };
         self.cfg_cartao(t, x, y, linhas);
         let y = &mut y;
         let nota = match s {
@@ -566,9 +605,13 @@ impl App {
                 self.cfg_op(t, y, x, "Tecla Windows", "O que ela abre", Op::TeclaWin, &["Windows", "Launcher"]);
                 self.cfg_op(t, y, x, "Pesquisa", "A lupa da barra e Win + S", Op::Pesquisa, &["Prisma", "Windows"]);
                 self.cfg_op(t, y, x, "Aplicativos no launcher", "A busca encontra todos sempre", Op::Aplicativos, &["Usados", "Todos"]);
-                self.cfg_op(t, y, x, "Lugar do launcher", "", Op::LancLugar, &["Embaixo", "Centro"]);
                 self.cfg_mostra(t, y, x, "Botões de energia", "Bloquear, suspender, reiniciar e desligar", Op::Energia);
-                "Ctrl + Alt + Espaço abre o launcher em qualquer caso."
+                *y += 8.0;
+                t.deslocar(self.lanc.base);
+                self.cfg_fundo(t, x, *y, 2);
+                self.cfg_previas(t, y, x, "Lugar do launcher", Op::LancLugar, &["Na barra", "Centro", "À esquerda", "À direita", "No topo", "No mouse"]);
+                self.cfg_previas(t, y, x, "Abertura do launcher", Op::LancAnima, &["Subir", "Crescer", "Gaveta", "Deslizar", "Suave", "Nenhuma"]);
+                "Ctrl + Alt + Espaço abre o launcher em qualquer caso. O lugar e a abertura valem também para a pesquisa."
             }
 
             7 => {
@@ -613,7 +656,7 @@ impl App {
             }
         };
         self.cascata(t, linhas + 1);
-        t.texto(nota, R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        t.texto(nota, R::new(x + 16.0, *y + 4.0, 660.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
     /// Cada animação com a prévia de todas as escolhas.
@@ -686,8 +729,11 @@ impl App {
         }
         let mut y = y0 + 106.0;
         t.deslocar(self.lanc.base);
-        self.cfg_cartao(t, x, y, 4);
+        self.cfg_cartao(t, x, y, if atual == 2 { 5 } else { 4 });
         let y = &mut y;
+        if atual == 2 {
+            self.cfg_op(t, y, x, "Widgets na barra compacta", "Curtos: o ícone e o valor", Op::WidCompacta, &["Sem", "Curtos", "Completos"]);
+        }
         self.cfg_op(t, y, x, "Tamanho", "", Op::Tamanho, &["Mini", "Pequena", "Média", "Grande", "Enorme"]);
         self.cfg_op(t, y, x, "Espaço entre os ícones", "", Op::Espaco, &["Juntos", "Normal", "Soltos"]);
         self.cfg_op(t, y, x, "Cantos da barra", "", Op::BarraCantos, &["Redondos", "Suaves", "Retos"]);
@@ -888,11 +934,24 @@ impl App {
         t.caixa(R::new(c.x + 20.0, y, c.w - 40.0, 1.0), 0.0, LINHA);
         let (n, cabem) = (self.cfg.widgets.len(), self.wd.cabem);
         let s = if self.cfg.op(Op::Barra) >= 2 { "A barra do Prisma está oculta; os widgets ficam nela.".to_string() }
-            else if self.cfg.op(Op::Formato) == 2 { "No formato compacto a barra mostra só os ícones, sem widgets.".into() }
+            else if !self.mostra_widgets() { "Escondidos no formato compacto. Escolha ao lado como mostrar.".into() }
             else if n == 0 { "Clique em um widget para pôr na barra.".into() }
             else if cabem < n { format!("{n} escolhidos, {cabem} cabem na barra agora. Tire algum ou diminua a barra.") }
             else { format!("{n} na barra. Botão direito em um deles para mover ou tirar.") };
-        t.texto(&s, R::new(c.x + 26.0, y + 2.0, 520.0, 46.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        let compacta = self.cfg.op(Op::Formato) == 2;
+        let l = 96.0;
+        t.texto(&s, R::new(c.x + 26.0, y + 2.0, if compacta { c.w - 46.0 - 3.0 * l - 26.0 } else { 520.0 }, 46.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        // Na barra compacta, o jeito de mostrar fica à mão, junto dos widgets.
+        if compacta {
+            let b = R::new(c.x + c.w - 20.0 - 3.0 * l - 6.0, y + 9.0, 3.0 * l + 6.0, 34.0);
+            t.caixa(b, 17.0, CARTAO);
+            let atual = self.cfg.op(Op::WidCompacta);
+            for (i, nome) in ["Sem", "Curtos", "Completos"].into_iter().enumerate() {
+                let (i, r) = (i as u8, R::new(b.x + 3.0 + l * i as f32, b.y + 3.0, l, 28.0));
+                self.botao(3, r, 14.0, if i == atual { REALCE } else { NADA }, LEVE, Acao::Opcao(Op::WidCompacta, i));
+                t.texto(nome, r, Fonte::Forte, 12.0, Lado::Centro, if i == atual { ESCURO } else { BRANCO });
+            }
+        }
     }
 
     fn grade_widgets(&mut self, t: &Tela, c: R, g: usize) {
@@ -925,7 +984,7 @@ impl App {
         // A central usa o papel de parede desfocado, no ponto da tela em que ela está.
         let v = if self.lanc.aba == 1 && let Some(m) = &self.mica { let (x, y) = self.lanc_lugar(); Some(Vidro { origem: (-x, -y), ..m.clone() }) } else { v };
         self.fundo_vidro(3, &t, c, 28.0, v.as_ref());
-        if self.lanc.aba == 4 { self.desenhar_pesquisa(&t, c); return t.terminar(); }
+        if self.lanc.aba == 4 { self.desenhar_pesquisa(&t, c); return self.lanc_pronto(&t); }
         if self.lanc.aba == 1 { self.desenhar_central(&t, c); return t.terminar(); }
         // Abas
         let base = R::new(c.x + 20.0, c.y + 14.0, 289.0, 38.0);
@@ -945,26 +1004,43 @@ impl App {
         t.icone("\u{E8BB}", f, 11.0 * e, SUAVE);
         let (aba, area) = (self.lanc.aba, R::new(c.x + 8.0, c.y + 56.0, c.w - 16.0, c.h - 62.0));
         self.passar(&t, 2, area, aba, (if aba == 3 { 1.0 } else { -1.0 }, 0.0), &mut |a, i| if i == 3 { a.aba_espacos(&t, c) } else { a.aba_apps(&t, c) });
-        t.terminar();
+        self.lanc_pronto(&t);
     }
     /// Entrada e saída só movem a janela pronta, sem redesenhar; devolve se ainda está em movimento.
     pub fn mover_lancador(&mut self, desenhou: bool) -> bool {
         if !self.lanc.aberto { return false; }
-        let (alfa, dy) = match self.lanc.fechando {
-            Some(i) => { let k = (i.elapsed().as_secs_f32() / 0.13).min(1.0); (1.0 - k, 24.0 * k * k) }
-            None => { let k = (self.lanc.inicio.elapsed().as_secs_f32() / 0.32).min(1.0); ((k * 2.6).min(1.0), 46.0 * (1.0 - self.entrada(k))) }
+        let ((abre, fecha), anima, (fx, fy)) = (self.lanc_dura(), self.lanc_anima(), self.lanc_origem());
+        let saindo = self.lanc.fechando.is_some();
+        // `k` vai de 0 a 1 no tempo; `v` é quanto da janela já chegou.
+        let k = match self.lanc.fechando { Some(i) => i.elapsed().as_secs_f32() / fecha.max(0.001), None => if abre > 0.0 { self.lanc.inicio.elapsed().as_secs_f32() / abre } else { 1.0 } }.min(1.0);
+        let calma = 1.0 - (1.0 - k).powi(3);
+        let v = if saindo { 1.0 - k * k } else if anima == 0 { self.entrada(k) } else if anima == 1 && self.cfg.op(Op::Movimento) == 0 { mola(k) } else { calma };
+        let alfa = match (anima, saindo) { (5, _) => 1.0, (2, _) => if saindo { ((1.0 - k) * 3.0).min(1.0) } else { (k * 6.0).min(1.0) }, (4, false) => calma, (_, true) => 1.0 - k, _ => (k * 2.6).min(1.0) };
+        let falta = 1.0 - v;
+        let (dx, dy) = match anima {
+            0 => { let d = if saindo { 24.0 } else { 46.0 } * falta; (0.0, if self.no_topo() { -d } else { d }) }
+            3 => (if fx > 0.5 { 90.0 } else { -90.0 } * falta, 0.0),
+            _ => (0.0, 0.0),
         };
-        let dy = if self.no_topo() { -dy } else { dy };
-        if self.lanc.fechando.is_some() && alfa <= 0.0 {
-            (self.lanc.aberto, self.lanc.vidro, self.fundos[3]) = (false, None, None);
+        if saindo && k >= 1.0 {
+            (self.lanc.aberto, self.lanc.vidro, self.fundos[3], self.lanc.quadro) = (false, None, None, None);
             self.alvos[3].clear();
             unsafe { let _ = KillTimer(Some(self.barra.hwnd), T_CENA); let _ = ShowWindow(self.lanc.sup.hwnd, SW_HIDE); }
             return false;
         }
-        let mexe = self.lanc.fechando.is_some() || self.lanc.inicio.elapsed() < Duration::from_millis(320);
+        let mexe = self.lanc_mexe();
         if (mexe || self.lanc.mexia || desenhou) && self.lanc.leva.is_none() && !(self.lanc.aba == 1 && self.minimizada()) {
             let (x, y) = self.lanc_lugar();
-            self.lanc.sup.mostrar((x * self.esc) as i32, ((y + dy) * self.esc) as i32, alfa);
+            let (px, py) = (((x + dx) * self.esc) as i32, ((y + dy) * self.esc) as i32);
+            if let Some(q) = self.lanc.quadro.clone() {
+                // Crescer: a cópia da janela é esticada a partir do ponto de onde ela nasce.
+                let (w, h) = (self.lanc.sup.w as f32, self.lanc.sup.h as f32);
+                let e = if mexe { 1.0 - if saindo { 0.10 } else { 0.22 } * falta } else { 1.0 };
+                self.tela.comecar(&self.lanc.sup, 1.0);
+                if mexe { self.tela.imagem(&q, R::new(w * fx * (1.0 - e), h * fy * (1.0 - e), w * e, h * e)); } else { self.tela.colar(&q); self.lanc.quadro = None; }
+                self.tela.terminar();
+            }
+            if anima == 2 && mexe { self.lanc.sup.mostrar_parte(px, py, alfa, v, (fx, fy)); } else { self.lanc.sup.mostrar(px, py, alfa); }
         }
         self.lanc.mexia = mexe;
         mexe

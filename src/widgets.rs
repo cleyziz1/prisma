@@ -490,12 +490,24 @@ impl App {
         if self.wd.t.pomo.anda() && !self.tem("pomodoro") { v.insert(0, "pomodoro"); }
         v
     }
+    /// A barra mostra widgets? No formato compacto, só se você quiser.
+    pub fn mostra_widgets(&self) -> bool { self.cfg.op(Op::Formato) != 2 || self.cfg.op(Op::WidCompacta) > 0 }
+    /// O widget encurtado para a barra compacta: o ícone e, se for breve, o valor.
+    fn encurtar(id: &str, mut b: Bloco) -> Bloco {
+        match &mut b.peca { Peca::Grafico(_) => { b.peca = Peca::Icone; b.glifo = info(id).glifo; } Peca::Horas(v) => v.truncate(1), Peca::Folhinha => return b, _ => {} }
+        b.sub.clear();
+        let tem_desenho = !matches!(b.peca, Peca::Nenhuma | Peca::Folhas | Peca::Linha | Peca::Espaco);
+        if tem_desenho && b.texto.chars().count() > 11 { b.texto.clear(); b.minimo = ""; }
+        b
+    }
     /// Os widgets que cabem no espaço dado, com a largura de cada um.
     pub fn widgets_que_cabem(&mut self, t: &Tela, espaco: f32) -> Vec<Vec<(&'static str, Bloco, f32)>> {
         let mut caps: Vec<Vec<_>> = vec![vec![]];
         let (mut usado, mut n) = (8.0 + VAO, 0);
+        let curtos = self.cfg.op(Op::Formato) == 2 && self.cfg.op(Op::WidCompacta) == 1;
         for id in self.na_barra() {
             let b = self.bloco(id);
+            let b = if curtos { Self::encurtar(id, b) } else { b };
             let w = Self::largura_bloco(t, &b);
             let extra = if b.peca == Peca::Espaco { 8.0 + VAO } else { w };
             if usado + extra > espaco { break; }

@@ -1,5 +1,7 @@
 # Enviar o Prisma para a loja da Microsoft
 
+**Português** · [English](ENVIO.en.md)
+
 ## 1. Conta e nome
 
 1. Abra a conta de desenvolvedor **individual** em https://storedeveloper.microsoft.com. É grátis e pede um documento e uma selfie.

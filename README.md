@@ -1,5 +1,7 @@
 # Prisma
 
+**Português** · [English](README.en.md)
+
 Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 
 - Barra em cápsulas, com música, estado do PC e relógio; pode se esconder sozinha

@@ -1,5 +1,7 @@
 # Privacidade do Prisma
 
+**Português** · [English](PRIVACY.md)
+
 O Prisma não tem conta, anúncios nem telemetria. Quem faz o Prisma não recebe nenhum dado seu.
 
 ## O que fica no seu PC

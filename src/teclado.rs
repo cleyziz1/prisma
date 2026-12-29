@@ -1,4 +1,4 @@
-//! Alt+Tab, tecla Windows e Ctrl+Esc. Win+Alt com letras e números. O gancho de teclado só existe
+//! Alt+Tab, tecla Windows e Ctrl+Esc. Win+Alt com letras, Win+Ctrl+Alt com números e setas. O gancho de teclado só existe
 //! enquanto uma das opções está ligada, e só olha para essas teclas: nada é guardado.
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering::Relaxed};
 use windows::Win32::Foundation::*;
@@ -82,6 +82,18 @@ unsafe extern "system" fn frente_mudou(_: HWINEVENTHOOK, _: u32, h: HWND, _: i32
 fn avisar(o_que: usize) { unsafe { let _ = PostMessageW(Some(HWND(BARRA.load(Relaxed) as *mut _)), WM_TECLA, WPARAM(o_que), LPARAM(0)); } }
 fn apertada(k: VIRTUAL_KEY) -> bool { unsafe { GetAsyncKeyState(k.0 as i32) < 0 } }
 
+/// Win+Alt com letras; Win+Ctrl+Alt com números e setas. Só combinações sem dono no Windows: com Win+Alt,
+/// ele e a Game Bar usam B, D, F, G, H, K, M, R, T, W e Y, os números, as setas, Enter e Print Screen.
+fn atalho(vk: VIRTUAL_KEY, ctrl: bool) -> Option<usize> {
+    Some(match (ctrl, vk) {
+        (true, v) if (VK_0.0..=VK_9.0).contains(&v.0) => (v.0 - VK_0.0) as usize,
+        (true, VK_LEFT) => 15, (true, VK_RIGHT) => 16,
+        (false, VK_N) => 10, (false, VK_S) => 11, (false, VK_A) => 12, (false, VK_X) => 13, (false, VK_C) => 14, (false, VK_L) => 17,
+        (false, VK_E) => 18, (false, VK_J) => 19, (false, VK_V) => 20, (false, VK_O) => 21, (false, VK_P) => 22,
+        _ => return None,
+    })
+}
+
 /// Devolve `true` quando a tecla não deve seguir para o Windows.
 fn tratar(k: &KBDLLHOOKSTRUCT, desce: bool) -> bool {
     let vk = VIRTUAL_KEY(k.vkCode as u16);
@@ -101,8 +113,9 @@ fn tratar(k: &KBDLLHOOKSTRUCT, desce: bool) -> bool {
         avisar(if apertada(VK_SHIFT) { 2 } else { 1 });
         return true;
     }
-    if (ATALHOS.load(Relaxed) || ESPACOS.load(Relaxed)) && k.flags.contains(LLKHF_ALTDOWN) && (apertada(VK_LWIN) || apertada(VK_RWIN)) && !apertada(VK_CONTROL) && !apertada(VK_SHIFT) {
-        let n = match vk { v if (VK_0.0..=VK_9.0).contains(&v.0) => (v.0 - VK_0.0) as usize, _ if !ATALHOS.load(Relaxed) => 99, VK_N => 10, VK_T => 11, VK_D => 12, VK_M => 13, VK_C => 14, VK_LEFT => 15, VK_RIGHT => 16, VK_L => 17, VK_E => 18, VK_W => 19, VK_V => 20, VK_O => 21, VK_P => 22, _ => 99 };
+    // O Ctrl junto não depende da marca do Alt: com os dois apertados, o Windows nem sempre a põe.
+    if (ATALHOS.load(Relaxed) || ESPACOS.load(Relaxed)) && (k.flags.contains(LLKHF_ALTDOWN) || apertada(VK_MENU)) && (apertada(VK_LWIN) || apertada(VK_RWIN)) && !apertada(VK_SHIFT) {
+        let n = atalho(vk, apertada(VK_CONTROL)).filter(|n| *n < 10 || ATALHOS.load(Relaxed)).unwrap_or(99);
         if n != 99 {
             // Sem a tecla neutra, soltar o Alt abriria o menu da janela da frente.
             if desce { WIN_SO.store(false, Relaxed); neutra(); avisar(20 + n); }
@@ -190,7 +203,7 @@ pub fn iniciar(barra: HWND) {
     let _ = rx.recv();
 }
 
-/// `espacos`: há algum espaço guardado, para Win+Alt+número valer mesmo sem os outros atalhos.
+/// `espacos`: há algum espaço guardado, para Win+Ctrl+Alt+número valer mesmo sem os outros atalhos.
 pub fn configurar(alttab: bool, win: bool, atalhos: bool, pesquisa: bool, espacos: bool) {
     PESQUISA.store(pesquisa, Relaxed);
     ATALHOS.store(atalhos, Relaxed);
@@ -198,4 +211,17 @@ pub fn configurar(alttab: bool, win: bool, atalhos: bool, pesquisa: bool, espaco
     ALTTAB.store(alttab, Relaxed);
     WIN.store(win, Relaxed);
     unsafe { let _ = PostThreadMessageW(FIO.load(Relaxed), WM_APP, WPARAM(0), LPARAM(0)); }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn atalhos_sem_dono_no_windows() {
+        for c in *b"BDFGHKMRTWY0123456789" { assert_eq!(atalho(VIRTUAL_KEY(c as u16), false), None, "Win+Alt+{}", c as char); }
+        for v in [VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_RETURN, VK_SNAPSHOT] { assert_eq!(atalho(v, false), None); }
+        let mut v: Vec<usize> = (0..=0xFFu16).flat_map(|c| [atalho(VIRTUAL_KEY(c), false), atalho(VIRTUAL_KEY(c), true)]).flatten().collect();
+        v.sort();
+        assert_eq!(v, (0..=22).collect::<Vec<_>>());
+    }
 }

@@ -177,7 +177,7 @@ Calculadora¦Calculator
 Digite uma conta¦Type a calculation
 As últimas contas ficam aqui¦Your latest calculations stay here
 Espaços¦Spaces
-Win + Alt + número¦Win + Alt + number
+Win + Ctrl + Alt + número¦Win + Ctrl + Alt + number
 Última sessão¦Last session
 aparece no próximo uso¦shows up next time
 Guardar o que está aberto¦Save what is open
@@ -258,7 +258,7 @@ Notas¦Notes
 Agenda¦Calendar
 Música¦Music
 Relógio¦Clock
-Win + Alt + 1 a 9¦Win + Alt + 1 to 9
+Win + Ctrl + Alt + 1 a 9¦Win + Ctrl + Alt + 1 to 9
 Abrir um espaço¦Open a space
 Retomar a última sessão¦Resume the last session
 Ctrl + Alt + Espaço¦Ctrl + Alt + Space

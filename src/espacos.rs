@@ -346,7 +346,7 @@ impl App {
         self.botao(3, r, 14.0, CARTAO, LEVE, Acao::Faz("esp_ontem", 0));
         t.icone("\u{E777}", R::new(r.x + 8.0, r.y, 26.0, r.h), 14.0, REALCE);
         t.texto("Retomar a última sessão", R::new(r.x + 40.0, r.y + 6.0, r.w - 46.0, 17.0), Fonte::Forte, 11.5, Lado::Esq, BRANCO);
-        t.texto(&tem.map_or(tr("aparece depois de reiniciar").into(), |k| format!("{k} {} · Win+Alt+0", if k == 1 { tr("programa") } else { tr("programas") })), R::new(r.x + 40.0, r.y + 22.0, r.w - 46.0, 16.0), Fonte::Normal, 10.5, Lado::Esq, SUAVE);
+        t.texto(&tem.map_or(tr("aparece depois de reiniciar").into(), |k| format!("{k} {} · Win+Ctrl+Alt+0", if k == 1 { tr("programa") } else { tr("programas") })), R::new(r.x + 40.0, r.y + 22.0, r.w - 46.0, 16.0), Fonte::Normal, 10.5, Lado::Esq, SUAVE);
 
         let d = R::new(c.x + 226.0, c.y + 64.0, c.w - 246.0, c.h - 82.0);
         t.caixa(d, 18.0, CARTAO);
@@ -378,7 +378,7 @@ impl App {
         let b = R::new(r.x + ln + 6.0, r.y, 28.0, 28.0);
         let z = self.botao(3, b, 14.0, NADA, LEVE, Acao::Faz("esp_nome", 0));
         t.icone("\u{E70F}", b, 12.0 * z, if ren { REALCE } else { SUAVE });
-        botao(self, r.x + r.w - 154.0, r.y - 2.0, 154.0, &f!("Abrir · Win+Alt+{}", "Open · Win+Alt+{}", self.esp.sel + 1), true, Acao::Faz("esp_abrir", self.esp.sel as i32));
+        botao(self, r.x + r.w - 180.0, r.y - 2.0, 180.0, &f!("Abrir · Win+Ctrl+Alt+{}", "Open · Win+Ctrl+Alt+{}", self.esp.sel + 1), true, Acao::Faz("esp_abrir", self.esp.sel as i32));
         let cabem = 7;
         for (i, p) in e.pecas.iter().take(cabem).enumerate() {
             let q = R::new(r.x, r.y + 42.0 + 38.0 * i as f32, r.w, 34.0);

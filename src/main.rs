@@ -1115,10 +1115,10 @@ impl App {
         let i = |icone, nome: &str, atalho: &'static str, acao| Item { icone, nome: tr(nome).into(), atalho: atalho.into(), acao };
         self.abrir_painel(Tipo::Menu(vec![
             i("\u{F5EF}", "Organizar janelas", "Ctrl+Alt+T", Acao::Organizar),
-            i("\u{E737}", "Espaços", "Win+Alt+1…9", Acao::Widget("espacos")),
+            i("\u{E737}", "Espaços", "Win+Ctrl+Alt+1…9", Acao::Widget("espacos")),
             i("\u{E7A7}", "Desfazer organização", "Ctrl+Alt+Z", Acao::Desfazer),
             i(if self.auto.ligado { "\u{E73E}" } else { "\u{F0E2}" }, "Janelas automáticas", "Ctrl+Alt+G", Acao::Auto),
-            i("\u{E809}", "Roda de janelas", "Win+Alt+W", Acao::Ferramenta("roda")),
+            i("\u{E809}", "Roda de janelas", "Win+Alt+J", Acao::Ferramenta("roda")),
             i("\u{E8D2}", "Copiar texto da tela", "Win+Alt+O", Acao::Ferramenta("texto")),
             i("\u{EF3C}", "Conta-gotas", "Win+Alt+P", Acao::Ferramenta("cor")),
             i("\u{E77F}", "Copiados", "Win+Alt+V", Acao::Widget("transferencia")),

@@ -17,7 +17,7 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - A central de personalização é uma janela comum: dá para mover e minimizar, e só fecha quando você quiser
 - Painel de chamada: tempo, níveis de som, microfone, som, abrir e desligar, e por onde falar e ouvir
 - Prévias ao vivo ao clicar em um aplicativo com várias janelas, e ícones empilhados de quem mandou notificações
-- Ferramentas: roda que encaixa janelas (Win+Alt+W), copiar o texto da tela (Win+Alt+O), conta-gotas (Win+Alt+P) e histórico do que você copiou (Win+Alt+V, desligado de fábrica)
+- Ferramentas: roda que encaixa janelas (Win+Alt+J), copiar o texto da tela (Win+Alt+O), conta-gotas (Win+Alt+P) e histórico do que você copiou (Win+Alt+V, desligado de fábrica)
 - 114 widgets (relógios, clima, tarefas, timer, sistema, mercado, notícias...) e uma central que junta os principais
 - 47 temas e cor de destaque livre, inclusive com as cores do papel de parede; painéis com acabamento, contorno e cantos à escolha, e uma família de 15 ponteiros do mouse, em quatro formas
 - Prateleira: solte arquivos na barra e arraste daí para onde precisar; soltos sobre um programa, abrem nele
@@ -32,7 +32,7 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - Organizador de downloads por tipo, que mostra antes o que vai mudar, nunca substitui um arquivo e desfaz a última vez
 - Código do visual: copie a aparência da sua barra em um texto curto e passe para outra pessoa
 - Alt+Tab em 9 estilos, painel rápido, ilha dinâmica e janelas organizadas em quatro desenhos (repita Ctrl+Alt+T) ou sozinhas
-- Espaços: Win+Alt+1 a 9 abre um conjunto de programas e páginas, cada um no seu lugar; Win+Alt+0 traz a última sessão
+- Espaços: Win+Ctrl+Alt+1 a 9 abre um conjunto de programas e páginas, cada um no seu lugar; Win+Ctrl+Alt+0 traz a última sessão
 - Notas em pastas, cadernos com páginas, agenda por dia com lembretes que se repetem e calculadora
 - Barra embaixo, em cima ou em pé, na esquerda ou na direita da tela; deitada, tem partes que se arrastam, volume por aplicativo e downloads em andamento
 - Letra das músicas, dos seus arquivos .lrc ou, se você ligar, da internet

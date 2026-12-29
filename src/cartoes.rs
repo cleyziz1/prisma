@@ -286,7 +286,7 @@ impl App {
             Letra => self.c_letra(t, r),
             Espacos => {
                 self.titulo(t, r, "Espaços");
-                t.texto("Win + Alt + número", R::new(r.x, r.y, r.w - 32.0, 24.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
+                t.texto("Win + Ctrl + Alt + número", R::new(r.x, r.y, r.w - 32.0, 24.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
                 self.glifo(t, R::new(r.x + r.w - 26.0, r.y - 3.0, 30.0, 30.0), "\u{E70F}", SUAVE, "esp_criar", 0);
                 for n in 0..10usize {
                     let q = R::new(r.x - 8.0, r.y + 32.0 + 40.0 * n as f32, r.w + 16.0, 38.0);
@@ -951,8 +951,8 @@ impl App {
     fn c_atalhos(&mut self, t: &Tela, r: R) {
         self.titulo(t, r, "Atalhos do Prisma");
         t.texto("F1 abre esta lista", R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
-        const L: [(&str, &str); 22] = [("Win + Alt + N", "Notas"), ("Win + Alt + D", "Agenda"), ("Win + Alt + M", "Tarefas"), ("Win + Alt + C", "Calculadora"), ("Win + Alt + T", "Relógio"), ("Win + Alt + E", "Espaços"), ("Win + Alt + 1 a 9", "Abrir um espaço"), ("Win + Alt + 0", "Retomar a última sessão"), ("Ctrl + Alt + Espaço", "Launcher e busca"),
-            ("Ctrl + Alt + T", "Organizar as janelas"), ("Ctrl + Alt + Z", "Desfazer"), ("Ctrl + Alt + G", "Janelas automáticas"), ("Win + Alt + ← →", "Trocar de lugar"), ("Win + Alt + L", "Mudar a disposição"), ("Alt + Tab", "Trocar de janela"), ("Roda na barra", "Volume geral"), ("Roda em um app", "Volume só dele"), ("Arrastar na barra", "Mudar a ordem"), ("Win + Alt + W", "Roda de janelas"), ("Win + Alt + V", "O que você copiou"), ("Win + Alt + O", "Texto da tela"), ("Win + Alt + P", "Conta-gotas")];
+        const L: [(&str, &str); 22] = [("Win + Alt + N", "Notas"), ("Win + Alt + A", "Agenda"), ("Win + Alt + X", "Tarefas"), ("Win + Alt + C", "Calculadora"), ("Win + Alt + S", "Relógio"), ("Win + Alt + E", "Espaços"), ("Win + Ctrl + Alt + 1 a 9", "Abrir um espaço"), ("Win + Ctrl + Alt + 0", "Retomar a última sessão"), ("Ctrl + Alt + Espaço", "Launcher e busca"),
+            ("Ctrl + Alt + T", "Organizar as janelas"), ("Ctrl + Alt + Z", "Desfazer"), ("Ctrl + Alt + G", "Janelas automáticas"), ("Win + Ctrl + Alt + ← →", "Trocar de lugar"), ("Win + Alt + L", "Mudar a disposição"), ("Alt + Tab", "Trocar de janela"), ("Roda na barra", "Volume geral"), ("Roda em um app", "Volume só dele"), ("Arrastar na barra", "Mudar a ordem"), ("Win + Alt + J", "Roda de janelas"), ("Win + Alt + V", "O que você copiou"), ("Win + Alt + O", "Texto da tela"), ("Win + Alt + P", "Conta-gotas")];
         for (i, (k, d)) in L.into_iter().enumerate() {
             let q = R::new(r.x + (r.w / 2.0 + 8.0) * (i / 11) as f32, r.y + 38.0 + 36.0 * (i % 11) as f32, r.w / 2.0 - 8.0, 30.0);
             let w = t.medir(k, Fonte::Forte, 11.5, 200.0).0 + 18.0;

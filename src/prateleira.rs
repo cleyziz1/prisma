@@ -17,7 +17,7 @@ fn juntar(v: &mut Vec<String>, novos: Vec<String>) {
     for n in novos.into_iter().rev() { v.insert(0, n); }
     v.truncate(MAX);
 }
-fn plural(n: usize) -> String { if n == 1 { "1 item".into() } else { format!("{n} itens") } }
+fn plural(n: usize) -> String { if n == 1 { "1 item".into() } else { f!("{n} itens", "{n} items") } }
 
 /// Leva os arquivos presos ao mouse. O Windows assume até você soltar: roda fora do estado da barra,
 /// para ela continuar respondendo.
@@ -67,7 +67,7 @@ impl App {
             Some(Acao::Widget("lixeira")) => {
                 std::thread::spawn(move || {
                     let n = v.iter().filter(|c| sistema::para_lixeira(std::path::Path::new(c))).count();
-                    correio::enviar(correio::Carta::Recado("\u{E74D}", if n == 0 { "Nada foi para a Lixeira".into() } else { format!("{} na Lixeira", plural(n)) }));
+                    correio::enviar(correio::Carta::Recado("\u{E74D}", if n == 0 { tr("Nada foi para a Lixeira").into() } else { f!("{} na Lixeira", "{} to the Recycle Bin", plural(n)) }));
                 });
             }
             _ => {
@@ -124,14 +124,14 @@ impl App {
             let g = R::new(q.x + 10.0, q.y + 9.0, 28.0, 28.0);
             match if *ha { self.icone(&format!("arquivo {c}"), c) } else { None } { Some(ic) => t.icone_app(&ic, g), None => t.icone("\u{E8A5}", g, 18.0, SUAVE) }
             let nome = p.file_name().map_or(c.clone(), |n| n.to_string_lossy().into_owned());
-            let onde = if *ha { p.parent().and_then(|p| p.file_name()).map_or(String::new(), |n| n.to_string_lossy().into_owned()) } else { "Não está mais lá".into() };
+            let onde = if *ha { p.parent().and_then(|p| p.file_name()).map_or(String::new(), |n| n.to_string_lossy().into_owned()) } else { tr("Não está mais lá").into() };
             t.texto(&nome, R::new(q.x + 48.0, q.y + 5.0, q.w - 90.0, 20.0), Fonte::Forte, 13.0, Lado::Esq, if *ha { BRANCO } else { SUAVE });
             t.texto(&onde, R::new(q.x + 48.0, q.y + 24.0, q.w - 90.0, 16.0), Fonte::Normal, 11.5, Lado::Esq, SUAVE);
             let b = R::new(q.x + q.w - 36.0, q.y + 9.0, 28.0, 28.0);
             if b.y >= area.y && b.y + b.h <= area.y + area.h { self.glifo(t, b, "\u{E711}", SUAVE, "prat_tira", i as i32); }
         }
         t.soltar();
-        self.faz(t, R::new(r.x, r.y + r.h - 38.0, r.w, 38.0), &if v.len() == 1 { "Arraste daqui".into() } else { format!("Arraste daqui os {}", plural(v.len())) }, true, "prat_tudo", 0);
+        self.faz(t, R::new(r.x, r.y + r.h - 38.0, r.w, 38.0), &if v.len() == 1 { tr("Arraste daqui").into() } else { f!("Arraste daqui os {}", "Drag the {} from here", plural(v.len())) }, true, "prat_tudo", 0);
     }
 }
 

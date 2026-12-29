@@ -1,5 +1,6 @@
 //! Medidas escritas na busca: "10 km em milhas", "72 f para c", "5 gb em mb".
 use crate::apps::simples;
+use crate::idioma::{ingles, numero_puro, tr};
 
 /// Cada grupo só converte dentro dele: nome mostrado, outros nomes e quanto vale na medida-base.
 type Medida = (&'static str, &'static [&'static str], f64);
@@ -15,7 +16,15 @@ const GRUPOS: [&[Medida]; 7] = [
     &[("m²", &["m2"], 1.0), ("km²", &["km2"], 1e6), ("hectares", &["hectare", "ha"], 1e4), ("alqueires paulistas", &["alqueire", "alqueires"], 24200.0), ("acres", &["acre"], 4046.8564224), ("pés²", &["ft2", "pes2"], 0.09290304)],
 ];
 
-fn e(m: &Medida, s: &str) -> bool { simples(m.0) == s || m.1.contains(&s) }
+/// Nomes em inglês que não são iguais aos daqui.
+const INGLES: [(&str, &str); 31] = [("yards", "jarda"), ("yard", "jarda"), ("mile", "milha"), ("foot", "pe"), ("meter", "metro"), ("meters", "metro"), ("kilometer", "km"), ("kilometers", "km"), ("centimeter", "cm"), ("centimeters", "cm"), ("millimeters", "mm"),
+    ("gram", "grama"), ("grams", "grama"), ("kilogram", "kg"), ("kilograms", "kg"), ("ton", "t"), ("tons", "t"), ("pound", "libra"), ("pounds", "libra"), ("ounce", "oz"), ("ounces", "oz"), ("liter", "litro"), ("liters", "litro"), ("gallon", "gal"), ("gallons", "gal"),
+    ("cup", "xicara"), ("cups", "xicara"), ("tbsp", "colher"), ("tablespoon", "colher"), ("tablespoons", "colher"), ("knot", "nos")];
+const TEMPO: [(&str, &str); 14] = [("second", "s"), ("seconds", "s"), ("sec", "s"), ("minute", "min"), ("minutes", "min"), ("hour", "h"), ("hours", "h"), ("hr", "h"), ("day", "dia"), ("days", "dia"), ("week", "semana"), ("weeks", "semana"), ("year", "ano"), ("years", "ano")];
+fn e(m: &Medida, s: &str) -> bool {
+    let s = if ingles() { INGLES.iter().chain(&TEMPO).find(|x| x.0 == s).map_or(s, |x| x.1) } else { s };
+    simples(m.0) == s || m.1.contains(&s)
+}
 fn grau(s: &str) -> Option<(&'static str, f64, f64)> {
     match s.trim_start_matches('°').trim_start_matches("graus").trim() { "c" | "celsius" => Some(("°C", 1.0, 0.0)), "f" | "fahrenheit" => Some(("°F", 5.0 / 9.0, 32.0)), "k" | "kelvin" => Some(("K", 1.0, 273.15)), _ => None }
 }
@@ -27,7 +36,7 @@ pub fn converter(texto: &str) -> Option<(String, &'static str)> {
     let (de, para) = (de.trim(), para.trim());
     let n = de.char_indices().find(|(i, c)| !(c.is_ascii_digit() || ",.".contains(*c) || (*i == 0 && *c == '-'))).map_or(de.len(), |x| x.0);
     let (num, unidade) = (de[..n].trim(), de[n..].trim());
-    let v: f64 = if num.contains(',') { num.replace('.', "").replace(',', ".") } else { num.into() }.parse().ok()?;
+    let v: f64 = numero_puro(num).parse().ok()?;
     let (r, nome) = if let (Some(a), Some(b)) = (grau(unidade), grau(para)) { ((v - a.2) * a.1 / b.1 + b.2, b.0) } else {
         GRUPOS.iter().find_map(|g| Some((g.iter().find(|m| e(m, unidade))?, g.iter().find(|m| e(m, para))?))).map(|(a, b)| (v * a.2 / b.2, b.0))?
     };
@@ -35,7 +44,7 @@ pub fn converter(texto: &str) -> Option<(String, &'static str)> {
     // Quatro casas bastam para ler; números pequenos guardam os algarismos que importam.
     let casas = if r.abs() >= 1.0 || r == 0.0 { 4 } else { (4 - r.abs().log10().floor() as i32).clamp(4, 8) };
     let p = 10f64.powi(casas);
-    Some((crate::calc::escrever((r * p).round() / p), nome))
+    Some((crate::calc::escrever((r * p).round() / p), tr(nome)))
 }
 
 #[cfg(test)]
@@ -47,5 +56,9 @@ mod testes {
             assert_eq!(converter(s).map(|(v, n)| format!("{v} {n}")).as_deref(), Some(r), "{s}");
         }
         for s in ["", "10 km", "10 km em kg", "foto em png", "km em m", "aula em casa", "2+2=4"] { assert_eq!(converter(s), None, "{s}"); }
+        let _en = crate::idioma::EmIngles::novo();
+        for (s, r) in [("10 km in miles", "6.2137 miles"), ("1,500.5 grams to kg", "1.5005 kg"), ("2 cups to ml", "480 ml"), ("90 minutes to hours", "1.5 hours"), ("6 foot to cm", "182.88 cm")] {
+            assert_eq!(converter(s).map(|(v, n)| format!("{v} {n}")).as_deref(), Some(r), "{s}");
+        }
     }
 }

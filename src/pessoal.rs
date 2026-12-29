@@ -1,5 +1,6 @@
 //! O que você escreve nos widgets (tarefas, nota, hábitos...), salvo em `prisma-dados.txt` ao lado do
 //! programa, e as contas de calendário.
+use crate::idioma::{self, ingles, tr};
 use std::collections::BTreeMap;
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -76,6 +77,7 @@ impl Pessoal {
 
 /// "15:00", "15h" ou "15h30".
 fn hora_escrita(s: &str) -> Option<String> {
+    if ingles() && let Some(m) = idioma::hora_12(&s.to_lowercase()) { return Some(format!("{:02}:{:02}", m / 60, m % 60)); }
     let (h, m) = s.split_once([':', 'h'])?;
     let (h, m): (u8, u8) = (h.parse().ok()?, if m.is_empty() && s.ends_with('h') { 0 } else if m.len() == 2 { m.parse().ok()? } else { return None });
     (h < 24 && m < 60).then(|| format!("{h:02}:{m:02}"))
@@ -83,6 +85,7 @@ fn hora_escrita(s: &str) -> Option<String> {
 fn data_escrita(s: &str, hoje: Data) -> Option<Data> {
     let s = crate::apps::simples(s);
     let dia = s.trim_end_matches("-feira");
+    let dia = if ingles() { idioma::palavra_de_tempo(dia).unwrap_or(dia) } else { dia };
     if let Some(n) = SEMANA.iter().position(|x| crate::apps::simples(x) == dia) {
         // O próximo dia com esse nome; se é hoje, o da semana que vem.
         let d = (n as i32 - hoje.semana() as i32).rem_euclid(7);
@@ -92,6 +95,7 @@ fn data_escrita(s: &str, hoje: Data) -> Option<Data> {
         "hoje" => Some(hoje),
         "amanha" => Some(Data::de_dias(hoje.dias() + 1)),
         f => f.split_once('/').and_then(|(d, m)| {
+            let (d, m) = idioma::dia_e_mes(d, m);
             let mut x = Data { a: hoje.a, m: m.parse().ok()?, d: d.parse().ok()? };
             if !(1..=12).contains(&x.m) || !(1..=dias_do_mes(x.a, x.m)).contains(&x.d) { return None; }
             if x.dias() < hoje.dias() { x.a += 1; }
@@ -107,12 +111,26 @@ pub fn nova_tarefa(s: &str) -> Tarefa {
     let mut p: Vec<&str> = s.split_whitespace().collect();
     let (mut data, mut hora) = (None, None);
     while let Some(u) = p.last() {
+        // "3 pm" e "Jan 5" são duas palavras.
+        if ingles() && let [.., a, b] = p[..] {
+            let (a, b) = (a.to_lowercase(), b.to_lowercase());
+            let par = idioma::mes_ingles(&a).zip(idioma::ordinal(&b)).or_else(|| idioma::mes_ingles(&b).zip(idioma::ordinal(&a)));
+            let h = if matches!(b.as_str(), "am" | "pm") { hora_escrita(&format!("{a}{b}")) } else { None };
+            if hora.is_none() && h.is_some() { hora = h; p.truncate(p.len() - 1); }
+            else if data.is_none() && let Some((m, d)) = par {
+                let faz = |a| Data { a, m, d: d.min(dias_do_mes(a, m)) };
+                data = Some(if faz(hoje.a).dias() < hoje.dias() { faz(hoje.a + 1) } else { faz(hoje.a) });
+                p.truncate(p.len() - 1);
+            } else if hora.is_none() && let Some(h) = hora_escrita(&b) { hora = Some(h); }
+            else if data.is_none() && let Some(d) = data_escrita(&b, hoje) { data = Some(d); }
+            else { break; }
+        } else
         if hora.is_none() && let Some(h) = hora_escrita(u) { hora = Some(h); }
         else if data.is_none() && let Some(d) = data_escrita(u, hoje) { data = Some(d); }
         else { break; }
         p.pop();
         // "às 15:00", "na sexta", "dia 05/01": a ligação sai junto.
-        if p.len() > 1 && p.last().is_some_and(|x| matches!(x.to_lowercase().as_str(), "às" | "as" | "na" | "no" | "em" | "dia")) { p.pop(); }
+        if p.len() > 1 && p.last().is_some_and(|x| matches!(x.to_lowercase().as_str(), "às" | "as" | "na" | "no" | "em" | "dia") && !ingles() || matches!(x.to_lowercase().as_str(), "at" | "on" | "by") && ingles()) { p.pop(); }
     }
     if p.is_empty() || (data.is_none() && hora.is_none()) { return Tarefa { feita: false, data: None, texto: s }; }
     if let (None, Some(h)) = (&data, &hora) {
@@ -165,7 +183,7 @@ impl Data {
         (quinta.do_ano() - 1) / 7 + 1
     }
     pub fn quando(self) -> String {
-        match self.dias() - Data::hoje().dias() { 0 => "hoje".into(), 1 => "amanhã".into(), -1 => "ontem".into(), n if n < 0 => format!("há {} dias", -n), n if n < 7 => SEMANA[self.semana()].into(), _ => format!("{:02}/{:02}", self.d, self.m) }
+        match self.dias() - Data::hoje().dias() { 0 => tr("hoje").into(), 1 => tr("amanhã").into(), -1 => tr("ontem").into(), n if n < 0 => f!("há {} dias", "{} days ago", -n), n if n < 7 => tr(SEMANA[self.semana()]).into(), _ if ingles() => format!("{} {}", &tr(MESES[self.m as usize - 1])[..3], self.d), _ => format!("{:02}/{:02}", self.d, self.m) }
     }
 }
 
@@ -175,7 +193,18 @@ pub fn nome_lua(f: f64) -> &'static str {
     ["Lua nova", "Crescente", "Quarto crescente", "Gibosa crescente", "Lua cheia", "Gibosa minguante", "Quarto minguante", "Minguante"][((f * 8.0).round() as usize) % 8]
 }
 
+fn em_palavras(h: u16, m: u16) -> String {
+    const N: [&str; 20] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+    let hora = |h: u16| N[(h as usize + 11) % 12 + 1];
+    match (h, m) {
+        (0, 0) => "midnight".into(), (12, 0) => "noon".into(), (_, 0) => format!("{} o'clock", hora(h)),
+        (_, 15) => format!("quarter past {}", hora(h)), (_, 30) => format!("half past {}", hora(h)), (_, 45) => format!("quarter to {}", hora(h + 1)),
+        (_, 1..=9) => format!("{} oh {}", hora(h), N[m as usize]), (_, 10..=19) => format!("{} {}", hora(h), N[m as usize]),
+        _ => { let d = ["twenty", "thirty", "forty", "fifty"][(m / 10 - 2) as usize]; if m % 10 == 0 { format!("{} {d}", hora(h)) } else { format!("{} {d}-{}", hora(h), N[(m % 10) as usize]) } }
+    }
+}
 pub fn por_extenso(h: u16, m: u16) -> String {
+    if ingles() { return em_palavras(h, m); }
     const N: [&str; 20] = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
     let num = |n: u16| if n < 20 { N[n as usize].to_string() } else { let d = ["vinte", "trinta", "quarenta", "cinquenta"][(n / 10 - 2) as usize]; if n % 10 == 0 { d.into() } else { format!("{d} e {}", N[(n % 10) as usize]) } };
     let hora = match h { 0 => "meia-noite".into(), 12 => "meio-dia".into(), 1 => "uma".into(), 2 => "duas".into(), 21 => "vinte e uma".into(), 22 => "vinte e duas".into(), _ => num(h) };
@@ -198,5 +227,12 @@ mod testes {
         let (s, d) = t("Reunião na sexta-feira 14h");
         assert_eq!(s, "Reunião · 14:00");
         assert!((1..=7).contains(&d.unwrap()) && Data::de_dias(h.dias() + d.unwrap()).semana() == 5);
+        assert_eq!((por_extenso(21, 0), por_extenso(15, 5)), ("vinte e uma em ponto".into(), "quinze e cinco".into()));
+        let _en = idioma::EmIngles::novo();
+        for s in ["Dentist tomorrow at 3pm", "Dentist tomorrow 3 pm", "Dentist 15:00 tomorrow"] { assert_eq!(t(s), ("Dentist · 15:00".into(), Some(1)), "{s}"); }
+        assert_eq!((t("Buy bread"), t("Call today")), (("Buy bread".into(), None), ("Call".into(), Some(0))));
+        let n = nova_tarefa("Pay bill Jan 5");
+        assert_eq!((n.texto.as_str(), n.data.map(|d| (d.d, d.m))), ("Pay bill", Some((5, 1))));
+        for (h, m, s) in [(0, 0, "midnight"), (12, 0, "noon"), (21, 0, "nine o'clock"), (0, 5, "twelve oh five"), (12, 45, "quarter to one"), (23, 21, "eleven twenty-one"), (15, 30, "half past three")] { assert_eq!(por_extenso(h, m), s); }
     }
 }

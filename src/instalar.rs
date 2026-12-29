@@ -88,7 +88,8 @@ fn fechar_aberto() -> std::result::Result<(), &'static str> {
 
 /// O que a pessoa escolheu.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Escolha { pub formato: u8, pub tema: u8, pub inicia: bool, pub menu: bool, pub guardar: bool }
+pub struct Escolha { pub formato: u8, pub tema: u8, pub inicia: bool, pub menu: bool, pub guardar: bool, /// Como em `Op::Idioma`.
+    pub idioma: u8 }
 
 /// O andamento, lido pela janela a cada quadro.
 #[derive(Default)]
@@ -125,10 +126,10 @@ pub fn instalar(l: &Lugares, e: Escolha, v: &Vista) -> std::result::Result<(), S
     let antes = if l.teste { None } else { aberto_em() };
     if antes.is_some() { passo(v, 0.04, "Fechando o Prisma que está aberto"); fechar_aberto()?; }
     passo(v, 0.08, "Preparando a pasta");
-    std::fs::create_dir_all(&l.pasta).map_err(|x| format!("Não deu para criar a pasta: {x}"))?;
+    std::fs::create_dir_all(&l.pasta).map_err(|x| f!("Não deu para criar a pasta: {x}", "Couldn't create the folder: {x}"))?;
     if !igual(&eu, &exe) {
         passo(v, 0.12, "Copiando o programa");
-        let b = std::fs::read(&eu).map_err(|x| format!("Não deu para ler o instalador: {x}"))?;
+        let b = std::fs::read(&eu).map_err(|x| f!("Não deu para ler o instalador: {x}", "Couldn't read the installer: {x}"))?;
         let novo = exe.with_extension("novo");
         let gravar = || -> std::io::Result<()> {
             let mut f = std::fs::File::create(&novo)?;
@@ -138,35 +139,36 @@ pub fn instalar(l: &Lugares, e: Escolha, v: &Vista) -> std::result::Result<(), S
             }
             f.sync_all()
         };
-        gravar().map_err(|x| format!("Não deu para gravar o programa: {x}"))?;
+        gravar().map_err(|x| f!("Não deu para gravar o programa: {x}", "Couldn't write the program: {x}"))?;
         passo(v, 0.66, "Conferindo a cópia");
         let certo = atualizar::sha256(&b);
-        if certo.is_empty() || std::fs::read(&novo).map(|n| atualizar::sha256(&n)).ok() != Some(certo) { let _ = std::fs::remove_file(&novo); return Err("A cópia do programa saiu com defeito".into()); }
+        if certo.is_empty() || std::fs::read(&novo).map(|n| atualizar::sha256(&n)).ok() != Some(certo) { let _ = std::fs::remove_file(&novo); return Err(tr("A cópia do programa saiu com defeito").into()); }
         // O vigia do Prisma anterior ainda pode estar saindo, e um programa aberto só pode mudar de nome.
         let antigo = exe.with_extension("antigo");
         let _ = std::fs::remove_file(&antigo);
-        if exe.exists() { std::fs::rename(&exe, &antigo).map_err(|x| format!("Não deu para trocar o programa: {x}"))?; }
-        if let Err(x) = std::fs::rename(&novo, &exe) { let _ = std::fs::rename(&antigo, &exe); return Err(format!("Não deu para trocar o programa: {x}")); }
+        if exe.exists() { std::fs::rename(&exe, &antigo).map_err(|x| f!("Não deu para trocar o programa: {x}", "Couldn't replace the program: {x}"))?; }
+        if let Err(x) = std::fs::rename(&novo, &exe) { let _ = std::fs::rename(&antigo, &exe); return Err(f!("Não deu para trocar o programa: {x}", "Couldn't replace the program: {x}")); }
         for _ in 0..10 { if !antigo.exists() || std::fs::remove_file(&antigo).is_ok() { break; } std::thread::sleep(Duration::from_millis(100)); }
     }
     passo(v, 0.74, "Guardando as suas escolhas");
     // Quem já usava de outra pasta continua com os mesmos ajustes, notas e tarefas; os originais ficam lá.
-    if let Some(de) = antes.as_deref().and_then(Path::parent).filter(|d| !igual(d, &l.pasta)) && !tem_dados(&l.pasta) { trazer(de, &l.pasta).map_err(|x| format!("Não deu para trazer os seus ajustes: {x}"))?; }
+    if let Some(de) = antes.as_deref().and_then(Path::parent).filter(|d| !igual(d, &l.pasta)) && !tem_dados(&l.pasta) { trazer(de, &l.pasta).map_err(|x| f!("Não deu para trazer os seus ajustes: {x}", "Couldn't bring your settings: {x}"))?; }
     let cfg = l.pasta.join("prisma.cfg");
     let mut c = Config::ler_de(&cfg);
     c.mudar(Op::Formato, e.formato);
     c.mudar(Op::Tema, e.tema);
-    c.salvar_em(&cfg).map_err(|x| format!("Não deu para guardar os ajustes: {x}"))?;
+    c.mudar(Op::Idioma, e.idioma);
+    c.salvar_em(&cfg).map_err(|x| f!("Não deu para guardar os ajustes: {x}", "Couldn't save the settings: {x}"))?;
     passo(v, 0.84, "Criando os atalhos");
     for (sim, onde) in [(e.menu, &l.menu), (e.inicia, &l.inicio)] {
-        if sim { config::criar_atalho(&exe, onde).map_err(|x| format!("Não deu para criar o atalho: {}", x.message()))?; } else { let _ = std::fs::remove_file(onde); }
+        if sim { config::criar_atalho(&exe, onde).map_err(|x| f!("Não deu para criar o atalho: {}", "Couldn't create the shortcut: {}", x.message()))?; } else { let _ = std::fs::remove_file(onde); }
     }
     passo(v, 0.93, "Registrando no Windows");
     let k = &l.chave;
     let tirar = format!("\"{}\" --desinstalar", exe.display());
     let ok = [("DisplayName", "Prisma"), ("DisplayVersion", atualizar::ATUAL), ("Publisher", "cleyziz1"), ("InstallLocation", &l.pasta.to_string_lossy()), ("DisplayIcon", &exe.to_string_lossy()),
         ("UninstallString", &tirar), ("URLInfoAbout", "https://github.com/cleyziz1/prisma")].iter().all(|(n, t)| gravar_texto(k, n, t));
-    if !ok { return Err("Não deu para registrar o Prisma no Windows".into()); }
+    if !ok { return Err(tr("Não deu para registrar o Prisma no Windows").into()); }
     gravar_numero(k, "NoModify", 1);
     gravar_numero(k, "NoRepair", 1);
     gravar_numero(k, "EstimatedSize", std::fs::metadata(&exe).map_or(0, |m| (m.len() / 1024) as u32));
@@ -188,7 +190,7 @@ pub fn anotar_versao(exe: &Path) {
 pub fn remover(l: &Lugares, guardar: bool, v: &Vista) -> std::result::Result<(), String> {
     let eu = std::env::current_exe().map_err(|_| "Não achei o programa")?;
     // Só remove a instalação de onde ele mesmo foi aberto.
-    if !igual(&eu, &l.exe()) { return Err("Este Prisma não foi instalado por aqui. Para tirar, feche e apague a pasta dele".into()); }
+    if !igual(&eu, &l.exe()) { return Err(tr("Este Prisma não foi instalado por aqui. Para tirar, feche e apague a pasta dele").into()); }
     if !l.teste && aberto_em().is_some_and(|a| igual(&a, &eu)) { passo(v, 0.1, "Devolvendo a barra do Windows"); fechar_aberto()?; }
     if !l.teste && std::fs::read_to_string(l.pasta.join("prisma-dados.txt")).is_ok_and(|t| t.lines().any(|x| x == "nativa_recolhida=1")) { sistema::recolher_nativa(false); }
     passo(v, 0.35, "Tirando os atalhos");
@@ -196,7 +198,7 @@ pub fn remover(l: &Lugares, guardar: bool, v: &Vista) -> std::result::Result<(),
     passo(v, 0.55, if guardar { "Guardando os seus ajustes e notas" } else { "Apagando os ajustes e as notas" });
     if !guardar {
         for n in PESSOAIS { let _ = std::fs::remove_file(l.pasta.join(n)); }
-        if l.pasta.join(NOTAS).is_dir() { std::fs::remove_dir_all(l.pasta.join(NOTAS)).map_err(|x| format!("Não deu para apagar as notas: {x}"))?; }
+        if l.pasta.join(NOTAS).is_dir() { std::fs::remove_dir_all(l.pasta.join(NOTAS)).map_err(|x| f!("Não deu para apagar as notas: {x}", "Couldn't delete the notes: {x}"))?; }
     }
     for x in ["novo", "antigo"] { let _ = std::fs::remove_file(eu.with_extension(x)); }
     passo(v, 0.8, "Tirando o programa");
@@ -204,7 +206,7 @@ pub fn remover(l: &Lugares, guardar: bool, v: &Vista) -> std::result::Result<(),
     let tmp = std::env::temp_dir();
     let _ = std::env::set_current_dir(&tmp);
     limpar_removidos();
-    std::fs::rename(&eu, tmp.join(format!("{REMOVIDO}{}.exe", std::process::id()))).map_err(|x| format!("Não deu para tirar o programa: {x}"))?;
+    std::fs::rename(&eu, tmp.join(format!("{REMOVIDO}{}.exe", std::process::id()))).map_err(|x| f!("Não deu para tirar o programa: {x}", "Couldn't remove the program: {x}"))?;
     // Só apaga a pasta se ela ficou vazia.
     let _ = std::fs::remove_dir(&l.pasta);
     unsafe { let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(l.chave.as_str())); }
@@ -233,7 +235,7 @@ mod testes {
         std::fs::create_dir_all(&l.pasta).unwrap();
         std::fs::write(l.pasta.join("prisma.cfg"), "onda=3\ntema=5\n").unwrap();
         let v = Vista::default();
-        instalar(&l, Escolha { formato: 2, tema: 10, inicia: false, menu: true, guardar: true }, &v).unwrap();
+        instalar(&l, Escolha { formato: 2, tema: 10, inicia: false, menu: true, guardar: true, idioma: 0 }, &v).unwrap();
         let eu = std::fs::read(std::env::current_exe().unwrap()).unwrap();
         assert!(std::fs::read(l.exe()).unwrap() == eu);
         assert!(!l.exe().with_extension("novo").exists() && !l.exe().with_extension("antigo").exists());
@@ -242,7 +244,7 @@ mod testes {
         assert!(igual(&alvo(&l.menu).unwrap(), &l.exe()) && !l.inicio.exists());
         assert_eq!(l.instalada().as_deref(), Some(atualizar::ATUAL));
         // Instalar de novo troca o programa e respeita a escolha nova.
-        instalar(&l, Escolha { formato: 1, tema: 0, inicia: true, menu: false, guardar: true }, &v).unwrap();
+        instalar(&l, Escolha { formato: 1, tema: 0, inicia: true, menu: false, guardar: true, idioma: 0 }, &v).unwrap();
         assert!(l.inicio.exists() && !l.menu.exists());
         // Quem não foi instalado ali não remove nada.
         assert!(remover(&l, false, &v).is_err() && l.exe().exists());

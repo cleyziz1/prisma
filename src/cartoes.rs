@@ -135,7 +135,7 @@ impl App {
                 let (f, h) = (self.wd.p.n("expediente", 1080), agora());
                 let falta = f - h.wHour as i64 * 60 - h.wMinute as i64;
                 self.titulo(t, r, "Fim do expediente");
-                t.texto(&if falta > 0 { duracao(falta as u64) } else { "Encerrado".into() }, R::new(r.x, r.y + 28.0, r.w, 48.0), Fonte::Forte, 30.0, Lado::Centro, BRANCO);
+                t.texto(&if falta > 0 { duracao(falta as u64) } else { tr("Encerrado").into() }, R::new(r.x, r.y + 28.0, r.w, 48.0), Fonte::Forte, 30.0, Lado::Centro, BRANCO);
                 self.passo(t, R::new(r.x, r.y + 88.0, r.w, 32.0), "Hora", &format!("{:02}", f / 60), "expediente", 60);
                 self.passo(t, R::new(r.x, r.y + 122.0, r.w, 32.0), "Minuto", &format!("{:02}", f % 60), "expediente", 5);
             }
@@ -159,7 +159,7 @@ impl App {
                 t.arco(p, 46.0, 9.0, 0.0, 1.0, LINHA);
                 if v > 0.01 { t.arco(p, 46.0, 9.0, 0.0, v, c); }
                 t.texto(&n.to_string(), R::new(p.0 - 40.0, p.1 - 24.0, 80.0, 32.0), Fonte::Forte, 26.0, Lado::Centro, BRANCO);
-                t.texto(&format!("de {m} copos"), R::new(p.0 - 40.0, p.1 + 6.0, 80.0, 16.0), Fonte::Normal, 11.0, Lado::Centro, SUAVE);
+                t.texto(&f!("de {m} copos", "of {m} glasses"), R::new(p.0 - 40.0, p.1 + 6.0, 80.0, 16.0), Fonte::Normal, 11.0, Lado::Centro, SUAVE);
                 self.passo(t, R::new(r.x, r.y + 156.0, r.w, 32.0), "Meta por dia", &m.to_string(), "meta_agua", 1);
                 self.par(t, R::new(r.x, r.y + r.h - 36.0, r.w, 36.0), "Bebi um copo", "agua", "Tirar um", "agua_menos");
             }
@@ -218,8 +218,8 @@ impl App {
                 for (i, (letra, livre, total)) in l.iter().take(4).enumerate() {
                     let y = r.y + 36.0 + 42.0 * i as f32;
                     let v = 1.0 - *livre as f32 / (*total).max(1) as f32;
-                    t.texto(&format!("Disco {letra}"), R::new(r.x, y, 120.0, 20.0), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
-                    t.texto(&format!("{} livres de {}", tamanho(*livre as f64), tamanho(*total as f64)), R::new(r.x, y, r.w, 20.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
+                    t.texto(&f!("Disco {letra}", "Disk {letra}"), R::new(r.x, y, 120.0, 20.0), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+                    t.texto(&f!("{} livres de {}", "{} free of {}", tamanho(*livre as f64), tamanho(*total as f64)), R::new(r.x, y, r.w, 20.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
                     t.caixa(R::new(r.x, y + 24.0, r.w, 6.0), 3.0, LEVE);
                     t.caixa(R::new(r.x, y + 24.0, (r.w * v).max(6.0), 6.0), 3.0, if v >= 0.9 { VERMELHO } else { c });
                 }
@@ -238,8 +238,8 @@ impl App {
             Conversor => {
                 self.titulo(t, r, "Conversor");
                 self.campo(t, R::new(r.x, r.y + 34.0, r.w, 40.0), "Valor em reais");
-                let v = self.wd.campo.replace('.', "").replace(',', ".").parse::<f64>().unwrap_or(1.0);
-                t.texto(&format!("R$ {} equivalem a", br(v, 2)), R::new(r.x, r.y + 80.0, r.w, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+                let v = idioma::numero_puro(&self.wd.campo.replace(if ingles() { ' ' } else { '.' }, "")).parse::<f64>().unwrap_or(1.0);
+                t.texto(&f!("R$ {} equivalem a", "R$ {} equals", br(v, 2)), R::new(r.x, r.y + 80.0, r.w, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
                 let btc = self.preco("bitcoin").zip(self.preco("dolar")).map(|(b, d)| b.preco * d.preco);
                 let linhas: Vec<_> = [("Dólar", "US$", "dolar", 2), ("Euro", "€", "euro", 2), ("Libra", "£", "libra", 2), ("Ouro", "g", "ouro", 3)].into_iter()
                     .map(|(n, s, id, k)| (n, self.preco(id).map_or("…".into(), |c| if s == "g" { format!("{} g", br(v / c.preco, k)) } else { format!("{s} {}", br(v / c.preco, k)) })))
@@ -276,6 +276,7 @@ impl App {
                 if n == 0 { t.texto("As últimas contas ficam aqui", R::new(r.x, r.y + 160.0, r.w, 24.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE); }
                 let (w, y) = ((r.w - 18.0) / 4.0, r.y + 234.0);
                 for (i, c) in "C()÷789×456−123+0,%=".chars().enumerate() {
+                    let c = if c == ',' { idioma::decimal() } else { c };
                     let q = R::new(r.x + (w + 6.0) * (i % 4) as f32, y + 47.0 * (i / 4) as f32, w, 41.0);
                     self.faz(t, q, &c.to_string(), c == '=', "calc", c as i32);
                 }
@@ -290,7 +291,7 @@ impl App {
                 for n in 0..10usize {
                     let q = R::new(r.x - 8.0, r.y + 32.0 + 40.0 * n as f32, r.w + 16.0, 38.0);
                     let itens = self.esp.itens(n).to_vec();
-                    let nome = if n == 0 { Some("Última sessão".to_string()) } else { self.esp.v.get(n - 1).map(|e| e.nome.clone()).filter(|x| *x != espacos::nome_padrao(n)) };
+                    let nome = if n == 0 { Some(tr("Última sessão").to_string()) } else { self.esp.v.get(n - 1).map(|e| e.nome.clone()).filter(|x| *x != espacos::nome_padrao(n)) };
                     let cheio = !itens.is_empty();
                     if cheio || n > 0 { self.botao(1, q, 12.0, NENHUMA, LEVE, Acao::Faz(if cheio { "espaco_abre" } else { "espaco_guarda" }, n as i32)); }
                     let b = R::new(q.x + 8.0, q.y + 7.0, 24.0, 24.0);
@@ -322,7 +323,7 @@ impl App {
                 if k == Baixados && self.wd.l.baixando.is_empty() { self.faz(t, R::new(r.x + r.w - 92.0, r.y - 1.0, 92.0, 26.0), "Organizar", false, "org_ver", 0); }
                 if k == Baixados && !self.wd.l.baixando.is_empty() {
                     let v = &self.wd.l.baixando;
-                    t.texto(&format!("baixando {} · {}/s", tamanho(v.iter().map(|x| x.tem as f64).sum()), tamanho(v.iter().map(|x| x.vel).sum())), R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, REALCE);
+                    t.texto(&f!("baixando {} · {}/s", "downloading {} · {}/s", tamanho(v.iter().map(|x| x.tem as f64).sum()), tamanho(v.iter().map(|x| x.vel).sum())), R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, REALCE);
                 }
                 if l.is_empty() { self.aviso(t, r, "Nada por aqui"); }
                 for (i, (nome, _)) in l.iter().enumerate() {
@@ -408,7 +409,7 @@ impl App {
         let p = R::new(r.x, r.y + r.h - 34.0, r.w, 34.0);
         let x = &self.wd.t.pomo;
         let (anda, resta) = (x.anda(), relogio_de(x.resta()));
-        if anda { t.texto(&format!("{resta} de {}", if self.wd.t.pausa { "pausa" } else { "foco" }), R::new(p.x, p.y, 180.0, p.h), Fonte::Forte, 14.0, Lado::Esq, BRANCO); } else {
+        if anda { t.texto(&f!("{resta} de {}", "{resta} of {}", tr(if self.wd.t.pausa { "pausa" } else { "foco" })), R::new(p.x, p.y, 180.0, p.h), Fonte::Forte, 14.0, Lado::Esq, BRANCO); } else {
             let f = self.wd.p.n("foco", 25);
             self.glifo(t, R::new(p.x, p.y + 2.0, 30.0, 30.0), "\u{E738}", BRANCO, "foco", -5);
             t.texto(&format!("{f} min"), R::new(p.x + 30.0, p.y, 64.0, p.h), Fonte::Forte, 13.0, Lado::Centro, BRANCO);
@@ -420,8 +421,8 @@ impl App {
     fn c_agenda(&mut self, t: &Tela, r: R) {
         self.c_calendario(t, R::new(r.x, r.y, r.w, 250.0));
         let dia = Data::de_dias(self.wd.x.dia);
-        let mes = MESES[dia.m as usize - 1];
-        t.texto(&format!("{}, {} de {mes}", SEMANA[dia.semana()], dia.d), R::new(r.x, r.y + 258.0, r.w, 24.0), Fonte::Forte, 13.5, Lado::Esq, BRANCO);
+        let mes = tr(MESES[dia.m as usize - 1]);
+        t.texto(&f!("{}, {} de {mes}", "{0}, {mes} {1}", tr(SEMANA[dia.semana()]), dia.d), R::new(r.x, r.y + 258.0, r.w, 24.0), Fonte::Forte, 13.5, Lado::Esq, BRANCO);
         self.campo(t, R::new(r.x, r.y + 286.0, r.w, 36.0), "Compromisso, com hora se quiser");
         let mut l: Vec<_> = self.wd.p.tarefas().into_iter().enumerate().filter(|(_, x)| x.data == Some(dia)).map(|(i, x)| match x.texto.rsplit_once(" · ") {
             Some((n, h)) => (i, n.to_string(), h.to_string(), x.feita), None => (i, x.texto, String::new(), x.feita) }).collect();
@@ -433,7 +434,7 @@ impl App {
             // Mostra o que foi entendido antes do Enter.
             let h = agora();
             let l = agenda::entender(&campo, dia, Data::hoje(), h.wHour as i32 * 60 + h.wMinute as i32);
-            let s = format!("{} · {}{}{}", l.texto, l.data.quando(), l.min.map_or(String::new(), |_| format!(" às {}", l.hora())), if l.rep > 0 { format!(" · {}", agenda::REPETE[l.rep as usize % 5]) } else { String::new() });
+            let s = format!("{} · {}{}{}", l.texto, l.data.quando(), l.min.map_or(String::new(), |_| f!(" às {}", " at {}", l.hora())), if l.rep > 0 { format!(" · {}", tr(agenda::REPETE[l.rep as usize % 5])) } else { String::new() });
             t.texto(&s, R::new(r.x + 2.0, y - 6.0, r.w - 4.0, 18.0), Fonte::Normal, 11.5, Lado::Esq, REALCE);
             y += 18.0;
         } else if l.is_empty() && lembretes.is_empty() { t.texto("Nada marcado. Ex.: “Dentista 15:00” ou “Aluguel todo dia 5”", R::new(r.x, y, r.w, 40.0), Fonte::Corrido, 12.0, Lado::Esq, SUAVE); }
@@ -444,7 +445,7 @@ impl App {
             let q = R::new(r.x, y, r.w, 32.0);
             t.icone("\u{E8EE}", R::new(q.x, q.y, 20.0, q.h), 12.0, c);
             t.texto(&x.texto, R::new(q.x + 26.0, q.y, q.w - 150.0, q.h), Fonte::Normal, 13.0, Lado::Esq, BRANCO);
-            t.texto(&format!("{} {}", agenda::REPETE[x.rep as usize % 5], if x.min.is_some() { x.hora() } else { String::new() }), R::new(q.x, q.y, q.w - 30.0, q.h), Fonte::Normal, 11.0, Lado::Dir, SUAVE);
+            t.texto(&format!("{} {}", tr(agenda::REPETE[x.rep as usize % 5]), if x.min.is_some() { x.hora() } else { String::new() }), R::new(q.x, q.y, q.w - 30.0, q.h), Fonte::Normal, 11.0, Lado::Dir, SUAVE);
             self.glifo(t, R::new(q.x + q.w - 26.0, q.y + 3.0, 26.0, 26.0), "\u{E711}", SUAVE, "lembrete_x", *i as i32);
             y += 34.0;
         }
@@ -472,7 +473,7 @@ impl App {
         let (cads, pags) = (self.cads(), self.pags());
         self.titulo(t, r, "Cadernos");
         let (a, b) = (R::new(r.x, r.y + 34.0, 160.0, r.h - 34.0), R::new(r.x + 172.0, r.y + 34.0, 160.0, r.h - 34.0));
-        let titulos: Vec<String> = pags.iter().map(|p| p.lines().find(|l| !l.trim().is_empty()).unwrap_or("Página vazia").to_string()).collect();
+        let titulos: Vec<String> = pags.iter().map(|p| p.lines().find(|l| !l.trim().is_empty()).unwrap_or(tr("Página vazia")).to_string()).collect();
         let nomes: Vec<String> = cads.into_iter().map(|c| c.1).collect();
         let (cad, pag, nomeando) = (self.wd.x.cad, self.wd.x.pag, self.wd.x.nomeando);
         let cabem = ((a.h - 42.0) / 36.0) as usize;
@@ -513,12 +514,12 @@ impl App {
         t.soltar();
     }
     fn c_letra(&mut self, t: &Tela, r: R) {
-        let nome = if self.m.ativa { self.m.titulo.clone() } else { "Letra".into() };
+        let nome = if self.m.ativa { self.m.titulo.clone() } else { tr("Letra").into() };
         self.titulo(t, r, &nome);
         let a = R::new(r.x, r.y + 34.0, r.w, r.h - 34.0);
         if self.wd.x.letra.is_empty() {
-            let dica = if self.cfg.op(Op::Letras) == 1 { "" } else { " Ou ligue \"Letra das músicas\" em Configurações, Recursos, para buscar na internet." };
-            t.texto(&format!("Sem letra para esta faixa.\n\nGuarde um arquivo .lrc na pasta Músicas com o nome \"Artista - Título.lrc\".{dica}"), R::new(a.x, a.y + 70.0, a.w, 170.0), Fonte::Corrido, 13.0, Lado::Centro, SUAVE);
+            let dica = if self.cfg.op(Op::Letras) == 1 { "" } else { tr(" Ou ligue \"Letra das músicas\" em Configurações, Recursos, para buscar na internet.") };
+            t.texto(&f!("Sem letra para esta faixa.\n\nGuarde um arquivo .lrc na pasta Músicas com o nome \"Artista - Título.lrc\".{dica}", "No lyrics for this track.\n\nPut an .lrc file in the Music folder named \"Artist - Title.lrc\".{dica}"), R::new(a.x, a.y + 70.0, a.w, 170.0), Fonte::Corrido, 13.0, Lado::Centro, SUAVE);
             return;
         }
         let atual = self.linha_da_letra();
@@ -551,7 +552,7 @@ impl App {
         let hoje = Data::hoje();
         let n = hoje.a * 12 + hoje.m - 1 + self.wd.mes;
         let p = Data { a: n.div_euclid(12), m: n.rem_euclid(12) + 1, d: 1 };
-        let mes = MESES[p.m as usize - 1];
+        let mes = tr(MESES[p.m as usize - 1]);
         self.titulo(t, R::new(r.x, r.y, r.w - 60.0, 24.0), &format!("{}{} {}", mes[..1].to_uppercase(), &mes[1..], p.a));
         self.glifo(t, R::new(r.x + r.w - 58.0, r.y - 3.0, 30.0, 30.0), "\u{E76B}", SUAVE, "mes", -1);
         self.glifo(t, R::new(r.x + r.w - 28.0, r.y - 3.0, 30.0, 30.0), "\u{E76C}", SUAVE, "mes", 1);
@@ -591,7 +592,7 @@ impl App {
             let s = (n - 1) / 7;
             t.caixa(q, 3.0, if i < s { c } else if i == s { AMBAR } else { LINHA });
         }
-        self.tabela(t, R::new(r.x, r.y + 108.0, r.w, 0.0), &[("Dia do ano", format!("{n} de {tot}")), ("Semana", format!("{}ª", d.numero_semana())), ("Para o ano novo", { let f = tot - n + 1; if f == 1 { "1 dia".into() } else { format!("{f} dias") } })]);
+        self.tabela(t, R::new(r.x, r.y + 108.0, r.w, 0.0), &[("Dia do ano", f!("{n} de {tot}", "{n} of {tot}")), ("Semana", if ingles() { d.numero_semana().to_string() } else { format!("{}ª", d.numero_semana()) }), ("Para o ano novo", { let f = tot - n + 1; if f == 1 { tr("1 dia").into() } else { f!("{f} dias", "{f} days") } })]);
     }
     /// O caminho do sol entre o nascer e o pôr, com ele no lugar de agora.
     fn arco_do_sol(&self, t: &Tela, r: R) {
@@ -614,7 +615,7 @@ impl App {
         self.titulo(t, r, "Sol");
         self.arco_do_sol(t, R::new(r.x + 34.0, r.y + 36.0, r.w - 68.0, 78.0));
         match self.wd.l.clima.as_ref().and_then(|c| c.dias.first()).cloned() {
-            Some(d) => self.tabela(t, R::new(r.x, r.y + 122.0, r.w, 0.0), &[("Nascer", hm(d.nasce as i64)), ("Pôr do sol", hm(d.poe as i64)), ("Luz do dia", format!("{} · UV {} ({})", duracao(d.poe.saturating_sub(d.nasce) as u64), d.uv.round(), nome_uv(d.uv)))]),
+            Some(d) => self.tabela(t, R::new(r.x, r.y + 122.0, r.w, 0.0), &[("Nascer", hm(d.nasce as i64)), ("Pôr do sol", hm(d.poe as i64)), ("Luz do dia", format!("{} · UV {} ({})", duracao(d.poe.saturating_sub(d.nasce) as u64), d.uv.round(), tr(nome_uv(d.uv))))]),
             None => self.sem_clima(t, R::new(r.x, r.y + 134.0, r.w, 60.0)),
         }
     }
@@ -628,7 +629,7 @@ impl App {
         let f = lua(d);
         self.titulo(t, r, nome_lua(f));
         desenhar_lua(t, (r.x + r.w / 2.0, r.y + 86.0), 44.0, f as f32);
-        let faltam = |alvo: f64| { let n = ((alvo - f).rem_euclid(1.0) * 29.53).round() as i32; match n { 0 | 30 => "hoje".into(), 1 => "amanhã".into(), n => format!("em {n} dias") } };
+        let faltam = |alvo: f64| { let n = ((alvo - f).rem_euclid(1.0) * 29.53).round() as i32; match n { 0 | 30 => tr("hoje").into(), 1 => tr("amanhã").into(), n => f!("em {n} dias", "in {n} days") } };
         let luz = (1.0 - (f * std::f64::consts::TAU).cos()) / 2.0;
         self.tabela(t, R::new(r.x, r.y + 138.0, r.w, 0.0), &[("Iluminada", format!("{}%", (luz * 100.0).round())), ("Próxima cheia", faltam(0.5)), ("Próxima nova", faltam(1.0))]);
     }
@@ -648,7 +649,7 @@ impl App {
         t.texto(&format!("{}°", c.temp.round()), R::new(r.x + 66.0, r.y + 32.0, 90.0, 54.0), Fonte::Forte, 38.0, Lado::Esq, BRANCO);
         let (tx, ty, tw) = if inteiro { (r.x + 152.0, r.y + 38.0, r.w - 152.0) } else { (r.x, r.y + 92.0, r.w) };
         t.texto(nome, R::new(tx, ty, tw, 20.0), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
-        t.texto(&format!("Sensação de {}°", c.sensacao.round()), R::new(tx, ty + 20.0, tw, 18.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        t.texto(&f!("Sensação de {}°", "Feels like {}°", c.sensacao.round()), R::new(tx, ty + 20.0, tw, 18.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
         let mut y = r.y + 138.0;
         if inteiro {
             y = r.y + 100.0;
@@ -667,14 +668,14 @@ impl App {
         let n = if inteiro { 5 } else { 4 };
         for (i, d) in c.dias.iter().skip(1).take(n).enumerate() {
             let q = R::new(r.x, y + passo * i as f32, r.w, passo);
-            let nome = if i == 0 { "amanhã".to_string() } else { Data::de_iso(&d.data).map_or(String::new(), |x| SEMANA[x.semana()].into()) };
+            let nome = if i == 0 { tr("amanhã").to_string() } else { Data::de_iso(&d.data).map_or(String::new(), |x| tr(SEMANA[x.semana()]).into()) };
             t.texto(&nome, R::new(q.x, q.y, 70.0, q.h), Fonte::Normal, 12.5, Lado::Esq, SUAVE);
             t.texto(ceu(d.codigo, true).0, R::new(q.x + q.w * 0.40, q.y, 28.0, q.h), Fonte::Emoji, 15.0, Lado::Centro, BRANCO);
             t.texto(&format!("{}°", d.max.round()), R::new(q.x, q.y, q.w - 34.0, q.h), Fonte::Forte, 12.5, Lado::Dir, BRANCO);
             t.texto(&format!("{}°", d.min.round()), q, Fonte::Normal, 12.5, Lado::Dir, SUAVE);
         }
         if inteiro {
-            t.texto(&format!("Umidade {}%   Vento {} km/h {}", c.umidade.round(), c.vento.round(), rumo(c.direcao)), R::new(r.x, y + 154.0, r.w, 22.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+            t.texto(&f!("Umidade {}%   Vento {} km/h {}", "Humidity {}%   Wind {} km/h {}", c.umidade.round(), c.vento.round(), tr(rumo(c.direcao))), R::new(r.x, y + 154.0, r.w, 22.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
             t.texto("Dados do Open-Meteo", R::new(r.x, y + 176.0, r.w, 20.0), Fonte::Normal, 11.0, Lado::Esq, SUAVE);
         }
     }
@@ -705,7 +706,7 @@ impl App {
             }
             if self.sobre(1, q) { self.glifo(t, R::new(q.x + q.w - 30.0, q.y + 5.0, 26.0, 26.0), "\u{E711}", SUAVE, tira, *i as i32); }
         }
-        if itens.len() > cabem { t.texto(&format!("e mais {}", itens.len() - cabem), R::new(r.x, r.y + 38.0 * cabem as f32 - 4.0, r.w, 16.0), Fonte::Normal, 11.0, Lado::Esq, SUAVE); }
+        if itens.len() > cabem { t.texto(&f!("e mais {}", "and {} more", itens.len() - cabem), R::new(r.x, r.y + 38.0 * cabem as f32 - 4.0, r.w, 16.0), Fonte::Normal, 11.0, Lado::Esq, SUAVE); }
     }
     fn c_tarefas(&mut self, t: &Tela, r: R) {
         let v = self.wd.p.tarefas();
@@ -762,14 +763,14 @@ impl App {
     fn c_sistema(&mut self, t: &Tela, r: R) {
         let l = self.wd.l.clone();
         self.titulo(t, r, "Sistema");
-        t.texto(&format!("ligado há {}", duracao(unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } / 60_000)), R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
+        t.texto(&f!("ligado há {}", "on for {}", duracao(unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } / 60_000)), R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
         let q = R::new(r.x, r.y + 34.0, r.w, 84.0);
         t.caixa(q, 14.0, CARTAO);
         t.recortar(q.folga(-6.0), 0.0);
         grafico(t, q.folga(-8.0), &l.hist, 1.0, self.matiz("cpu"));
         t.soltar();
         let ram = l.ram.0 as f32 / l.ram.1.max(1) as f32;
-        let linhas = [("Processador", l.cpu, format!("{}%", (l.cpu * 100.0).round()), "cpu"), ("Memória", ram, format!("{} de {}", tamanho(l.ram.0 as f64), tamanho(l.ram.1 as f64)), "ram"),
+        let linhas = [("Processador", l.cpu, format!("{}%", (l.cpu * 100.0).round()), "cpu"), ("Memória", ram, f!("{} de {}", "{} of {}", tamanho(l.ram.0 as f64), tamanho(l.ram.1 as f64)), "ram"),
             ("Placa de vídeo", l.gpu.unwrap_or(0.0), l.gpu.map_or("—".into(), |g| format!("{}%", (g * 100.0).round())), "gpu")];
         for (i, (nome, v, s, id)) in linhas.into_iter().enumerate() {
             let y = r.y + 130.0 + 42.0 * i as f32;
@@ -785,7 +786,7 @@ impl App {
         t.texto("Yahoo Finanças", R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.0, Lado::Dir, SUAVE);
         let acao = self.simbolo_acao().trim_end_matches(".SA").to_string();
         let claro = self.tela.tema_atual().claro;
-        for (i, (id, nome)) in ATIVOS.iter().map(|a| (a.0, a.2.to_string())).chain([("acao", acao)]).enumerate() {
+        for (i, (id, nome)) in ATIVOS.iter().map(|a| (a.0, tr(a.2).to_string())).chain([("acao", acao)]).enumerate() {
             let y = r.y + 32.0 + 41.0 * i as f32;
             t.texto(&nome, R::new(r.x, y, 90.0, 38.0), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
             let Some(c) = self.preco(id) else { t.texto("…", R::new(r.x, y, r.w, 38.0), Fonte::Normal, 13.0, Lado::Dir, SUAVE); continue };
@@ -807,7 +808,7 @@ impl App {
         t.texto(saudacao(h.wHour), R::new(topo.x + 22.0, topo.y + 20.0, 260.0, 36.0), Fonte::Forte, 25.0, Lado::Esq, BRANCO);
         t.texto(&data_longa(), R::new(topo.x + 22.0, topo.y + 56.0, 260.0, 22.0), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
         let n = self.wd.p.tarefas().iter().filter(|t| !t.feita).count();
-        t.texto(&match n { 0 => "Nenhuma tarefa pendente".to_string(), 1 => "1 tarefa pendente".into(), n => format!("{n} tarefas pendentes") }, R::new(topo.x + 22.0, topo.y + 78.0, 260.0, 22.0), Fonte::Normal, 12.5, Lado::Esq, SUAVE);
+        t.texto(&match n { 0 => tr("Nenhuma tarefa pendente").to_string(), 1 => tr("1 tarefa pendente").into(), n => f!("{n} tarefas pendentes", "{n} pending tasks") }, R::new(topo.x + 22.0, topo.y + 78.0, 260.0, 22.0), Fonte::Normal, 12.5, Lado::Esq, SUAVE);
         self.arco_do_sol(t, R::new(topo.x + 360.0, topo.y + 24.0, 330.0, 66.0));
         t.texto(&format!("{:02}:{:02}", h.wHour, h.wMinute), R::new(topo.x + 360.0, topo.y + 94.0, 330.0, 24.0), Fonte::Forte, 15.0, Lado::Centro, BRANCO);
         let e = self.botao(1, R::new(topo.x + topo.w - 46.0, topo.y + 12.0, 34.0, 34.0), 17.0, NENHUMA, cor(0xFFFFFF, 0.12), Acao::Launcher(2));
@@ -851,7 +852,7 @@ impl App {
         if c == Cadernos { self.wd.x.apagar = None; }
         let max = if livre { 4000 } else if matches!(c, Cadernos | Pasta) { 30 } else { 120 };
         if c == Calculadora && ch == '=' { return self.cartao_enter(c); }
-        let vale = |x: char| if c == Conversor { x.is_ascii_digit() || x == ',' } else if c == Calculadora { x.is_ascii_digit() || "+-*/xX×÷−()^%,. raizdepRAIZDEP".contains(x) } else { !x.is_control() || (livre && x == '\n') };
+        let vale = |x: char| if c == Conversor { x.is_ascii_digit() || x == idioma::decimal() } else if c == Calculadora { x.is_ascii_digit() || "+-*/xX×÷−()^%,. raizdepRAIZDEPsqtofSQTOF".contains(x) } else { !x.is_control() || (livre && x == '\n') };
         match ch {
             '\r' if !livre => return self.cartao_enter(c),
             '\r' => self.wd.campo.push('\n'),
@@ -940,8 +941,8 @@ impl App {
             // Sem o tamanho total, um pedaço do anel gira só para mostrar que anda.
             match b.parte() { Some(f) => if f > 0.01 { t.arco(p, 15.0, 4.0, 0.0, f, REALCE) }, None => { let g = self.inicio.elapsed().as_secs_f32() % 2.0 / 2.0; t.arco(p, 15.0, 4.0, g, g + 0.25, REALCE); } }
             t.texto(&b.nome, R::new(q.x + 50.0, q.y + 5.0, q.w - 50.0, 20.0), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
-            let falta = b.falta().map(|s| format!(" · faltam {}", if s < 60 { "menos de 1 min".into() } else { duracao(s / 60) })).unwrap_or_default();
-            let tam = match b.total { Some(x) => format!("{} de {}", tamanho(b.tem as f64), tamanho(x as f64)), None => tamanho(b.tem as f64) };
+            let falta = b.falta().map(|s| f!(" · faltam {}", " · {} left", if s < 60 { tr("menos de 1 min").into() } else { duracao(s / 60) })).unwrap_or_default();
+            let tam = match b.total { Some(x) => f!("{} de {}", "{} of {}", tamanho(b.tem as f64), tamanho(x as f64)), None => tamanho(b.tem as f64) };
             t.texto(&format!("{tam} · {}/s{falta}", tamanho(b.vel)), R::new(q.x + 50.0, q.y + 25.0, q.w - 50.0, 18.0), Fonte::Normal, 11.5, Lado::Esq, SUAVE);
         }
         if v.is_empty() { self.aviso(t, R::new(r.x, r.y + 80.0, r.w, 24.0), "Nada baixando agora"); self.aviso(t, R::new(r.x, r.y + 104.0, r.w, 24.0), "Navegadores e Steam aparecem aqui"); }
@@ -1099,4 +1100,4 @@ impl App {
     }
 }
 
-pub fn data_longa() -> String { let d = Data::hoje(); format!("{}, {} de {}", { let s = SEMANA[d.semana()]; if matches!(d.semana(), 1..=5) { format!("{s}-feira") } else { s.into() } }, d.d, MESES[d.m as usize - 1]) }
+pub fn data_longa() -> String { let d = Data::hoje(); if ingles() { return format!("{}, {} {}", tr(SEMANA[d.semana()]), tr(MESES[d.m as usize - 1]), d.d); } format!("{}, {} de {}", { let s = SEMANA[d.semana()]; if matches!(d.semana(), 1..=5) { format!("{s}-feira") } else { s.into() } }, d.d, MESES[d.m as usize - 1]) }

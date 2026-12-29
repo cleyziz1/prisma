@@ -14,9 +14,9 @@ const SITES: [(&str, &str, &str); 9] = [("!g", "Google", "https://www.google.com
 fn minutos(s: &str, solto: bool) -> Option<i64> {
     let s: String = s.split_whitespace().collect();
     let n = |x: &str| x.parse::<i64>().ok().filter(|_| x.bytes().all(|b| b.is_ascii_digit()));
-    let sem = |x: &str| ["minutos", "minuto", "min", "m"].iter().find_map(|f| x.strip_suffix(f)).map(str::to_string);
+    let sem = |x: &str| ["minutos", "minutes", "minuto", "minute", "min", "m"].iter().find_map(|f| x.strip_suffix(f)).map(str::to_string);
     let v = if let Some((h, m)) = s.split_once('h') {
-        let m = m.strip_prefix("oras").or(m.strip_prefix("ora")).unwrap_or(m);
+        let m = ["oras", "ours", "ora", "our"].iter().find_map(|f| m.strip_prefix(f)).unwrap_or(m);
         n(h)?.checked_mul(60)? + if m.is_empty() { 0 } else { n(&sem(m).unwrap_or(m.into()))?.min(59) }
     } else if let Some(m) = sem(&s) { n(&m)? } else if solto { n(&s)? } else { return None };
     (1..=600).contains(&v).then_some(v)
@@ -29,19 +29,21 @@ pub fn entender(s: &str) -> Option<(String, Pedido)> {
         let (sigla, resto) = s.split_once(' ')?;
         let (_, nome, url) = SITES.iter().find(|x| x.0.eq_ignore_ascii_case(sigla))?;
         let resto = resto.trim();
-        return (!resto.is_empty()).then(|| (format!("Pesquisar \"{resto}\" no {nome}"), Pedido::Endereco(format!("{url}{}", pesquisa::endereco(resto)))));
+        // A Wikipédia e o tradutor seguem o idioma do Prisma.
+        let url = if ingles() { url.replace("//pt.wiki", "//en.wiki").replace("&tl=pt", "&tl=en") } else { url.to_string() };
+        return (!resto.is_empty()).then(|| (f!("Pesquisar \"{resto}\" no {nome}", "Search {nome} for \"{resto}\""), Pedido::Endereco(format!("{url}{}", pesquisa::endereco(resto)))));
     }
-    if let Some(p) = [":", "porta ", "localhost:"].iter().find_map(|p| q.strip_prefix(p)) {
+    if let Some(p) = [":", "porta ", "port ", "localhost:"].iter().find_map(|p| q.strip_prefix(p)) {
         let p: u16 = p.trim().parse().ok().filter(|p| *p > 0)?;
-        return Some((format!("Abrir localhost:{p} no navegador"), Pedido::Endereco(format!("http://localhost:{p}"))));
+        return Some((f!("Abrir localhost:{p} no navegador", "Open localhost:{p} in the browser"), Pedido::Endereco(format!("http://localhost:{p}"))));
     }
-    if q == "foco" { return Some(("Começar 25 min de foco".into(), Pedido::Foco(25))); }
-    if let Some(m) = q.strip_prefix("foco ").and_then(|x| minutos(x, true)) && m <= 180 { return Some((format!("Começar {m} min de foco"), Pedido::Foco(m))); }
-    if let Some(m) = q.strip_prefix("timer ").map_or_else(|| minutos(&q, false), |x| minutos(x, true)) { return Some((format!("Timer de {}", widgets::duracao(m as u64)), Pedido::Timer(m))); }
-    for p in ["tarefa ", "lembrar de ", "lembrar "] {
+    if q == "foco" || (ingles() && q == "focus") { return Some((tr("Começar 25 min de foco").into(), Pedido::Foco(25))); }
+    if let Some(m) = q.strip_prefix("foco ").or(q.strip_prefix("focus ")).and_then(|x| minutos(x, true)) && m <= 180 { return Some((f!("Começar {m} min de foco", "Start {m} min of focus"), Pedido::Foco(m))); }
+    if let Some(m) = q.strip_prefix("timer ").map_or_else(|| minutos(&q, false), |x| minutos(x, true)) { return Some((f!("Timer de {}", "{} timer", widgets::duracao(m as u64)), Pedido::Timer(m))); }
+    for p in ["tarefa ", "lembrar de ", "lembrar ", "remind me to ", "remember to ", "todo "] {
         if let (Some(a), Some(x)) = (s.get(..p.len()), s.get(p.len()..)) && a.eq_ignore_ascii_case(p) && !x.trim().is_empty() {
             let t = pessoal::nova_tarefa(x);
-            return Some((format!("Anotar: {}{}", t.texto, t.data.map(|d| format!(" ({})", d.quando())).unwrap_or_default()), Pedido::Tarefa(x.trim().into())));
+            return Some((f!("Anotar: {}{}", "Note: {}{}", t.texto, t.data.map(|d| format!(" ({})", d.quando())).unwrap_or_default()), Pedido::Tarefa(x.trim().into())));
         }
     }
     None
@@ -53,8 +55,8 @@ impl App {
         let min = |m: i64| Duration::from_secs(60 * m as u64);
         match p {
             Pedido::Endereco(u) => sistema::abrir(&u),
-            Pedido::Timer(m) => { self.wd.p.por("timer", m); self.wd.t.timer.preparar(min(m)); self.wd.t.timer.alternar(); self.recado_curto("\u{E916}", &format!("Timer de {}", widgets::duracao(m as u64))); }
-            Pedido::Foco(m) => { self.wd.p.por("foco", m); self.wd.t.pausa = false; self.wd.t.pomo.preparar(min(m)); self.wd.t.pomo.alternar(); self.recado_curto("\u{E7BE}", &format!("{m} min de foco")); }
+            Pedido::Timer(m) => { self.wd.p.por("timer", m); self.wd.t.timer.preparar(min(m)); self.wd.t.timer.alternar(); self.recado_curto("\u{E916}", &f!("Timer de {}", "{} timer", widgets::duracao(m as u64))); }
+            Pedido::Foco(m) => { self.wd.p.por("foco", m); self.wd.t.pausa = false; self.wd.t.pomo.preparar(min(m)); self.wd.t.pomo.alternar(); self.recado_curto("\u{E7BE}", &f!("{m} min de foco", "{m} min of focus")); }
             Pedido::Tarefa(s) => { let mut v = self.wd.p.tarefas(); v.push(pessoal::nova_tarefa(&s)); self.wd.p.por_tarefas(&v); self.recado_curto("\u{E73A}", "Tarefa anotada"); }
         }
         self.conferir_widgets();
@@ -76,7 +78,7 @@ impl App {
         if !self.distrai(&g.chave) || unsafe { IsIconic(self.foco).as_bool() || GetForegroundWindow() != self.foco } { return; }
         let nome = g.nome.clone();
         unsafe { let _ = ShowWindowAsync(self.foco, SW_MINIMIZE); }
-        self.perguntar(widgets::Pergunta::nova("\u{E7BE}", format!("{nome} espera o foco"), 8, &[("Ok", Acao::Responder(0)), ("Liberar 5 min", Acao::Faz("foco_libera", 5))]));
+        self.perguntar(widgets::Pergunta::nova("\u{E7BE}", f!("{nome} espera o foco", "{nome} waits for focus to end"), 8, &[("Ok", Acao::Responder(0)), ("Liberar 5 min", Acao::Faz("foco_libera", 5))]));
     }
 }
 
@@ -92,5 +94,10 @@ mod testes {
         assert_eq!(p(":3000"), Some(Pedido::Endereco("http://localhost:3000".into())));
         assert_eq!(p("!yt pão & café"), Some(Pedido::Endereco("https://www.youtube.com/results?search_query=p%C3%A3o%20%26%20caf%C3%A9".into())));
         assert_eq!(p("Tarefa Pagar luz 05/01"), Some(Pedido::Tarefa("Pagar luz 05/01".into())));
+        let _en = idioma::EmIngles::novo();
+        for (s, m) in [("20 minutes", 20), ("2 hours", 120), ("1 hour", 60), ("timer 7", 7)] { assert_eq!(p(s), Some(Pedido::Timer(m)), "{s}"); }
+        assert_eq!((p("focus"), p("Focus 50"), p("port 3000")), (Some(Pedido::Foco(25)), Some(Pedido::Foco(50)), Some(Pedido::Endereco("http://localhost:3000".into()))));
+        assert_eq!(p("Remind me to call Ana tomorrow"), Some(Pedido::Tarefa("call Ana tomorrow".into())));
+        assert_eq!(p("!w rust"), Some(Pedido::Endereco("https://en.wikipedia.org/w/index.php?search=rust".into())));
     }
 }

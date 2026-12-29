@@ -1,5 +1,7 @@
 //! Prisma: barra em cápsulas, cartão de música, painel rápido e janelas lado a lado.
 #![windows_subsystem = "windows"]
+#[macro_use]
+mod idioma;
 mod agenda;
 mod animacao;
 mod atualizar;
@@ -66,6 +68,7 @@ mod widgets;
 use nitidez::Icone;
 use config::{Config, Op};
 use desenho::*;
+use idioma::{ingles, tr};
 use ilha::{Aviso, Ilha};
 use lancador::Lancador;
 use medir::medir;
@@ -306,7 +309,7 @@ impl App {
         let l_navisos = if n_avisos > 0 { t.medir(&n_avisos.to_string(), Fonte::Forte, 12.5, 60.0).0 } else { 0.0 };
         let w_avi = self.suave("avisos".into(), if n_avisos > 0 { 16.0 + 24.0 + 15.0 * pilha.len().saturating_sub(1) as f32 + if compacta { 0.0 } else { 9.0 + l_navisos } } else { 0.0 });
         let parte_nova = atualizar::PARTE.load(Ordering::Relaxed);
-        let rotulo = self.nova.as_ref().map(|n| if parte_nova < 0 { format!("Instalar {}", n.0.versao) } else { format!("{}%", parte_nova.min(100)) });
+        let rotulo = self.nova.as_ref().map(|n| if parte_nova < 0 { f!("Instalar {}", "Install {}", n.0.versao) } else { format!("{}%", parte_nova.min(100)) });
         let l_rot = if compacta { 0.0 } else { rotulo.as_ref().map_or(0.0, |s| t.medir(s, Fonte::Forte, 12.5, 130.0).0 + 6.0) };
         let w_nova = self.suave("versao".into(), if rotulo.is_some() { 38.0 + l_rot + if compacta { 0.0 } else { 4.0 } } else { 0.0 });
         let total = w_apps + [(w_nova, w_nova > 1.0), (w_mus, w_mus > 1.0), (w_bai, w_bai > 1.0), (w_avi, w_avi > 1.0), (w_est, ver_estado), (w_rel, ver_relogio)].iter().map(|(w, v)| if *v { w + VAO } else { 0.0 }).sum::<f32>();
@@ -911,8 +914,8 @@ impl App {
         t.texto(&format!("{}", (nivel * 100.0).round()), R::new(v.x + v.w - 42.0, v.y, 30.0, v.h), Fonte::Forte, 12.5, Lado::Dir, SUAVE);
 
         let rede = if self.rede.load(Ordering::Relaxed) { "Conectado" } else { "Sem internet" };
-        let bat = self.bat.map(|(p, tomada)| format!("{p}%{}", if tomada { ", na tomada" } else { "" }));
-        let mut linhas = vec![("\u{E701}", "Rede", rede.to_string(), "ms-settings:network-status"), ("\u{E702}", "Bluetooth", String::new(), "ms-settings:bluetooth"),
+        let bat = self.bat.map(|(p, tomada)| format!("{p}%{}", if tomada { tr(", na tomada") } else { "" }));
+        let mut linhas = vec![("\u{E701}", "Rede", tr(rede).to_string(), "ms-settings:network-status"), ("\u{E702}", "Bluetooth", String::new(), "ms-settings:bluetooth"),
             ("\u{E7F5}", "Som e chamada", String::new(), ""), ("\u{E706}", "Tela e brilho", String::new(), "ms-settings:display")];
         if let Some(b) = bat { linhas.push(("\u{E83F}", "Bateria", b, "ms-settings:powersleep")); }
         let l = R::new(c.x + 14.0, c.y + 102.0, c.w - 28.0, 8.0 + 40.0 * linhas.len() as f32);
@@ -1042,7 +1045,7 @@ impl App {
         }
         for (h, p) in abertas {
             let i = self.grupos.iter().position(|g| g.chave == p.chave).unwrap_or_else(|| {
-                let nome = if p.chave == central::CHAVE { "Personalizar".into() } else { std::path::Path::new(&p.exe).file_stem().unwrap_or_default().to_string_lossy().into_owned() };
+                let nome = if p.chave == central::CHAVE { tr("Personalizar").into() } else { std::path::Path::new(&p.exe).file_stem().unwrap_or_default().to_string_lossy().into_owned() };
                 let abrir = if p.pacote { format!(r"shell:AppsFolder\{}", p.chave) } else { p.exe.clone() };
                 self.grupos.push(Grupo { chave: p.chave.clone(), abrir, nome, ..Default::default() });
                 self.grupos.len() - 1
@@ -1074,7 +1077,7 @@ impl App {
         self.conferir_versao();
         // Alguns segundos depois de abrir, oferece voltar ao ponto em que você parou.
         if self.livre && self.inicio.elapsed() > Duration::from_secs(5) && self.wd.pergunta.is_none() && self.cfg.op(Op::Retomar) == 1 && self.esp.perguntar(&mut self.wd.p) {
-            self.perguntar(widgets::Pergunta::nova("\u{E777}", "Continuar de onde parou?".into(), 120, &[("Sim", Acao::Responder(1)), ("Não", Acao::Responder(0))]));
+            self.perguntar(widgets::Pergunta::nova("\u{E777}", tr("Continuar de onde parou?").into(), 120, &[("Sim", Acao::Responder(1)), ("Não", Acao::Responder(0))]));
         }
         if mostrar != self.visivel {
             self.visivel = mostrar;
@@ -1109,7 +1112,7 @@ impl App {
     }
 
     fn menu_geral(&mut self, x: f32) {
-        let i = |icone, nome: &str, atalho: &'static str, acao| Item { icone, nome: nome.into(), atalho: atalho.into(), acao };
+        let i = |icone, nome: &str, atalho: &'static str, acao| Item { icone, nome: tr(nome).into(), atalho: atalho.into(), acao };
         self.abrir_painel(Tipo::Menu(vec![
             i("\u{F5EF}", "Organizar janelas", "Ctrl+Alt+T", Acao::Organizar),
             i("\u{E737}", "Espaços", "Win+Alt+1…9", Acao::Widget("espacos")),
@@ -1247,7 +1250,10 @@ impl App {
             }
             Acao::TemaWindows(claro) => if sistema::windows_claro() != claro { sistema::tema_windows(claro); self.aplicar_tema(); },
             Acao::Padroes => {
+                // O idioma não é aparência nem comportamento: fica como está.
+                let idioma = self.cfg.op(Op::Idioma);
                 self.cfg = Config::default();
+                self.cfg.mudar(Op::Idioma, idioma);
                 self.aplicar_ajuste(2);
                 self.aplicar_opcoes();
             }
@@ -1460,7 +1466,7 @@ impl App {
                 n => self.trocar(n),
             },
             WM_COMANDO => match COMANDOS.get(wp.0) {
-                Some(&"copiou") => { let s = widgets::colado().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" "); self.recado("\u{E8C8}", &format!("Copiado: {s}"), false); }
+                Some(&"copiou") => { let s = widgets::colado().unwrap_or_default().split_whitespace().collect::<Vec<_>>().join(" "); self.recado("\u{E8C8}", &f!("Copiado: {s}", "Copied: {s}"), false); }
                 Some(&"sem-texto") => self.recado_curto("\u{E783}", "Nenhum texto encontrado"),
                 Some(&"menu") => self.menu_geral(self.meio_barra()),
                 Some(c) => {
@@ -1514,25 +1520,25 @@ impl App {
                 Some(Acao::App(i)) if !self.grupos[i].membros.is_empty() => self.menu_da_pasta(i),
                 Some(Acao::App(i)) => {
                     let g = &self.grupos[i];
-                    let mut v = vec![Item { icone: "\u{E8A7}", nome: format!("Abrir {}", g.nome), atalho: "".into(), acao: Acao::Abrir(g.abrir.clone()) }];
+                    let mut v = vec![Item { icone: "\u{E8A7}", nome: f!("Abrir {}", "Open {}", g.nome), atalho: "".into(), acao: Acao::Abrir(g.abrir.clone()) }];
                     for (nome, caminho) in fontes::recentes_do(&g.chave) {
                         let nome = if nome.chars().count() > 30 { format!("{}…", nome.chars().take(29).collect::<String>()) } else { nome };
                         v.push(Item { icone: "\u{E81C}", nome, atalho: "".into(), acao: Acao::Abrir(caminho) });
                     }
                     // Atalho ou programa comum; os da Store não têm um arquivo para mostrar nem abrem como administrador.
                     if std::path::Path::new(&g.abrir).is_file() {
-                        v.push(Item { icone: "\u{E7EF}", nome: "Executar como administrador".into(), atalho: "".into(), acao: Acao::Admin(g.abrir.clone()) });
-                        v.push(Item { icone: "\u{E838}", nome: "Abrir o local do arquivo".into(), atalho: "".into(), acao: Acao::Mostrar(g.abrir.clone()) });
+                        v.push(Item { icone: "\u{E7EF}", nome: tr("Executar como administrador").into(), atalho: "".into(), acao: Acao::Admin(g.abrir.clone()) });
+                        v.push(Item { icone: "\u{E838}", nome: tr("Abrir o local do arquivo").into(), atalho: "".into(), acao: Acao::Mostrar(g.abrir.clone()) });
                     }
                     if g.chave != central::CHAVE {
-                        v.push(Item { icone: "\u{F168}", nome: "Colocar em um grupo".into(), atalho: "".into(), acao: Acao::Faz("pasta_escolhe", i as i32) });
-                        v.push(Item { icone: if self.distrai(&g.chave) { "\u{E73E}" } else { "\u{E7BE}" }, nome: "Esperar durante o foco".into(), atalho: "".into(), acao: Acao::Faz("foco_marca", i as i32) });
+                        v.push(Item { icone: "\u{F168}", nome: tr("Colocar em um grupo").into(), atalho: "".into(), acao: Acao::Faz("pasta_escolhe", i as i32) });
+                        v.push(Item { icone: if self.distrai(&g.chave) { "\u{E73E}" } else { "\u{E7BE}" }, nome: tr("Esperar durante o foco").into(), atalho: "".into(), acao: Acao::Faz("foco_marca", i as i32) });
                     }
                     if !g.janelas.is_empty() {
-                        if g.janelas.len() > 1 { v.push(Item { icone: "\u{E7C4}", nome: "Ver as janelas".into(), atalho: "".into(), acao: Acao::App(i) }); }
-                        v.push(Item { icone: "\u{E921}", nome: "Minimizar".into(), atalho: "".into(), acao: Acao::MinimizarJanelas(g.chave.clone()) });
+                        if g.janelas.len() > 1 { v.push(Item { icone: "\u{E7C4}", nome: tr("Ver as janelas").into(), atalho: "".into(), acao: Acao::App(i) }); }
+                        v.push(Item { icone: "\u{E921}", nome: tr("Minimizar").into(), atalho: "".into(), acao: Acao::MinimizarJanelas(g.chave.clone()) });
                         let nome = if g.janelas.len() > 1 { "Fechar todas as janelas" } else { "Fechar janela" };
-                        v.push(Item { icone: "\u{E711}", nome: nome.into(), atalho: "".into(), acao: Acao::FecharJanelas(g.chave.clone()) });
+                        v.push(Item { icone: "\u{E711}", nome: tr(nome).into(), atalho: "".into(), acao: Acao::FecharJanelas(g.chave.clone()) });
                     }
                     let c = self.centro(&Acao::App(i));
                     self.abrir_painel(Tipo::Menu(v), c);
@@ -1648,6 +1654,7 @@ impl App {
 fn relogio() -> (String, String) {
     let t = unsafe { GetLocalTime() };
     let dia = ["dom.", "seg.", "ter.", "qua.", "qui.", "sex.", "sáb."][t.wDayOfWeek as usize % 7];
+    let dia = tr(dia);
     (format!("{:02}:{:02}", t.wHour, t.wMinute), format!("{dia} {}", t.wDay))
 }
 

@@ -89,7 +89,7 @@ impl App {
                 animacao::miniatura(mini, RECT { left: (m.x * e) as i32, top: (m.y * e) as i32, right: ((m.x + m.w) * e) as i32, bottom: ((m.y + m.h) * e) as i32 }, 1.0);
             }
         }
-        if n > k { t.texto(&format!("e mais {}", n - k), R::new(c.x, c.y + c.h - 30.0, c.w, 22.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE); }
+        if n > k { t.texto(&f!("e mais {}", "and {} more", n - k), R::new(c.x, c.y + c.h - 30.0, c.w, 22.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE); }
     }
 }
 

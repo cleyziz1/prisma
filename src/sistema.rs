@@ -1,5 +1,6 @@
 //! Conversa com o Windows: janelas, ícones, barra original, volume, bateria e rede.
 use crate::desenho::Imagem;
+use crate::idioma::tr;
 use std::collections::HashMap;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -292,7 +293,7 @@ pub fn fixados() -> Vec<Fixado> {
             alvo = format!(r"{}\explorer.exe", std::env::var("WINDIR").unwrap_or_default());
         }
         if !std::path::Path::new(&alvo).exists() { alvo = lnk.to_string_lossy().into_owned(); }
-        let nome = if nome == "File Explorer" { "Explorador de Arquivos".into() } else { nome };
+        let nome = if nome == "File Explorer" { tr("Explorador de Arquivos").into() } else { nome };
         v.push(Fixado { chave: alvo.to_lowercase(), alvo, nome });
     }
     v

@@ -1,6 +1,7 @@
 //! De onde vêm os números dos widgets: o próprio Windows e alguns serviços públicos, sem cadastro.
 //! Só é lido o que algum widget visível pediu, sempre fora da linha de execução do desenho.
 use crate::baixando::{Baixa, Vigia};
+use crate::idioma::ingles;
 use crate::sistema;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -431,7 +432,7 @@ pub fn e_json(s: &str) -> bool { let mut l = Leitor { b: s.as_bytes(), i: 0 }; l
 pub fn codificar(s: &str) -> String { s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect() }
 
 fn cidade(nome: &str) -> Option<(String, f64, f64)> {
-    let j = json(&format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language=pt&format=json", codificar(nome.trim())))?;
+    let j = json(&format!("https://geocoding-api.open-meteo.com/v1/search?name={}&count=1&language={}&format=json", codificar(nome.trim()), if ingles() { "en" } else { "pt" }))?;
     let c = j.em("results").item(0);
     Some((c.em("name").txt()?, c.em("latitude").num()?, c.em("longitude").num()?))
 }

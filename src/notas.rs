@@ -21,7 +21,7 @@ fn nome_de_arquivo(s: &str) -> String {
     let n = n.split_whitespace().collect::<Vec<_>>().join(" ").trim_matches(['.', ' ']).to_string();
     let base = n.split('.').next().unwrap_or("").to_uppercase();
     let proibido = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL") || (base.len() == 4 && (base.starts_with("COM") || base.starts_with("LPT")));
-    if n.is_empty() { "Nota".into() } else if proibido { format!("{n}_") } else { n }
+    if n.is_empty() { tr("Nota").into() } else if proibido { format!("{n}_") } else { n }
 }
 fn livre(pasta: &std::path::Path, titulo: &str, atual: Option<&PathBuf>) -> PathBuf {
     let n = nome_de_arquivo(titulo);
@@ -174,7 +174,7 @@ impl App {
             let sel = i == self.nt.cad;
             self.botao(1, q, 11.0, if sel { cor(0xFFFFFF, 0.13) } else { cor(0, 0.0) }, cor(0xFFFFFF, 0.08), Acao::Faz("caderno", i as i32));
             t.icone("\u{E8D2}", R::new(q.x + 6.0, q.y, 24.0, q.h), 13.0, if sel { REALCE } else { SUAVE });
-            t.texto(&n, R::new(q.x + 36.0, q.y, q.w - 42.0, q.h), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
+            t.texto(if n == "Geral" { tr("Geral") } else { &n }, R::new(q.x + 36.0, q.y, q.w - 42.0, q.h), Fonte::Forte, 12.5, Lado::Esq, BRANCO);
             y += 37.0;
         }
         t.caixa(R::new(r.x + lc + 10.0, r.y, 1.0, r.h), 0.0, LINHA);
@@ -201,7 +201,7 @@ impl App {
                 t.caixa(R::new(q.x + 12.0, q.y + 36.0, w, 4.0), 2.0, cor(0xFFFFFF, 0.16));
                 let p = i.feitas.0 as f32 / i.feitas.1 as f32;
                 if p > 0.0 { t.caixa(R::new(q.x + 12.0, q.y + 36.0, (w * p).max(4.0), 4.0), 2.0, REALCE); }
-                t.texto(&format!("{} de {}", i.feitas.0, i.feitas.1), R::new(q.x + 80.0, q.y + 28.0, 120.0, 20.0), Fonte::Normal, 11.0, Lado::Esq, SUAVE);
+                t.texto(&f!("{} de {}", "{} of {}", i.feitas.0, i.feitas.1), R::new(q.x + 80.0, q.y + 28.0, 120.0, 20.0), Fonte::Normal, 11.0, Lado::Esq, SUAVE);
             } else { t.texto(if i.trecho.is_empty() { "Sem mais texto" } else { &i.trecho }, R::new(q.x + 12.0, q.y + 28.0, q.w - 24.0, 18.0), Fonte::Normal, 11.5, Lado::Esq, SUAVE); }
         }
         if v.is_empty() { self.aviso(t, R::new(x, r.y + 120.0, ll, 24.0), if f.is_empty() { "Caderno vazio" } else { "Nada encontrado" }); }
@@ -253,7 +253,7 @@ impl App {
             "nota_abre" => if let Some(i) = self.nt.lista.get(k) { let a = i.arq.clone(); if self.nt.aberta.as_ref() != Some(&a) { self.nt.abrir(a); } self.nt.foco = Foco::Texto; },
             "nota_item" => { self.nt.item(); self.nt.foco = Foco::Texto; }
             "nota_copia" => { let ok = widgets::copiar(&self.nt.string().replace('\n', "\r\n")); self.recado("\u{E8C8}", if ok { "Nota copiada" } else { "Não deu para copiar" }, false); }
-            "nota_lembra" => { let s = info(PathBuf::new(), self.nt.string()).titulo; let x = self.painel.as_ref().map_or(0.0, |p| p.centro); self.nt.guardar(true); self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Agenda), x); self.wd.campo = format!("{s} amanhã "); }
+            "nota_lembra" => { let s = info(PathBuf::new(), self.nt.string()).titulo; let x = self.painel.as_ref().map_or(0.0, |p| p.centro); self.nt.guardar(true); self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Agenda), x); self.wd.campo = f!("{s} amanhã ", "{s} tomorrow "); }
             "nota_apaga" => {
                 if self.nt.apagar.is_none_or(|t| t.elapsed() > Duration::from_secs(4)) { self.nt.apagar = Some(Instant::now()); return; }
                 self.nt.guardar(false);

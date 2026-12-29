@@ -1,4 +1,5 @@
 //! Contas escritas do jeito comum: "12,5 x 3", "(2+3)^2", "200 + 10%", "15% de 80".
+use crate::idioma::ingles;
 
 struct Leitor<'a> { s: &'a [char], i: usize }
 impl Leitor<'_> {
@@ -40,6 +41,13 @@ impl Leitor<'_> {
 
 /// "1.234,5" e "1.000" usam ponto de milhar; "1.5" e "0.125" usam ponto decimal.
 fn numero(s: &str) -> Option<f64> {
+    if ingles() {
+        // Em inglês é o contrário: "1,234.5" e "1,000" são milhares. Uma vírgula fora do lugar ainda vale como decimal.
+        let (i, d) = s.split_once('.').map_or((s, None), |(i, d)| (i, Some(d)));
+        let mut g = i.split(',');
+        let certo = g.next().is_some_and(|x| (1..=3).contains(&x.len())) && g.all(|x| x.len() == 3);
+        return if !s.contains(',') { s.parse().ok() } else if certo { format!("{}.{}", i.replace(',', ""), d.unwrap_or("0")).parse().ok() } else if d.is_none() { s.replace(',', ".").parse().ok() } else { None };
+    }
     if s.contains(',') { return s.replace('.', "").replace(',', ".").parse().ok(); }
     let mut p = s.split('.');
     let inicio = p.next()?;
@@ -50,7 +58,7 @@ fn numero(s: &str) -> Option<f64> {
 
 /// O resultado, se o texto for mesmo uma conta.
 pub fn conta(s: &str) -> Option<f64> {
-    let s: Vec<char> = s.to_lowercase().replace("raiz de", "raiz").replace(" de ", "*").chars().filter(|c| !c.is_whitespace()).map(|c| match c { 'x' | '×' => '*', '÷' | ':' => '/', '−' => '-', c => c }).collect();
+    let s: Vec<char> = s.to_lowercase().replace("raiz de", "raiz").replace("square root of", "raiz").replace("root of", "raiz").replace("sqrt of", "raiz").replace("sqrt", "raiz").replace(" de ", "*").replace(" of ", "*").chars().filter(|c| !c.is_whitespace()).map(|c| match c { 'x' | '×' => '*', '÷' | ':' => '/', '−' => '-', c => c }).collect();
     if s.len() > 120 || !(s.iter().skip(1).any(|c| "+-*/^%".contains(*c)) || s.starts_with(&['r', 'a', 'i', 'z'])) { return None; }
     let mut l = Leitor { s: &s, i: 0 };
     let v = l.soma()?;
@@ -59,10 +67,10 @@ pub fn conta(s: &str) -> Option<f64> {
 
 /// Número pronto para ler ou colar: vírgula decimal e sem zeros sobrando.
 pub fn escrever(v: f64) -> String {
-    if v != 0.0 && !(1e-8..1e15).contains(&v.abs()) { return format!("{v:e}").replace('.', ","); }
+    if v != 0.0 && !(1e-8..1e15).contains(&v.abs()) { return format!("{v:e}").replace('.', if ingles() { "." } else { "," }); }
     let s = format!("{v:.8}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s == "-0" { "0".into() } else { s.replace('.', ",") }
+    if s == "-0" { "0".into() } else { s.replace('.', if ingles() { "." } else { "," }) }
 }
 
 #[cfg(test)]

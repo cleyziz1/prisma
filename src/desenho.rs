@@ -11,6 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, Result, w};
 use crate::temas::{Paleta, TINTA, paleta};
 use crate::vidro::Vidro;
+use crate::idioma::tr;
 use windows_numerics::{Matrix3x2, Vector2};
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -220,6 +221,7 @@ impl Tela {
     }
 
     pub fn texto(&self, s: &str, r: R, f: Fonte, tam: f32, lado: Lado, c: Cor) {
+        let s = tr(s);
         let u: Vec<u16> = s.encode_utf16().collect();
         let modo = if f == Fonte::Emoji { D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT } else { D2D1_DRAW_TEXT_OPTIONS_CLIP };
         unsafe {
@@ -257,6 +259,7 @@ impl Tela {
 
     /// Largura e altura que o texto ocupa dentro de `max`.
     pub fn medir(&self, s: &str, f: Fonte, tam: f32, max: f32) -> (f32, f32) {
+        let s = tr(s);
         let u: Vec<u16> = s.encode_utf16().collect();
         unsafe {
             let mut m = DWRITE_TEXT_METRICS::default();
@@ -269,6 +272,7 @@ impl Tela {
 
     /// Altura de um texto de várias linhas.
     pub fn medir_bloco(&self, s: &str, tam: f32, w: f32) -> f32 {
+        let s = tr(s);
         let u: Vec<u16> = s.encode_utf16().collect();
         unsafe {
             let mut m = DWRITE_TEXT_METRICS::default();
@@ -374,6 +378,7 @@ impl Tela {
         if let (Some(g), Some(c)) = (self.caminho(p, true), self.faixa(a, b, paradas)) { unsafe { let _ = self.rt.FillGeometry(&g, &c, None); } }
     }
     pub fn texto_faixa(&self, s: &str, r: R, f: Fonte, tam: f32, lado: Lado, paradas: &[(f32, Cor)]) {
+        let s = tr(s);
         let u: Vec<u16> = s.encode_utf16().collect();
         if let Some(p) = self.faixa((r.x, r.y), (r.x + r.w, r.y), paradas) { unsafe { let _ = self.rt.DrawText(&u, &self.formato(f, tam, lado), &r.d2d(), &p, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL); } }
     }

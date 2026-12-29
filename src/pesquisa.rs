@@ -48,7 +48,7 @@ impl App {
         }
         let mut n = 0;
         let mut v: Vec<_> = self.procurar().0.into_iter().filter(|a| { n += (a.que == Que::App) as usize; a.que != Que::App || n <= 8 }).collect();
-        v.push(Achado { que: Que::Web, nome: format!("Pesquisar \"{q}\" na internet"), caminho: format!("https://www.google.com/search?q={}", endereco(&q)), chave: None });
+        v.push(Achado { que: Que::Web, nome: f!("Pesquisar \"{q}\" na internet", "Search the web for \"{q}\""), caminho: format!("https://www.google.com/search?q={}", endereco(&q)), chave: None });
         self.lanc.itens = v;
     }
 
@@ -156,7 +156,7 @@ impl App {
             let executa = a.que == Que::Arquivo && busca::executa(&a.caminho);
             let pasta = (a.que == Que::Arquivo).then(|| std::path::Path::new(&a.caminho).parent()).flatten();
             t.texto(match a.que { Que::Web => "Abre no seu navegador", Que::App => "Aplicativo", Que::Ajuste => "Ajuste do Windows", Que::Pedido => "Enter faz na hora", Que::Conta => "Conta", Que::Fechar => "Cada janela ainda pode pedir para salvar", Que::Arquivo if executa => "Programa ou atalho", Que::Arquivo => "Arquivo ou pasta" }, R::new(d.x + 14.0, d.y + 148.0, d.w - 28.0, 20.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE);
-            if let Some(n) = pasta.and_then(|p| p.file_name()) { t.texto(&format!("em {}", n.to_string_lossy()), R::new(d.x + 14.0, d.y + 168.0, d.w - 28.0, 20.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE); }
+            if let Some(n) = pasta.and_then(|p| p.file_name()) { t.texto(&f!("em {}", "in {}", n.to_string_lossy()), R::new(d.x + 14.0, d.y + 168.0, d.w - 28.0, 20.0), Fonte::Normal, 12.0, Lado::Centro, SUAVE); }
             let r = R::new(d.x + 14.0, d.y + d.h - 54.0, d.w - 28.0, 40.0);
             self.botao(3, r, 20.0, REALCE, LEVE, Acao::AbrirSel);
             t.texto(match a.que { Que::Conta => "Copiar o resultado", Que::Fechar => "Fechar as janelas", Que::Pedido => "Fazer", Que::Web => "Pesquisar", _ if executa => "Mostrar na pasta", _ => "Abrir" }, r, Fonte::Forte, 13.0, Lado::Centro, ESCURO);

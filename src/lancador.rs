@@ -131,7 +131,7 @@ impl App {
             if IsIconic(h).as_bool() { let _ = ShowWindow(h, SW_SHOWNOACTIVATE); let _ = ShowWindow(h, SW_HIDE); }
             let ex = WS_EX_LAYERED | if aba == 1 { WS_EX_APPWINDOW } else { WS_EX_TOOLWINDOW };
             SetWindowLongPtrW(h, GWL_EXSTYLE, ex.0 as isize);
-            let _ = SetWindowTextW(h, if aba == 1 { w!("Personalizar o Prisma") } else { w!("Prisma") });
+            let _ = SetWindowTextW(h, &windows::core::HSTRING::from(if aba == 1 { tr("Personalizar o Prisma") } else { "Prisma" }));
         }
         if aba == 1 { self.lanc.volta = None; }
         let ((x, y), (w, h)) = (self.lanc_lugar(), self.lanc_tam());
@@ -234,8 +234,8 @@ impl App {
         if let Some(x) = calc::conta(&self.lanc.busca) { let s = calc::escrever(x); r.push(Achado { que: Que::Conta, nome: s.clone(), caminho: s, chave: None }); }
         else if let Some((v, m)) = unidades::converter(&self.lanc.busca) { r.push(Achado { que: Que::Conta, nome: format!("{v} {m}"), caminho: v, chave: None }); }
         // "fechar brave" pede às janelas dele que se fechem, como o X de cada uma.
-        if let Some(n) = ["fechar ", "encerrar ", "kill "].iter().find_map(|p| q.strip_prefix(p)).map(str::trim).filter(|n| n.len() > 1) {
-            r.extend(self.grupos.iter().filter(|g| !g.janelas.is_empty() && simples(&g.nome).contains(n)).map(|g| Achado { que: Que::Fechar, nome: format!("Fechar {}", g.nome), caminho: g.chave.clone(), chave: None }));
+        if let Some(n) = ["fechar ", "encerrar ", "kill ", "close ", "quit "].iter().find_map(|p| q.strip_prefix(p)).map(str::trim).filter(|n| n.len() > 1) {
+            r.extend(self.grupos.iter().filter(|g| !g.janelas.is_empty() && simples(&g.nome).contains(n)).map(|g| Achado { que: Que::Fechar, nome: f!("Fechar {}", "Close {}", g.nome), caminho: g.chave.clone(), chave: None }));
         }
         // Primeiro o que começa com o texto, depois início de palavra, depois qualquer lugar.
         let mut v: Vec<_> = lista.iter().filter_map(|a| {
@@ -244,7 +244,7 @@ impl App {
         }).collect();
         v.sort_by_key(|x| x.0);
         r.extend(v.into_iter().map(|x| x.1));
-        r.extend(busca::ajustes(&q).into_iter().map(|(n, u)| Achado { que: Que::Ajuste, nome: n.into(), caminho: u.into(), chave: None }));
+        r.extend(busca::ajustes(&q).into_iter().map(|(n, u)| Achado { que: Que::Ajuste, nome: tr(n).into(), caminho: u.into(), chave: None }));
         if self.cfg.op(Op::Arquivos) == 1 {
             let arqs = self.apps.arquivos.lock().unwrap();
             r.extend(busca::arquivos(&arqs, &q, 21).into_iter().map(|a| Achado { que: Que::Arquivo, nome: a.nome.clone(), caminho: a.caminho.clone(), chave: Some(a.caminho.clone()) }));
@@ -477,11 +477,11 @@ impl App {
         t.caixa(R::new(c.x + 20.0, y, c.w - 40.0, 1.0), 0.0, LINHA);
         let n = if q.is_empty() { self.apps.lista.lock().unwrap().len() } else { v.len() };
         if q.is_empty() && !self.lanc.usados.is_empty() && self.cfg.op(Op::Aplicativos) == 0 {
-            let s = if self.lanc.todos { "Só os mais usados".to_string() } else { format!("Ver todos os {n}") };
+            let s = if self.lanc.todos { tr("Só os mais usados").to_string() } else { f!("Ver todos os {n}", "See all {n}") };
             let r = R::new(c.x + 20.0, y + 9.0, t.medir(&s, Fonte::Forte, 12.5, 240.0).0 + 32.0, 32.0);
             self.botao(3, r, 16.0, CARTAO, LEVE, Acao::TodosApps);
             t.texto(&s, r, Fonte::Forte, 12.5, Lado::Centro, BRANCO);
-        } else { t.texto(&if q.is_empty() { format!("{n} aplicativos") } else { format!("{n} {}", if n == 1 { "resultado" } else { "resultados" }) }, R::new(c.x + 26.0, y + 2.0, 220.0, 46.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE); }
+        } else { t.texto(&if q.is_empty() { f!("{n} aplicativos", "{n} apps") } else { format!("{n} {}", tr(if n == 1 { "resultado" } else { "resultados" })) }, R::new(c.x + 26.0, y + 2.0, 220.0, 46.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE); }
         if self.cfg.op(Op::Energia) == 1 {
             if self.lanc.confirmar.is_some_and(|x| x.1.elapsed() > Duration::from_secs(4)) { self.lanc.confirmar = None; }
             let mut x = c.x + c.w - 20.0;
@@ -528,7 +528,7 @@ impl App {
     }
     fn cfg_seg(&mut self, t: &Tela, y: &mut f32, x: f32, nome: &str, desc: &str, ops: &[&str], atual: u8, acao: impl Fn(u8) -> Acao) {
         let r = self.cfg_linha(t, y, x, nome, desc);
-        let l = if ops.iter().any(|o| o.chars().count() > 12) { 128.0 } else { 84.0 };
+        let l = if ops.iter().any(|o| tr(o).chars().count() > 12) { 128.0 } else { 84.0 };
         let c = R::new(r.x + r.w - 14.0 - l * ops.len() as f32, r.y + 11.0, l * ops.len() as f32, 32.0);
         t.caixa(c, 16.0, cor(0xFFFFFF, 0.09));
         let p = self.suave(format!("seg{nome}"), atual as f32);
@@ -594,7 +594,7 @@ impl App {
             *y += 8.0;
             t.deslocar(self.lanc.base);
         }
-        let linhas = match s { 0 => 9, 2 => 5, 5 => 5, 6 => 5, 9 => 5, 7 => 10, _ => 5 };
+        let linhas = match s { 0 => 9, 2 => 5, 5 => 5, 6 => 6, 9 => 5, 7 => 10, _ => 5 };
         self.cfg_cartao(t, x, y, linhas);
         let y = &mut y;
         let nota = match s {
@@ -642,7 +642,7 @@ impl App {
 
                 self.cfg_mostra(t, y, x, "Abrir a música com o mouse", "Basta passar por cima dela na barra", Op::MusicaMouse);
                 self.cfg_op(t, y, x, "Fundo dos painéis", "Também vale para o launcher", Op::FundoPainel, &["Vidro", "Papel", "Música"]);
-                self.cfg_op(t, y, x, "Acabamento", "Luz por cima do fundo", Op::Acabamento, &["Liso", "Brilho", "Aurora", "Brasa"]);
+                self.cfg_op(t, y, x, "Acabamento", "Luz por cima do fundo", Op::Acabamento, &["Liso", if ingles() { "Shine" } else { "Brilho" }, "Aurora", "Brasa"]);
                 self.cfg_op(t, y, x, "Contorno", "Linha em volta", Op::Contorno, &["Nenhum", "Fino", "Destaque"]);
                 self.cfg_op(t, y, x, "Cantos", "", Op::Cantos, &["Redondos", "Discretos", "Retos"]);
                 "Vale para os painéis, o launcher e o Alt + Tab."
@@ -656,13 +656,14 @@ impl App {
                 ""
             }
             _ => {
+                self.cfg_op(t, y, x, "Idioma", "Do Prisma e do instalador", Op::Idioma, &["Automático", "Português", "English"]);
                 let inicia = self.inicia;
                 self.cfg_chave(t, y, x, "Abrir com o Windows", "", inicia, Acao::LigarInicio);
                 if loja::empacotado() {
-                    self.cfg_botao(t, y, x, concat!("Versão ", env!("CARGO_PKG_VERSION")), "Quem atualiza é a loja da Microsoft", "Abrir a loja", Acao::Atualizar);
+                    self.cfg_botao(t, y, x, &f!("Versão {}", "Version {}", env!("CARGO_PKG_VERSION")), "Quem atualiza é a loja da Microsoft", "Abrir a loja", Acao::Atualizar);
                 } else {
                     self.cfg_op(t, y, x, "Quando sair versão nova", "Procura no GitHub a cada 10 minutos", Op::Atualizar, &["Avisar", "Instalar", "Nada"]);
-                    self.cfg_botao(t, y, x, concat!("Versão ", env!("CARGO_PKG_VERSION")), "Mostra o que mudou e instala daqui", "Procurar", Acao::Atualizar);
+                    self.cfg_botao(t, y, x, &f!("Versão {}", "Version {}", env!("CARGO_PKG_VERSION")), "Mostra o que mudou e instala daqui", "Procurar", Acao::Atualizar);
                 }
                 self.cfg_botao(t, y, x, "Voltar ao padrão", "Desfaz os ajustes do Prisma", "Restaurar", Acao::Padroes);
                 self.cfg_botao(t, y, x, "Fechar o Prisma", "A barra original volta", "Sair", Acao::Sair);
@@ -947,11 +948,11 @@ impl App {
         let y = c.y + c.h - 50.0;
         t.caixa(R::new(c.x + 20.0, y, c.w - 40.0, 1.0), 0.0, LINHA);
         let (n, cabem) = (self.cfg.widgets.len(), self.wd.cabem);
-        let s = if self.cfg.op(Op::Barra) >= 2 { "A barra do Prisma está oculta; os widgets ficam nela.".to_string() }
-            else if !self.mostra_widgets() { "Escondidos no formato compacto. Escolha ao lado como mostrar.".into() }
-            else if n == 0 { "Clique em um widget para pôr na barra.".into() }
-            else if cabem < n { format!("{n} escolhidos, {cabem} cabem na barra agora. Tire algum ou diminua a barra.") }
-            else { format!("{n} na barra. Botão direito em um deles para mover ou tirar.") };
+        let s = if self.cfg.op(Op::Barra) >= 2 { tr("A barra do Prisma está oculta; os widgets ficam nela.").to_string() }
+            else if !self.mostra_widgets() { tr("Escondidos no formato compacto. Escolha ao lado como mostrar.").into() }
+            else if n == 0 { tr("Clique em um widget para pôr na barra.").into() }
+            else if cabem < n { f!("{n} escolhidos, {cabem} cabem na barra agora. Tire algum ou diminua a barra.", "{n} chosen, {cabem} fit on the bar now. Remove one or make the bar smaller.") }
+            else { f!("{n} na barra. Botão direito em um deles para mover ou tirar.", "{n} on the bar. Right-click one to move or remove it.") };
         let compacta = self.cfg.op(Op::Formato) == 2;
         let l = 96.0;
         t.texto(&s, R::new(c.x + 26.0, y + 2.0, if compacta { c.w - 46.0 - 3.0 * l - 26.0 } else { 520.0 }, 46.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
@@ -1069,6 +1070,16 @@ impl App {
     /// Aplica na hora o que mudou nas configurações.
     pub fn aplicar_opcoes(&mut self) {
         self.cfg.salvar();
+        // Trocar o idioma refaz também o que já estava escrito na tela.
+        let antes = ingles();
+        idioma::usar(self.cfg.op(Op::Idioma));
+        if ingles() != antes {
+            self.menu_de = (0, String::new(), vec![]);
+            self.menu_hora = Default::default();
+            self.lanc.achados = None;
+            for i in 0..6 { self.pedir(i); }
+            if self.lanc.aberto && self.lanc.aba == 1 { unsafe { let _ = SetWindowTextW(self.lanc.sup.hwnd, &windows::core::HSTRING::from(tr("Personalizar o Prisma"))); } }
+        }
         self.aplicar_tema();
         crate::teclado::BARRA_NATIVA.store(self.cfg.op(Op::Barra) == 3, std::sync::atomic::Ordering::Relaxed);
         self.aceitar_soltos();

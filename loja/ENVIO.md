@@ -34,7 +34,7 @@ Envie o `saida\Prisma-<versão>.msix`. Não precisa assinar: a loja assina. Se o
 > - Widgets de clima, sistema, tarefas e mais
 > - Notas, agenda e espaços de trabalho
 >
-> Sem conta, sem anúncios e sem telemetria.
+> Em português e inglês. Sem conta, sem anúncios e sem telemetria.
 
 ## 4. Notas para a certificação
 
@@ -44,7 +44,7 @@ Cole em inglês:
 >
 > User consent: on first launch, before anything changes, a welcome window explains that Prisma takes the place of the taskbar while open and that the taskbar returns on exit. Nothing is changed if the user closes that window.
 >
-> How to exit: open Personalizar (Customize), Geral (General), Sair (Exit). The Windows taskbar is restored on exit, after a crash and on uninstall.
+> How to exit: open Personalize, General, Quit. The Windows taskbar is restored on exit, after a crash and on uninstall.
 >
 > runFullTrust: needed because this is a Win32 app that draws its own windows, lists and switches open windows, registers global hotkeys and hides the taskbar window while running. It never asks for elevation and installs no driver or service.
 >

@@ -61,8 +61,8 @@ pub fn olhar(caminho: String) -> Option<Olhada> {
     let p = Path::new(&caminho);
     let m = std::fs::metadata(p).ok()?;
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    let quando = m.modified().ok().and_then(|t| t.elapsed().ok()).map(|d| match d.as_secs() / 86_400 { 0 => " · mudou hoje".into(), 1 => " · mudou ontem".into(), n if n < 60 => format!(" · mudou há {n} dias"), n if n < 730 => format!(" · mudou há {} meses", n / 30), n => format!(" · mudou há {} anos", n / 365) }).unwrap_or_default();
-    let info = if m.is_dir() { let n = std::fs::read_dir(p).map_or(0, |d| d.take(10_000).count()); format!("Pasta com {n} ite{}{quando}", if n == 1 { "m" } else { "ns" }) } else { format!("{}{}{quando}", if ext.is_empty() { String::new() } else { format!("{} · ", ext.to_uppercase()) }, widgets::tamanho(m.len() as f64)) };
+    let quando = m.modified().ok().and_then(|t| t.elapsed().ok()).map(|d| match d.as_secs() / 86_400 { 0 => tr(" · mudou hoje").into(), 1 => tr(" · mudou ontem").into(), n if n < 60 => f!(" · mudou há {n} dias", " · changed {n} days ago"), n if n < 730 => f!(" · mudou há {} meses", " · changed {} months ago", n / 30), n => f!(" · mudou há {} anos", " · changed {} years ago", n / 365) }).unwrap_or_default();
+    let info = if m.is_dir() { let n = std::fs::read_dir(p).map_or(0, |d| d.take(10_000).count()); f!("Pasta com {n} ite{}{quando}", "Folder with {n} item{}{quando}", match (ingles(), n == 1) { (true, true) => "", (true, false) => "s", (false, true) => "m", _ => "ns" }) } else { format!("{}{}{quando}", if ext.is_empty() { String::new() } else { format!("{} · ", ext.to_uppercase()) }, widgets::tamanho(m.len() as f64)) };
     // Só na nuvem: ler o conteúdo baixaria o arquivo.
     use std::os::windows::fs::MetadataExt;
     let longe = m.file_attributes() & 0x0040_0000 != 0;

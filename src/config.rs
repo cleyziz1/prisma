@@ -18,9 +18,9 @@ pub enum Op {
     Previas, Pilha, IlhaForma, Copias,
     Pets, PetTam, PetVel, PetGesto, PetLugar, PetMouse, Onda,
     BarraAnima, MusicaMouse, IlhaLugar, IlhaEstilo, IlhaRepouso,
-    PonteiroForma, PonteiroTam, Soltar, Menus, Olhada, WidCompacta, LancAnima,
+    PonteiroForma, PonteiroTam, Soltar, Menus, Olhada, WidCompacta, LancAnima, Idioma,
 }
-const OPS: [(&str, u8, u8); 69] = [
+const OPS: [(&str, u8, u8); 70] = [
     ("barra", 0, 4), ("lado", 0, 2), ("tamanho_barra", 2, 5), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
     ("tema", 0, NOMES.len() as u8), ("realce", 0, 19), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 6), ("energia", 1, 2),
     ("animacao", 0, 3), ("minimizar", 0, 4), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 9), ("tab_minimizadas", 1, 2),
@@ -31,7 +31,7 @@ const OPS: [(&str, u8, u8); 69] = [
     ("previas", 1, 2), ("pilha_avisos", 1, 2), ("forma_ilha", 0, 3), ("copias", 0, 2),
     ("mostra_pets", 1, 2), ("tamanho_pets", 1, 4), ("passeio_pets", 2, 4), ("gestos_pets", 1, 3), ("lugar_pets", 0, 2), ("mouse_pets", 1, 2), ("onda", 2, 4),
     ("anima_barra", 0, 4), ("musica_mouse", 1, 2), ("lugar_ilha", 0, 5), ("estilo_ilha", 0, 4), ("repouso_ilha", 0, 3),
-    ("forma_ponteiro", 0, 4), ("tamanho_ponteiro", 0, 4), ("soltar_arquivos", 1, 2), ("menus_topo", 0, 2), ("olhada", 1, 2), ("widgets_compacta", 1, 3), ("abertura_launcher", 0, 6),
+    ("forma_ponteiro", 0, 4), ("tamanho_ponteiro", 0, 4), ("soltar_arquivos", 1, 2), ("menus_topo", 0, 2), ("olhada", 1, 2), ("widgets_compacta", 1, 3), ("abertura_launcher", 0, 6), ("idioma", 0, 3),
 ];
 /// O que vai no código para compartilhar: só a aparência, nada sobre você nem sobre o PC.
 const VISUAL: [&str; 23] = ["widgets_compacta", "abertura_launcher", "tema", "realce", "ponteiro", "forma_ponteiro", "tamanho_ponteiro", "tamanho_barra", "formato", "espaco_icones", "cantos_barra", "anima_barra", "onda", "contorno", "cantos", "acabamento", "fundo_painel", "painel_rapido", "painel_musica", "movimento", "forma_ilha", "estilo_ilha", "repouso_ilha"];

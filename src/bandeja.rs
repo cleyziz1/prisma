@@ -197,7 +197,7 @@ impl App {
         let v = self.da_bandeja();
         self.bandeja.retain(|k, _| v.iter().any(|x| (x.0, x.1) == *k));
         let k = colunas(v.len());
-        let mut nome = if v.is_empty() { "Nenhum programa em segundo plano".to_string() } else { "Em segundo plano".into() };
+        let mut nome = if v.is_empty() { tr("Nenhum programa em segundo plano").to_string() } else { tr("Em segundo plano").into() };
         for (i, (dono, id, dica, img, serie)) in v.into_iter().enumerate() {
             let r = R::new(c.x + 12.0 + CELA * (i % k) as f32, c.y + 12.0 + CELA * (i / k) as f32, CELA, CELA);
             if r.y + r.h > c.y + c.h { break; }

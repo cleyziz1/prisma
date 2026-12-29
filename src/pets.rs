@@ -303,10 +303,10 @@ impl App {
         let p = &todos()[e];
         let i = |icone, nome: String, acao| Item { icone, nome, atalho: "".into(), acao };
         self.abrir_painel(Tipo::Menu(vec![
-            i("\u{E734}", p.gesto.to_string(), Acao::PetGesto(e)),
-            i("\u{E710}", format!("Mais um {}", p.nome), Acao::PetMuda(e, 1)),
-            i("\u{E738}", format!("Tirar {}", p.nome), Acao::PetMuda(e, -1)),
-            i("\u{E771}", "Escolher pets".into(), Acao::AbrirSecao(central::PETS)),
+            i("\u{E734}", tr(p.gesto).to_string(), Acao::PetGesto(e)),
+            i("\u{E710}", f!("Mais um {}", "One more {}", p.nome), Acao::PetMuda(e, 1)),
+            i("\u{E738}", f!("Tirar {}", "Remove {}", p.nome), Acao::PetMuda(e, -1)),
+            i("\u{E771}", tr("Escolher pets").into(), Acao::AbrirSecao(central::PETS)),
         ]), x);
     }
     /// Um quadro do pet para os desenhos do launcher, em pontos inteiros.

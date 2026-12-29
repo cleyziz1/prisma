@@ -4,12 +4,12 @@
 
 A taskbar, launcher and panels for Windows 11, written in Rust.
 
-> The app's own interface is in Brazilian Portuguese for now. In this guide, menu names appear as they do in the app, with the English meaning in parentheses.
+> Prisma speaks English and Brazilian Portuguese. It follows Windows; to choose, go to Personalize, General, Language, or use the switch on the installer's first screen.
 
 - Capsule taskbar with music, PC status and clock; it can hide itself
 - Four bar formats, five sizes, and your choice of icon spacing and corners; icons swell in a wave under the mouse, as on macOS
 - The bar comes and goes with animation: closing to the center and opening from it, sliding, cascading or fading
-- Groups: several apps in a single icon (right-click an app, Colocar em um grupo)
+- Groups: several apps in a single icon (right-click an app, Add to a group)
 - A Mac-style menu bar at the top with the menus of the program in use; programs without a classic menu get Edit, View and Window
 - Quick look: press Space on a file selected in File Explorer to see its picture, text or details
 - Its own tray under the bar's arrow: icons of background programs, with click, double-click and each one's menu, without bringing the Windows taskbar back
@@ -27,8 +27,8 @@ A taskbar, launcher and panels for Windows 11, written in Rust.
 - A customization center with every setting, a preview of the bar and of each animation, search and sliding pages
 - Launcher on the Windows key, with the apps you use most and your spaces
 - Its own search, from the bar's magnifier or Win+S: apps, files, Windows settings, math and units ("10 km in mi") in a single field; "kill" and a name closes a program
-- Search commands, in Portuguese: "1h30" starts a timer, "foco 25" starts a focus session, "tarefa dentista amanhã às 15h" adds a task for tomorrow at 3 pm, "!yt lofi" searches YouTube
-- Focus that helps: apps marked "Esperar durante o foco" (wait during focus) stay minimized until the end
+- Search commands: "20 minutes" starts a timer, "focus 25" starts a focus session, "remind me to call Ana tomorrow 3pm" adds a task, "!yt lofi" searches YouTube
+- Focus that helps: apps marked "Wait during focus" stay minimized until the end
 - Text clean-up for what you copy: strip spaces and lines, change case, clean links, tidy JSON and more
 - Downloads organizer by type, which shows what will change first, never replaces a file and can undo the last run
 - Look code: copy the look of your bar as a short text and share it with someone else
@@ -39,18 +39,18 @@ A taskbar, launcher and panels for Windows 11, written in Rust.
 - Song lyrics, from your own .lrc files or, if you turn it on, from the internet
 - Windows notifications in the island: they show for a few seconds, one at a time, and a click opens the message. Calls and alarms with buttons go back to the side of the screen after a few seconds, so you can answer
 - Clock panel (click it or press Win+N) with notifications, the calendar and focus time
-- Verification codes from notifications in large digits, with a copy button (nothing is saved or sent; it respects Do not disturb; turn it off in Personalizar (Customize), Avisos (Alerts))
+- Verification codes from notifications in large digits, with a copy button (nothing is saved or sent; it respects Do not disturb; turn it off in Personalize, Alerts)
 
 With a panel open, F1 shows every shortcut.
 
 ## Install and update
 
 1. Download `prisma.exe` from the [latest release](https://github.com/cleyziz1/prisma/releases/latest) and open it.
-2. The first time, it explains what it does. Nothing on your PC changes until you accept. Click **Começar** (Get started).
-3. Pick the bar format and the theme, with a live preview, and click **Instalar** (Install). It goes into your own programs folder and never asks for administrator rights.
-4. Click **Abrir o Prisma** (Open Prisma). It takes the place of the Windows taskbar while it is open; when you exit, the taskbar comes back.
+2. The first time, it explains what it does. Nothing on your PC changes until you accept. Click **Get started**.
+3. Pick the bar format and the theme, with a live preview, and click **Install**. It goes into your own programs folder and never asks for administrator rights.
+4. Click **Open Prisma**. It takes the place of the Windows taskbar while it is open; when you exit, the taskbar comes back.
 
-If you would rather not install it, choose **Usar sem instalar** (Use without installing) and keep the file in a folder of its own.
+If you would rather not install it, choose **Use without installing** and keep the file in a folder of its own.
 
 Windows may show "Windows protected your PC", because the file is not digitally signed. Download it only from this repository's releases. To check it, compare the result of this command with the SHA-256 on the release page:
 
@@ -58,11 +58,11 @@ Windows may show "Windows protected your PC", because the file is not digitally 
 Get-FileHash .\prisma.exe
 ```
 
-**Exit:** Personalizar (Customize), Geral (General), Sair (Exit).
+**Exit:** Personalize, General, Quit.
 
 **Uninstall:** Windows Settings, Apps, Installed apps, Prisma. You can keep your settings and notes.
 
-**Update:** Prisma tells you when a new version is out and replaces itself with one click; in Personalizar, Geral, you can make it automatic or turn it off.
+**Update:** Prisma tells you when a new version is out and replaces itself with one click; in Personalize, General, you can make it automatic or turn it off.
 
 ## Build
 
@@ -102,7 +102,7 @@ With Prisma open, `prisma.exe` accepts these, among others:
 
 ## Notifications
 
-Prisma reads notifications in memory to show them; nothing is saved or sent. They must be turned on in Windows Settings, and Do not disturb and banners turned off per program still apply. In Personalizar, Avisos, you can keep them in the panel only or go back to the Windows way.
+Prisma reads notifications in memory to show them; nothing is saved or sent. They must be turned on in Windows Settings, and Do not disturb and banners turned off per program still apply. In Personalize, Alerts, you can keep them in the panel only or go back to the Windows way.
 
 ## Screen tools and calls
 
@@ -112,9 +112,9 @@ Text is read by the reader built into Windows, on your own PC, and the picture o
 
 The full list of what is read and sent is in [PRIVACY.md](PRIVACY.md).
 
-Every 10 minutes Prisma asks GitHub for the latest version and, if there is one, shows what changed and the install button. You can turn this off in Personalizar, Geral.
+Every 10 minutes Prisma asks GitHub for the latest version and, if there is one, shows what changed and the install button. You can turn this off in Personalize, General.
 
-Only widgets in use go online: Open-Meteo (weather), Yahoo Finance (quotes), g1 and ge (Brazilian news). Song lyrics are off by default; when on, they send the title and artist to lrclib.net.
+Only widgets in use go online: Open-Meteo (weather), Yahoo Finance (quotes), g1 and ge (Brazilian news, in Portuguese). Song lyrics are off by default; when on, they send the title and artist to lrclib.net.
 
 ## Credits
 

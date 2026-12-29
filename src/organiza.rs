@@ -40,7 +40,7 @@ fn mudar(de: &Path, pasta: &Path) -> Option<PathBuf> {
 }
 fn organizar(pasta: &Path, v: &[(PathBuf, usize)]) -> Vec<(String, String)> {
     v.iter().filter_map(|(de, t)| {
-        let sub = pasta.join(TIPOS[*t].0);
+        let sub = pasta.join(tr(TIPOS[*t].0));
         std::fs::create_dir_all(&sub).ok()?;
         Some((de.to_string_lossy().into_owned(), mudar(de, &sub)?.to_string_lossy().into_owned()))
     }).collect()
@@ -55,7 +55,7 @@ impl App {
     pub fn organizou(&mut self, v: Vec<(String, String)>, volta: bool, total: usize) {
         self.wd.p.por("organizou", v.iter().map(|(a, b)| format!("{a}|{b}")).collect::<Vec<_>>().join("\n"));
         self.ver_downloads();
-        self.recado_curto("\u{E8B7}", &if volta { if v.is_empty() { "Tudo voltou ao lugar".into() } else { format!("{} não voltaram", v.len()) } } else { format!("{} de {total} organizados", v.len()) });
+        self.recado_curto("\u{E8B7}", &if volta { if v.is_empty() { tr("Tudo voltou ao lugar").into() } else { f!("{} não voltaram", "{} didn't go back", v.len()) } } else { f!("{} de {total} organizados", "{} of {total} organized", v.len()) });
         self.pedir_quadro();
     }
     pub fn fazer_organiza(&mut self, cmd: &str) {
@@ -82,7 +82,7 @@ impl App {
         }
         self.aviso(t, R::new(r.x, r.y + 254.0, r.w, 20.0), if n > 0 { "Cada tipo vai para uma pasta em Downloads" } else { "Nada solto para organizar" });
         let b = R::new(r.x, r.y + r.h - 82.0, r.w, 38.0);
-        if n > 0 { self.faz(t, b, &format!("Organizar {n} arquivo{}", if n == 1 { "" } else { "s" }), true, "org_vai", 0); } else { self.faz(t, b, "Abrir Downloads", false, "org_pasta", 0); }
+        if n > 0 { self.faz(t, b, &f!("Organizar {n} arquivo{}", "Organize {n} file{}", if n == 1 { "" } else { "s" }), true, "org_vai", 0); } else { self.faz(t, b, "Abrir Downloads", false, "org_pasta", 0); }
         if !self.wd.p.s("organizou").is_empty() { self.faz(t, R::new(r.x, r.y + r.h - 36.0, r.w, 36.0), "Desfazer a última vez", false, "org_volta", 0); }
     }
 }

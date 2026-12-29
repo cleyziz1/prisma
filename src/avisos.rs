@@ -3,6 +3,7 @@
 //! ilha está no lugar dele; nenhuma configuração do Windows muda.
 //! Daqui também saem os códigos de verificação, que só são copiados se você clicar.
 use crate::correio::{Carta, enviar};
+use crate::idioma::tr;
 use std::collections::HashSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU64, Ordering::Relaxed};
@@ -121,7 +122,7 @@ fn abrir_uma(u: &UserNotification, id: u32, quando: i64) -> Notif {
         Ok(v.into_iter().filter_map(|t| t.Text().ok()).map(|t| t.to_string_lossy()).filter(|t| !t.trim().is_empty()).collect())
     };
     let mut l = linhas().unwrap_or_default().into_iter();
-    n.titulo = l.next().unwrap_or_else(|| if n.app.is_empty() { "Notificação".into() } else { n.app.clone() });
+    n.titulo = l.next().unwrap_or_else(|| if n.app.is_empty() { tr("Notificação").into() } else { n.app.clone() });
     n.texto = l.collect::<Vec<_>>().join(" · ").replace(['\r', '\n'], " ");
     n
 }
@@ -150,7 +151,7 @@ fn nao_perturbe() -> bool {
 pub fn ha_quanto(quando: i64) -> String {
     let t = unsafe { GetSystemTimeAsFileTime() };
     let m = (((t.dwHighDateTime as i64) << 32 | t.dwLowDateTime as i64) - quando) / 600_000_000;
-    match m { ..1 => "agora".into(), 1..60 => format!("{m} min"), 60..1440 => format!("{} h", m / 60), 1440..2880 => "1 dia".into(), _ => format!("{} dias", m / 1440) }
+    match m { ..1 => "agora".into(), 1..60 => format!("{m} min"), 60..1440 => format!("{} h", m / 60), 1440..2880 => tr("1 dia").into(), _ => f!("{} dias", "{} days", m / 1440) }
 }
 
 // ---------- O aviso da lateral ----------

@@ -22,6 +22,7 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - 47 temas e cor de destaque livre, inclusive com as cores do papel de parede; painéis com acabamento, contorno e cantos à escolha, e uma família de 15 ponteiros do mouse, em quatro formas
 - Prateleira: solte arquivos na barra e arraste daí para onde precisar; soltos sobre um programa, abrem nele
 - Pets em pixel art que passeiam na barra: Kiko, Boba, Byte, Mochi e Puff, com quantidade, tamanho, passeio e gestos à escolha. Clique para o gesto, arraste para mudar de lugar e botão direito para o menu
+- Em português e em inglês: segue o idioma do Windows, ou você escolhe em Personalizar, Geral; a troca vale na hora
 - Central de personalização com todos os ajustes, prévia da barra e de cada animação, busca e páginas que deslizam
 - Launcher na tecla Windows, com os aplicativos que você mais usa e os seus espaços
 - Pesquisa própria na lupa da barra e em Win+S: aplicativos, arquivos, ajustes do Windows, contas e medidas ("10 km em milhas") em um campo só; "fechar" e o nome fecha um programa

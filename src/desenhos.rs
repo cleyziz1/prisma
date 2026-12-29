@@ -42,10 +42,10 @@ impl App {
     pub fn rapido_blocos(&mut self, t: &Tela, c: R) {
         let r = c.folga(-14.0);
         let rede = self.rede.load(Ordering::Relaxed);
-        let bat = self.bat.map(|(p, tom)| format!("{p}%{}", if tom { " na tomada" } else { "" })).unwrap_or_else(|| "Na tomada".into());
+        let bat = self.bat.map(|(p, tom)| format!("{p}%{}", if tom { tr(" na tomada") } else { "" })).unwrap_or_else(|| tr("Na tomada").into());
         let l = 104.0;
-        let itens = [("\u{E701}", "Rede", if rede { "Conectado".to_string() } else { "Sem internet".into() }, 210.0, "ms-settings:network-status"), ("\u{E702}", "Bluetooth", "Dispositivos".into(), 235.0, "ms-settings:bluetooth"),
-            ("\u{E7F5}", "Som", "Dispositivos".into(), 330.0, ""), ("\u{E83F}", "Bateria", bat, 135.0, "ms-settings:powersleep")];
+        let itens = [("\u{E701}", "Rede", if rede { tr("Conectado").to_string() } else { tr("Sem internet").into() }, 210.0, "ms-settings:network-status"), ("\u{E702}", "Bluetooth", tr("Dispositivos").into(), 235.0, "ms-settings:bluetooth"),
+            ("\u{E7F5}", "Som", tr("Dispositivos").into(), 330.0, ""), ("\u{E83F}", "Bateria", bat, 135.0, "ms-settings:powersleep")];
         for (i, (g, nome, sub, m, uri)) in itens.into_iter().enumerate() {
             let q = R::new(r.x + (l + 8.0) * (i % 2) as f32, r.y + (l + 8.0) * (i / 2) as f32, l, l);
             let m = self.cor_h(m);

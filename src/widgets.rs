@@ -229,9 +229,10 @@ impl Widgets {
 pub fn br(v: f64, casas: usize) -> String {
     let s = format!("{:.casas$}", v.abs());
     let (i, d) = s.split_once('.').unwrap_or((&s, ""));
+    let (milhar, decimal) = if ingles() { (',', ".") } else { ('.', ",") };
     let mut r = String::new();
-    for (k, c) in i.chars().enumerate() { if k > 0 && (i.len() - k).is_multiple_of(3) { r.push('.'); } r.push(c); }
-    format!("{}{r}{}{d}", if v < 0.0 { "-" } else { "" }, if casas > 0 { "," } else { "" })
+    for (k, c) in i.chars().enumerate() { if k > 0 && (i.len() - k).is_multiple_of(3) { r.push(milhar); } r.push(c); }
+    format!("{}{r}{}{d}", if v < 0.0 { "-" } else { "" }, if casas > 0 { decimal } else { "" })
 }
 pub fn tamanho(b: f64) -> String {
     let (v, u) = if b >= 1e12 { (b / 1099511627776.0, "TB") } else if b >= 1e9 { (b / 1073741824.0, "GB") } else if b >= 1e6 { (b / 1048576.0, "MB") } else { (b / 1024.0, "KB") };
@@ -374,9 +375,9 @@ impl App {
         let t = agora();
         let hoje = Data::hoje();
         let min = t.wHour as i64 * 60 + t.wMinute as i64;
-        let so = |texto: String, sub: &str| Bloco { peca: Peca::Nenhuma, texto, sub: sub.into(), ..Default::default() };
-        let ic = |texto: String, sub: &str| Bloco { glifo: g, texto, sub: sub.into(), ..Default::default() };
-        let anel = |v: f32, texto: String, sub: &str| Bloco { peca: Peca::Anel(v), glifo: g, texto, sub: sub.into(), ..Default::default() };
+        let so = |texto: String, sub: &str| Bloco { peca: Peca::Nenhuma, texto, sub: tr(sub).into(), ..Default::default() };
+        let ic = |texto: String, sub: &str| Bloco { glifo: g, texto, sub: tr(sub).into(), ..Default::default() };
+        let anel = |v: f32, texto: String, sub: &str| Bloco { peca: Peca::Anel(v), glifo: g, texto, sub: tr(sub).into(), ..Default::default() };
         let uso = |v: f32, sub: &str| Bloco { minimo: "00%", alerta: v >= 0.9, ..anel(v, pct(v), sub) };
         let botao = Bloco { glifo: g, ..Default::default() };
         let espera = || ic("…".into(), "");
@@ -384,7 +385,7 @@ impl App {
             "central" => Bloco { peca: Peca::Central, ..Default::default() },
             "separador" => Bloco { peca: Peca::Linha, ..Default::default() },
             "espaco" => Bloco { peca: Peca::Espaco, ..Default::default() },
-            "saudacao" => so(saudacao(t.wHour).into(), ""),
+            "saudacao" => so(tr(saudacao(t.wHour)).into(), ""),
             "segundos" => Bloco { minimo: "00:00:00", ..so(format!("{:02}:{:02}:{:02}", t.wHour, t.wMinute, t.wSecond), "") },
             "ponteiros" => Bloco { peca: Peca::Ponteiros(t.wHour, t.wMinute), ..Default::default() },
             "folhas" => Bloco { peca: Peca::Folhas, texto: format!("{:02}{:02}", t.wHour, t.wMinute), ..Default::default() },
@@ -392,22 +393,22 @@ impl App {
             "binario" => Bloco { peca: Peca::Binario(t.wHour, t.wMinute), ..Default::default() },
             "mundo" => { let k = p.n("cidade_mundo", 0) as usize; let (h, m, _) = hora_em(k); so(format!("{h:02}:{m:02}"), CIDADES[k % CIDADES.len()].0) }
             "utc" => { let u = unsafe { windows::Win32::System::SystemInformation::GetSystemTime() }; so(format!("{:02}:{:02}", u.wHour, u.wMinute), "UTC") }
-            "folhinha" => Bloco { peca: Peca::Folhinha, texto: hoje.d.to_string(), sub: SEMANA[hoje.semana()].chars().take(3).collect::<String>().to_uppercase(), ..Default::default() },
-            "semana" => so(format!("{}ª", hoje.numero_semana()), "semana"),
+            "folhinha" => Bloco { peca: Peca::Folhinha, texto: hoje.d.to_string(), sub: tr(SEMANA[hoje.semana()]).chars().take(3).collect::<String>().to_uppercase(), ..Default::default() },
+            "semana" => if ingles() { so(format!("Week {}", hoje.numero_semana()), "") } else { so(format!("{}ª", hoje.numero_semana()), "semana") },
             "dia" => { let v = min as f32 / 1440.0; Bloco { minimo: "00%", ..anel(v, pct(v), "do dia") } }
-            "ano" => { let v = hoje.do_ano() as f32 / hoje.total_do_ano() as f32; Bloco { minimo: "00%", ..anel(v, pct(v), &format!("de {}", hoje.a)) } }
-            "anonovo" => { let n = hoje.total_do_ano() - hoje.do_ano() + 1; ic(format!("{n} {}", if n == 1 { "dia" } else { "dias" }), &format!("para {}", hoje.a + 1)) }
-            "lua" => { let f = lua(hoje.dias() as f64 + t.wHour as f64 / 24.0); Bloco { peca: Peca::Lua(f as f32), texto: nome_lua(f).into(), ..Default::default() } }
+            "ano" => { let v = hoje.do_ano() as f32 / hoje.total_do_ano() as f32; Bloco { minimo: "00%", ..anel(v, pct(v), &f!("de {}", "of {}", hoje.a)) } }
+            "anonovo" => { let n = hoje.total_do_ano() - hoje.do_ano() + 1; ic(format!("{n} {}", tr(if n == 1 { "dia" } else { "dias" })), &f!("para {}", "until {}", hoje.a + 1)) }
+            "lua" => { let f = lua(hoje.dias() as f64 + t.wHour as f64 / 24.0); Bloco { peca: Peca::Lua(f as f32), texto: tr(nome_lua(f)).into(), ..Default::default() } }
             "cronometro" => Bloco { ligado: tp.crono_desde.is_some(), minimo: "0:00", ..ic(tempo(self.cronometro().as_secs_f64()), "") },
             "alarme" => { let on = p.n("alarme_ligado", 0) == 1; Bloco { ligado: on, ..ic(hm(p.n("alarme", 420)), if on { "" } else { "desligado" }) } }
-            "expediente" => { let f = p.n("expediente", 1080) - min; ic(if f > 0 { duracao(f as u64) } else { "Encerrado".into() }, if f > 0 { "para sair" } else { "" }) }
+            "expediente" => { let f = p.n("expediente", 1080) - min; ic(if f > 0 { duracao(f as u64) } else { tr("Encerrado").into() }, if f > 0 { "para sair" } else { "" }) }
 
             "clima" | "amanha" | "horas" | "chuva" | "vento" | "umidade" | "uv" | "sol" | "ar" => {
-                if p.lugar().is_none() { return ic("Escolher cidade".into(), ""); }
+                if p.lugar().is_none() { return ic(tr("Escolher cidade").into(), ""); }
                 let Some(c) = &l.clima else { return espera() };
                 match id {
-                    "clima" => { let (e, n) = ceu(c.codigo, c.dia); Bloco { peca: Peca::Emoji(e), texto: format!("{}°", c.temp.round()), sub: n.into(), ..Default::default() } }
-                    "amanha" => c.dias.get(1).map_or_else(espera, |d| Bloco { peca: Peca::Emoji(ceu(d.codigo, true).0), texto: format!("{}° / {}°", d.max.round(), d.min.round()), sub: "amanhã".into(), ..Default::default() }),
+                    "clima" => { let (e, n) = ceu(c.codigo, c.dia); Bloco { peca: Peca::Emoji(e), texto: format!("{}°", c.temp.round()), sub: tr(n).into(), ..Default::default() } }
+                    "amanha" => c.dias.get(1).map_or_else(espera, |d| Bloco { peca: Peca::Emoji(ceu(d.codigo, true).0), texto: format!("{}° / {}°", d.max.round(), d.min.round()), sub: tr("amanhã").into(), ..Default::default() }),
                     "horas" => Bloco { peca: Peca::Horas(c.horas.iter().skip(1).take(4).map(|h| (ceu(h.codigo, h.dia).0.to_string(), h.hora, h.temp.round() as i32)).collect()), ..Default::default() },
                     "chuva" => { let v = c.horas.iter().map(|h| h.chuva).fold(0.0, f32::max) / 100.0; anel(v, pct(v), "chuva") }
                     "vento" => ic(format!("{} km/h", c.vento.round()), rumo(c.direcao)),
@@ -416,33 +417,33 @@ impl App {
                     "sol" => c.dias.first().map_or_else(espera, |d| {
                         let m = min as u32;
                         let (h, s) = if m < d.nasce { (d.nasce, "nascer") } else if m < d.poe { (d.poe, "pôr do sol") } else { (c.dias.get(1).map_or(d.nasce, |d| d.nasce), "nascer") };
-                        Bloco { peca: Peca::Emoji(if s == "nascer" { "🌅" } else { "🌇" }), texto: hm(h as i64), sub: s.into(), ..Default::default() }
+                        Bloco { peca: Peca::Emoji(if s == "nascer" { "🌅" } else { "🌇" }), texto: hm(h as i64), sub: tr(s).into(), ..Default::default() }
                     }),
-                    _ => c.ar.map_or_else(|| ic("sem dados".into(), ""), |a| Bloco { alerta: a.0 > 80.0, ..ic(format!("Ar {}", a.0.round()), nome_ar(a.0)) }),
+                    _ => c.ar.map_or_else(|| ic(tr("sem dados").into(), ""), |a| Bloco { alerta: a.0 > 80.0, ..ic(f!("Ar {}", "AQI {}", a.0.round()), nome_ar(a.0)) }),
                 }
             }
 
-            "tarefa" => match p.tarefas().iter().find(|t| !t.feita) { Some(t) => ic(cortar(&t.texto, 24), &t.data.map(|d| d.quando()).unwrap_or_default()), None => ic("Sem tarefas".into(), "") },
+            "tarefa" => match p.tarefas().iter().find(|t| !t.feita) { Some(t) => ic(cortar(&t.texto, 24), &t.data.map(|d| d.quando()).unwrap_or_default()), None => ic(tr("Sem tarefas").into(), "") },
             "tarefas" => { let v = p.tarefas(); let f = v.iter().filter(|t| t.feita).count(); anel(f as f32 / v.len().max(1) as f32, format!("{f}/{}", v.len()), "") }
             "tarefas_hoje" => { let n = p.tarefas().iter().filter(|t| !t.feita && t.data.is_some_and(|d| d.dias() <= hoje.dias())).count(); ic(n.to_string(), "para hoje") }
-            "prazo" => match p.tarefas().into_iter().filter(|t| !t.feita).filter_map(|t| Some((t.data?, t.texto))).min_by_key(|x| x.0.dias()) { Some((d, s)) => Bloco { alerta: d.dias() <= hoje.dias(), ..ic(cortar(&s, 20), &d.quando()) }, None => ic("Sem prazos".into(), "") },
+            "prazo" => match p.tarefas().into_iter().filter(|t| !t.feita).filter_map(|t| Some((t.data?, t.texto))).min_by_key(|x| x.0.dias()) { Some((d, s)) => Bloco { alerta: d.dias() <= hoje.dias(), ..ic(cortar(&s, 20), &d.quando()) }, None => ic(tr("Sem prazos").into(), "") },
             "timer" => Bloco { ligado: tp.timer.anda(), minimo: "00:00", ..anel(tp.timer.parte(), relogio_de(tp.timer.resta()), "") },
             "pomodoro" => Bloco { ligado: tp.pomo.anda(), minimo: "00:00", ..anel(tp.pomo.parte(), relogio_de(tp.pomo.resta()), if tp.pausa { "pausa" } else { "foco" }) },
-            "habitos" => { let h = p.habitos(); let f = h.iter().filter(|x| x.1).count(); if h.is_empty() { ic("Criar hábito".into(), "") } else { anel(f as f32 / h.len() as f32, format!("{f}/{}", h.len()), "hábitos") } }
+            "habitos" => { let h = p.habitos(); let f = h.iter().filter(|x| x.1).count(); if h.is_empty() { ic(tr("Criar hábito").into(), "") } else { anel(f as f32 / h.len() as f32, format!("{f}/{}", h.len()), "hábitos") } }
             "pausa" => { let lim = p.n("limite_pausa", 50); let v = tp.seguido as f32 / 60.0 / lim as f32; Bloco { alerta: v >= 1.0, ..anel(v.min(1.0), format!("{} min", tp.seguido / 60), "seguidos") } }
             "tempo_tela" => ic(duracao(p.hoje("tela") as u64), "hoje"),
-            "copiado" => ic(if self.wd.copiado.is_empty() { "Nada copiado".into() } else { cortar(&self.wd.copiado, 22) }, ""),
-            "nota" => ic(cortar(self.nt.lista.first().map_or("Escrever nota", |n| &n.titulo), 22), ""),
+            "copiado" => ic(if self.wd.copiado.is_empty() { tr("Nada copiado").into() } else { cortar(&self.wd.copiado, 22) }, ""),
+            "nota" => ic(cortar(self.nt.lista.first().map_or(tr("Escrever nota"), |n| &n.titulo), 22), ""),
             "baixando" => match l.baixando.first() {
                 Some(b) => { let s = format!("{}/s", tamanho(b.vel)); match b.parte() { Some(f) => anel(f, pct(f), &s), None => ic(tamanho(b.tem as f64), &s) } }
-                None => ic("Nada baixando".into(), ""),
+                None => ic(tr("Nada baixando").into(), ""),
             },
             "agua" => { let (n, m) = (p.hoje("agua"), p.n("meta_agua", 8)); Bloco { ligado: n >= m, ..anel(n as f32 / m.max(1) as f32, format!("{n}/{m}"), "copos") } }
             "contador" => ic(p.n("contador", 0).to_string(), ""),
 
             "ram" => uso(l.ram.0 as f32 / l.ram.1.max(1) as f32, "RAM"),
             "cpu" => uso(l.cpu, "CPU"),
-            "gpu" => l.gpu.map_or_else(|| ic("sem dados".into(), ""), |v| uso(v, "GPU")),
+            "gpu" => l.gpu.map_or_else(|| ic(tr("sem dados").into(), ""), |v| uso(v, "GPU")),
             "grafico" => Bloco { peca: Peca::Grafico(l.hist.clone()), texto: pct(l.cpu), minimo: "00%", ..Default::default() },
             "barras" => { let d = l.discos.iter().find(|d| d.0 == 'C').map_or(0.0, |d| 1.0 - d.1 as f32 / d.2.max(1) as f32); Bloco { peca: Peca::Barras([l.cpu, l.ram.0 as f32 / l.ram.1.max(1) as f32, l.gpu.unwrap_or(0.0), d]), ..Default::default() } }
             "campeao" => l.procs.first().map_or_else(espera, |x| ic(cortar(&x.0, 16), &tamanho(x.1 as f64))),
@@ -450,15 +451,15 @@ impl App {
             "disco" => l.discos.iter().find(|d| d.0 == 'C').map_or_else(espera, |d| { let v = 1.0 - d.1 as f32 / d.2.max(1) as f32; Bloco { alerta: v >= 0.9, ..anel(v, tamanho(d.1 as f64), "livres") } }),
             "discos" => ic(tamanho(l.discos.iter().map(|d| d.1 as f64).sum()), "livres"),
             "velocidade" => Bloco { peca: Peca::Nenhuma, minimo: "↓ 000 KB/s", texto: format!("↓ {}/s", tamanho(l.rede.0)), sub: format!("↑ {}/s", tamanho(l.rede.1)), ..Default::default() },
-            "conexao" => ic(if l.nome_rede.is_empty() { if self.rede.load(Ordering::Relaxed) { "…" } else { "Sem rede" }.into() } else { cortar(&l.nome_rede, 20) }, ""),
-            "ping" => l.ping.map_or_else(|| Bloco { alerta: true, ..ic("sem resposta".into(), "") }, |v| Bloco { alerta: v > 200, minimo: "00 ms", ..ic(format!("{v} ms"), "") }),
-            "ip" => ic(if l.ip.is_empty() { if self.rede.load(Ordering::Relaxed) { "…" } else { "Sem rede" }.into() } else { l.ip.clone() }, ""),
-            "bateria" => self.bat.map_or_else(|| ic("sem bateria".into(), ""), |(b, tomada)| Bloco { alerta: b <= 20 && !tomada, ligado: tomada, minimo: "00%", ..anel(b as f32 / 100.0, format!("{b}%"), if tomada { "na tomada" } else { "" }) }),
+            "conexao" => ic(if l.nome_rede.is_empty() { if self.rede.load(Ordering::Relaxed) { "…" } else { tr("Sem rede") }.into() } else { cortar(&l.nome_rede, 20) }, ""),
+            "ping" => l.ping.map_or_else(|| Bloco { alerta: true, ..ic(tr("sem resposta").into(), "") }, |v| Bloco { alerta: v > 200, minimo: "00 ms", ..ic(format!("{v} ms"), "") }),
+            "ip" => ic(if l.ip.is_empty() { if self.rede.load(Ordering::Relaxed) { "…" } else { tr("Sem rede") }.into() } else { l.ip.clone() }, ""),
+            "bateria" => self.bat.map_or_else(|| ic(tr("sem bateria").into(), ""), |(b, tomada)| Bloco { alerta: b <= 20 && !tomada, ligado: tomada, minimo: "00%", ..anel(b as f32 / 100.0, format!("{b}%"), if tomada { "na tomada" } else { "" }) }),
             "ligado" => ic(duracao(unsafe { windows::Win32::System::SystemInformation::GetTickCount64() } / 60_000), "ligado"),
 
             "mercado" | "conversor" => botao,
             "acao" => { let s = self.simbolo_acao(); let n = s.trim_end_matches(".SA").to_string(); self.preco(id).map_or_else(espera, |c| Bloco { sobe: Some(c.variacao() >= 0.0), ..so(format!("{n} {}", Self::preco_txt(id, c.preco)), &format!("{}%", br(c.variacao(), 2))) }) }
-            _ if w.grupo == 5 => self.preco(id).map_or_else(espera, |c| Bloco { sobe: Some(c.variacao() >= 0.0), ..so(format!("{} {}", w.nome, Self::preco_txt(id, c.preco)), &format!("{}%", br(c.variacao(), 2))) }),
+            _ if w.grupo == 5 => self.preco(id).map_or_else(espera, |c| Bloco { sobe: Some(c.variacao() >= 0.0), ..so(format!("{} {}", tr(w.nome), Self::preco_txt(id, c.preco)), &format!("{}%", br(c.variacao(), 2))) }),
             _ if w.grupo == 6 => { let k = EDITORIA.iter().position(|e| *e == id).unwrap_or(0); l.noticias.get(&k).filter(|v| !v.is_empty()).map_or_else(espera, |v| ic(cortar(&v[self.wd.noticia % v.len()].0, 38), "")) }
 
             "agenda" => {
@@ -468,19 +469,19 @@ impl App {
                 v.extend(p.proximo(hoje, ja).map(|(d, l)| (d.dias(), l.min.map_or(String::new(), |_| l.hora()), l.texto)));
                 match v.into_iter().min() {
                 Some((d, h, s)) => Bloco { alerta: d == hoje.dias(), ..ic(cortar(&s, 26), &if d == hoje.dias() && !h.is_empty() { h } else { Data::de_dias(d).quando() }) },
-                None => ic("Agenda livre".into(), ""),
+                None => ic(tr("Agenda livre").into(), ""),
             } }
-            "frase" => { let s = p.s("frase"); if s.is_empty() { ic("Escrever".into(), "") } else { so(cortar(&s, 40), "") } }
+            "frase" => { let s = p.s("frase"); if s.is_empty() { ic(tr("Escrever").into(), "") } else { so(cortar(&s, 40), "") } }
             "acordado" => Bloco { ligado: tp.acordado, ..botao },
             "cadernos" => botao,
             "letra" => ic(self.linha_da_letra().map(|i| cortar(&self.wd.x.letra[i].1, 34)).filter(|s| !s.is_empty()).unwrap_or("♪".into()), ""),
-            "recente" => ic(l.recentes.first().map_or("Nenhum".into(), |x| cortar(&x.0, 22)), ""),
-            "baixado" => ic(l.baixados.first().map_or("Nenhum".into(), |x| cortar(&x.0, 22)), ""),
+            "recente" => ic(l.recentes.first().map_or(tr("Nenhum").into(), |x| cortar(&x.0, 22)), ""),
+            "baixado" => ic(l.baixados.first().map_or(tr("Nenhum").into(), |x| cortar(&x.0, 22)), ""),
             "janelas" => ic(self.grupos.iter().map(|g| g.janelas.len()).sum::<usize>().to_string(), ""),
             "prateleira" => ic(match self.wd.p.s("prateleira").lines().count() { 0 => String::new(), n => n.to_string() }, ""),
             "lixeira" => ic(if l.lixo == 0 { String::new() } else { l.lixo.to_string() }, ""),
-            "volume" => Bloco { glifo: self.icone_volume(), minimo: "00%", texto: if self.vol.1 { "mudo".into() } else { pct(self.vol.0) }, ..Default::default() },
-            "microfone" => Bloco { glifo: if self.som.mic_mudo { "\u{EC54}" } else { "\u{E720}" }, alerta: self.som.mic_mudo, texto: if self.som.mic_mudo { "mudo".into() } else { String::new() }, ..Default::default() },
+            "volume" => Bloco { glifo: self.icone_volume(), minimo: "00%", texto: if self.vol.1 { tr("mudo").into() } else { pct(self.vol.0) }, ..Default::default() },
+            "microfone" => Bloco { glifo: if self.som.mic_mudo { "\u{EC54}" } else { "\u{E720}" }, alerta: self.som.mic_mudo, texto: if self.som.mic_mudo { tr("mudo").into() } else { String::new() }, ..Default::default() },
             "brilho" => ic(l.brilho.map_or("—".into(), |b| format!("{b}%")), ""),
             "escuro" => Bloco { ligado: !sistema::windows_claro(), ..botao },
             "controles" => Bloco { glifo: if self.m.tocando { "\u{E769}" } else { "\u{E768}" }, ..Default::default() },
@@ -619,11 +620,11 @@ impl App {
     }
     /// Aviso rápido, para o que acabou de ser feito.
     pub fn recado_curto(&mut self, glifo: &'static str, texto: &str) {
-        self.wd.recado = (glifo, texto.into());
+        self.wd.recado = (glifo, tr(texto).into());
         self.avisar(Aviso::Curto);
     }
     pub fn recado(&mut self, glifo: &'static str, texto: &str, som: bool) {
-        self.wd.recado = (glifo, texto.into());
+        self.wd.recado = (glifo, tr(texto).into());
         self.avisar(Aviso::Recado);
         if som { tocar_alarme(); }
     }
@@ -680,7 +681,7 @@ impl App {
         }
         let hora = format!("{:02}:{:02}", t.wHour, t.wMinute);
         if self.wd.p.n("alarme_ligado", 0) == 1 && hm(self.wd.p.n("alarme", 420)) == hora && self.wd.t.minuto_alarme != hora {
-            self.recado("\u{EA8F}", &format!("Alarme das {hora}"), true);
+            self.recado("\u{EA8F}", &f!("Alarme das {hora}", "{hora} alarm"), true);
         }
         if self.wd.t.minuto_alarme != hora {
             let (hoje, fim) = (Data::hoje(), format!(" · {hora}"));
@@ -734,7 +735,7 @@ impl App {
     pub fn receber_fontes(&mut self) {
         let antes = std::mem::replace(&mut self.wd.l, self.wd.f.leitura.lock().unwrap().clone());
         if antes.baixando != self.wd.l.baixando { self.pedir(0); }
-        if self.wd.l.chegou.0 != antes.chegou.0 { let s = format!("Baixado: {}", self.wd.l.chegou.1); self.recado_curto("\u{E896}", &s); }
+        if self.wd.l.chegou.0 != antes.chegou.0 { let s = f!("Baixado: {}", "Downloaded: {}", self.wd.l.chegou.1); self.recado_curto("\u{E896}", &s); }
         let achada = self.wd.f.achada.lock().unwrap().take();
         if let Some(r) = achada {
             self.wd.erro = r.is_none();
@@ -773,8 +774,8 @@ impl App {
             "volume" => self.executar(Acao::Mudo), "microfone" => self.executar(Acao::MicMudo), "controles" => self.executar(Acao::PlayPause), "organizar" => self.executar(Acao::Organizar),
             "escuro" => self.executar(Acao::TemaWindows(!sistema::windows_claro())),
             "dado" => { let n = sortear(6) + 1; self.wd.sorte.insert(id, n.to_string()); }
-            "moeda" => { let s = ["Cara", "Coroa"][sortear(2) as usize]; self.wd.sorte.insert(id, s.into()); }
-            "decidir" => { let s = ["Sim", "Não"][sortear(2) as usize]; self.wd.sorte.insert(id, s.into()); }
+            "moeda" => { let s = ["Cara", "Coroa"][sortear(2) as usize]; self.wd.sorte.insert(id, tr(s).into()); }
+            "decidir" => { let s = ["Sim", "Não"][sortear(2) as usize]; self.wd.sorte.insert(id, tr(s).into()); }
             "senha" => {
                 const L: &[u8; 64] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*";
                 let s: String = (0..16).map(|_| L[sortear(64) as usize] as char).collect();
@@ -814,7 +815,7 @@ impl App {
     }
     pub fn menu_widget(&mut self, id: &'static str) {
         let w = info(id);
-        let i = |icone, nome: &str, acao| Item { icone, nome: nome.into(), atalho: "".into(), acao };
+        let i = |icone, nome: &str, acao| Item { icone, nome: tr(nome).into(), atalho: "".into(), acao };
         let mut v = vec![];
         if w.cartao.is_some() { v.push(i("\u{E8A7}", w.nome, Acao::Widget(id))); }
         let n = self.cfg.widgets.iter().position(|x| *x == id).unwrap_or(0);

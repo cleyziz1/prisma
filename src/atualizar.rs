@@ -38,8 +38,10 @@ fn maiuscula(s: &str) -> String { let mut c = s.chars(); c.next().map_or(String:
 /// Os itens das notas da release, sem as marcas do texto e sem a parte que ensina a atualizar.
 fn resumir(notas: &str) -> Vec<(String, String)> {
     let (mut v, mut vale) = (vec![], true);
+    // As notas trazem o português primeiro e, depois de "## English", o mesmo em inglês.
+    let notas = match notas.split_once("## English") { Some((_, en)) if ingles() => en, Some((pt, _)) => pt, None => notas };
     for l in notas.lines().map(str::trim) {
-        if l.starts_with('#') { vale = !l.to_lowercase().contains("como atualizar"); continue; }
+        if l.starts_with('#') { let l = l.to_lowercase(); vale = !l.contains("como atualizar") && !l.contains("how to update"); continue; }
         let Some(l) = l.strip_prefix("- ").or(l.strip_prefix("* ")).filter(|_| vale) else { continue };
         let limpo = |s: &str| s.replace("**", "").chars().filter(|c| !c.is_control() && *c != '`').take(160).collect::<String>().trim().to_string();
         let (nome, resto) = l.strip_prefix("**").and_then(|s| s.split_once("**")).or(l.split_once(": ").filter(|x| x.0.chars().count() <= 48)).unwrap_or((l, ""));
@@ -78,8 +80,8 @@ fn consultar() -> Option<Option<Nova>> {
 pub fn procurar(pedido: bool) {
     std::thread::spawn(move || match consultar() {
         Some(Some(n)) => enviar(Carta::Nova(n, pedido)),
-        Some(None) => if pedido { enviar(Carta::Recado("\u{E73E}", "Você já tem a versão mais nova".into())); }
-        None => if pedido { enviar(Carta::Recado("\u{E783}", "Sem resposta do GitHub".into())); }
+        Some(None) => if pedido { enviar(Carta::Recado("\u{E73E}", tr("Você já tem a versão mais nova").into())); }
+        None => if pedido { enviar(Carta::Recado("\u{E783}", tr("Sem resposta do GitHub").into())); }
     });
 }
 
@@ -135,7 +137,7 @@ pub fn limpar(contar: bool) {
         instalar::anotar_versao(&exe);
         let _ = std::fs::remove_file(exe.with_extension("novo"));
         for _ in 0..10 { let a = exe.with_extension("antigo"); if !a.exists() || std::fs::remove_file(a).is_ok() { break; } std::thread::sleep(Duration::from_secs(1)); }
-        if contar { std::thread::sleep(Duration::from_secs(3)); enviar(Carta::Recado("\u{E73E}", format!("Prisma atualizado para {ATUAL}"))); }
+        if contar { std::thread::sleep(Duration::from_secs(3)); enviar(Carta::Recado("\u{E73E}", f!("Prisma atualizado para {ATUAL}", "Prisma updated to {ATUAL}"))); }
     });
 }
 

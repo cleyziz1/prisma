@@ -1,0 +1,1306 @@
+Lembrete¦Reminder
+todo dia¦every day
+toda semana¦every week
+todo mês¦every month
+todo ano¦every year
+dia todo¦all day
+Sua música¦Your music
+Artista¦Artist
+Você já tem a versão mais nova¦You already have the latest version
+Sem resposta do GitHub¦No answer from GitHub
+O download falhou¦The download failed
+O arquivo baixado veio com defeito¦The downloaded file is damaged
+Sem permissão para gravar na pasta do Prisma¦No permission to write to the Prisma folder
+Não deu para trocar o programa¦Couldn't replace the program
+Versão nova disponível¦New version available
+Instalando¦Installing
+Baixando¦Downloading
+Instalar agora¦Install now
+Depois¦Later
+O Prisma baixa, confere e reabre sozinho¦Prisma downloads, checks and reopens on its own
+Notificação¦Notification
+1 dia¦1 day
+Jogo da Steam¦Steam game
+Nenhum programa em segundo plano¦No programs in the background
+Em segundo plano¦In the background
+Tela e brilho¦Display and brightness
+resolucao monitor escala¦screen resolution monitor scale
+Luz noturna¦Night light
+azul noite tela¦blue night screen
+Som¦Sound
+audio volume alto-falante fone microfone¦audio volume speaker headphones microphone
+Notificações¦Notifications
+avisos nao perturbe foco¦alerts do not disturb focus
+Energia e bateria¦Power and battery
+suspender economia¦sleep saver
+Armazenamento¦Storage
+disco espaco limpar¦disk space clean
+Área de transferência¦Clipboard
+copiar colar historico¦copy paste history
+Sobre este computador¦About this PC
+nome do pc versao especificacoes¦pc name version specifications
+Bluetooth e dispositivos¦Bluetooth and devices
+fone mouse parear¦headphones mouse pair
+Impressoras e scanners¦Printers and scanners
+imprimir¦print
+ponteiro cursor velocidade¦pointer cursor speed
+gestos¦gestures
+Teclado¦Keyboard
+digitacao atalhos¦typing shortcuts
+rede internet sem fio¦network internet wireless
+Rede e internet¦Network and internet
+conexao ethernet cabo¦connection ethernet cable
+rede privada¦private network
+Ponto de acesso móvel¦Mobile hotspot
+hotspot compartilhar internet¦share internet
+rede¦network
+Papel de parede¦Wallpaper
+fundo plano imagem personalizar¦background desktop picture personalize
+Cores¦Colors
+tema escuro claro destaque¦theme dark light accent
+Temas¦Themes
+personalizar¦personalize
+Tela de bloqueio¦Lock screen
+senha imagem¦password picture
+Fontes¦Fonts
+letras tipografia¦letters typography
+Aplicativos instalados¦Installed apps
+desinstalar remover programa¦uninstall remove program
+Aplicativos padrão¦Default apps
+navegador abrir com¦browser open with
+Inicialização¦Startup
+iniciar com o windows ligar¦start with windows boot
+Opções de entrada¦Sign-in options
+senha pin digital rosto hello¦password pin fingerprint face hello
+Contas¦Accounts
+usuario email¦user email
+Data e hora¦Date and time
+relogio fuso¦clock time zone
+Idioma e região¦Language and region
+lingua portugues teclado¦english keyboard format
+Modo de jogo¦Game mode
+jogos fps¦games fps
+Acessibilidade¦Accessibility
+lupa narrador contraste¦magnifier narrator contrast
+Tamanho do texto¦Text size
+letra maior¦bigger font
+Privacidade e segurança¦Privacy and security
+permissoes¦permissions
+Permissão do microfone¦Microphone permission
+privacidade¦privacy
+Permissão da câmera¦Camera permission
+privacidade webcam¦privacy webcam
+Segurança do Windows¦Windows Security
+atualizacao atualizar¦update upgrade
+Recuperação¦Recovery
+restaurar formatar¦restore reset
+Painel de Controle¦Control Panel
+classico¦classic
+Copiados¦Copied
+Tarefas¦Tasks
+Avisos¦Alerts
+Nada marcado neste dia¦Nothing scheduled on this day
+Adicionar: almoço 13:00¦Add: lunch 1pm
+Nada tocando¦Nothing playing
+A música e os vídeos aparecem aqui¦Music and videos show up here
+Pausar¦Pause
+Voltar¦Back
+Zerar¦Reset
+Guarda o que você copiar, só na memória¦Keeps what you copy, in memory only
+Ligar¦Turn on
+O que você copiar aparece aqui¦What you copy shows up here
+1 arquivo na prateleira¦1 file on the shelf
+Nenhuma tarefa. Escreva uma no campo abaixo¦No tasks. Write one in the field below
+Nenhuma notificação nova¦No new notifications
+As notificações estão desligadas no Windows¦Notifications are turned off in Windows
+O Windows não deixou ler as notificações¦Windows didn't allow reading notifications
+Abrir no Windows¦Open in Windows
+Hoje¦Today
+hoje¦today
+amanhã¦tomorrow
+ontem¦yesterday
+dom¦Sun
+seg¦Mon
+ter¦Tue
+qua¦Wed
+qui¦Thu
+sex¦Fri
+sáb¦Sat
+dom.¦Sun
+seg.¦Mon
+ter.¦Tue
+qua.¦Wed
+qui.¦Thu
+sex.¦Fri
+sáb.¦Sat
+Cronômetro¦Stopwatch
+Parar¦Stop
+Iniciar¦Start
+Alarme¦Alarm
+Hora¦Hour
+Minuto¦Minute
+Desligar¦Turn off
+Fim do expediente¦End of workday
+Encerrado¦Done for today
+Seu texto¦Your text
+Escreva a frase da barra¦Write the text for the bar
+Enter salva¦Enter saves
+Nota¦Note
+Escreva aqui. Salva sozinho.¦Write here. Saves on its own.
+Água¦Water
+Meta por dia¦Daily goal
+Bebi um copo¦Drank a glass
+Tirar um¦Remove one
+Contador¦Counter
+Tempo de tela¦Screen time
+sem parar¦nonstop
+Avisar após¦Remind after
+Programas de hoje¦Today's programs
+Aparecem depois de um minuto de uso¦They show up after a minute of use
+Conta só com um destes widgets na barra¦Only counts with one of these widgets on the bar
+Mais memória¦Most memory
+Lendo...¦Reading...
+Discos¦Disks
+Rede¦Network
+Conexão¦Connection
+Sem rede¦No network
+IP local¦Local IP
+Latência¦Latency
+Conversor¦Converter
+Valor em reais¦Amount in reais
+Dólar¦Dollar
+Libra¦Pound
+Ouro¦Gold
+Sem conexão com o site. Tentando de novo...¦No connection to the site. Trying again...
+Buscando...¦Loading...
+Calculadora¦Calculator
+Digite uma conta¦Type a calculation
+As últimas contas ficam aqui¦Your latest calculations stay here
+Espaços¦Spaces
+Win + Alt + número¦Win + Alt + number
+Última sessão¦Last session
+aparece no próximo uso¦shows up next time
+Guardar o que está aberto¦Save what is open
+Clique abre. Um espaço cheio só é trocado depois de apagado.¦Click opens. A full space is only replaced after you delete it.
+Arquivos recentes¦Recent files
+Últimos downloads¦Latest downloads
+Organizar¦Organize
+Nada por aqui¦Nothing here
+Limpar¦Clear
+Nada novo. Os avisos estão em silêncio.¦Nothing new. Alerts are silenced.
+Foco¦Focus
+foco¦focus
+pausa¦break
+Compromisso, com hora se quiser¦Event, with a time if you like
+Nada marcado. Ex.: “Dentista 15:00” ou “Aluguel todo dia 5”¦Nothing scheduled. E.g. “Dentist 3pm” or “Rent every 5th”
+Cadernos¦Notebooks
+Página vazia¦Empty page
+Novo caderno¦New notebook
+Nova página¦New page
+Nome do caderno e Enter¦Notebook name and Enter
+Por exemplo: Trabalho, Receitas, Ideias.¦For example: Work, Recipes, Ideas.
+Clique na lixeira para apagar de vez.¦Click the bin to delete for good.
+A primeira linha é o título. Salva sozinho.¦The first line is the title. Saves on its own.
+Letra¦Lyrics
+Hora mundial¦World clock
+Dia do ano¦Day of the year
+Semana¦Week
+Para o ano novo¦To the new year
+Sol¦Sun
+Nascer¦Sunrise
+Pôr do sol¦Sunset
+Luz do dia¦Daylight
+Escolher cidade¦Choose city
+Sem conexão. Tentando de novo...¦No connection. Trying again...
+Buscando o clima...¦Loading the weather...
+Iluminada¦Illuminated
+Próxima cheia¦Next full moon
+Próxima nova¦Next new moon
+Sua cidade¦Your city
+Digite e aperte Enter¦Type and press Enter
+Não encontrei. Confira o nome e a conexão.¦Not found. Check the name and your connection.
+O nome vai para o Open-Meteo, que devolve a previsão.¦The name goes to Open-Meteo, which returns the forecast.
+Clima¦Weather
+Dados do Open-Meteo¦Data from Open-Meteo
+Qualidade do ar¦Air quality
+Sem dados para esta cidade¦No data for this city
+PM2,5¦PM2.5
+Limpar feitas¦Clear done
+Nova tarefa e Enter¦New task and Enter
+Ex.: Dentista amanhã 15:00, Pagar conta 05/01. Com hora, o Prisma lembra você.¦E.g. Dentist tomorrow 3pm, Pay bill Jan 5. With a time, Prisma reminds you.
+Hábitos de hoje¦Today's habits
+Novo hábito e Enter¦New habit and Enter
+Eles voltam a ficar por fazer a cada dia.¦They reset every day.
+Minutos¦Minutes
+Recomeçar¦Restart
+restantes¦left
+parado¦stopped
+de pausa¦of break
+de foco¦of focus
+Pausa¦Break
+Sistema¦System
+Processador¦Processor
+Memória¦Memory
+Placa de vídeo¦Graphics card
+Mercado¦Markets
+Yahoo Finanças¦Yahoo Finance
+Trocar a ação: PETR4, AAPL...¦Change the stock: AAPL, PETR4...
+Nenhuma tarefa pendente¦No pending tasks
+1 tarefa pendente¦1 pending task
+Baixando agora¦Downloading now
+menos de 1 min¦less than 1 min
+Nada baixando agora¦Nothing downloading now
+Navegadores e Steam aparecem aqui¦Browsers and Steam show up here
+Abrir a pasta Downloads¦Open the Downloads folder
+Atalhos do Prisma¦Prisma shortcuts
+F1 abre esta lista¦F1 opens this list
+Notas¦Notes
+Agenda¦Calendar
+Música¦Music
+Relógio¦Clock
+Win + Alt + 1 a 9¦Win + Alt + 1 to 9
+Abrir um espaço¦Open a space
+Retomar a última sessão¦Resume the last session
+Ctrl + Alt + Espaço¦Ctrl + Alt + Space
+Launcher e busca¦Launcher and search
+Organizar as janelas¦Arrange the windows
+Desfazer¦Undo
+Janelas automáticas¦Automatic tiling
+Trocar de lugar¦Swap places
+Mudar a disposição¦Change the layout
+Trocar de janela¦Switch windows
+Roda na barra¦Wheel on the bar
+Volume geral¦Overall volume
+Roda em um app¦Wheel on an app
+Volume só dele¦Volume of that app only
+Arrastar na barra¦Drag on the bar
+Mudar a ordem¦Change the order
+Roda de janelas¦Window wheel
+O que você copiou¦What you copied
+Texto da tela¦Screen text
+Conta-gotas¦Color picker
+Código copiado¦Code copied
+Não deu para copiar¦Couldn't copy
+Visual trocado¦Look changed
+Copie antes um código do Prisma¦Copy a Prisma code first
+O que aparece nela e onde ela fica¦What it shows and where it sits
+Cores, transparência e desfoque¦Colors, transparency and blur
+O que os botões e a tecla Windows abrem¦What the buttons and the Windows key open
+Como janelas e painéis se movem¦How windows and panels move
+Alt + Tab e janelas lado a lado¦Alt + Tab and side-by-side windows
+Música, painel rápido, fundo e contorno¦Music, quick panel, background and outline
+Atalhos, volume, busca e outras ajudas¦Shortcuts, volume, search and other helpers
+Desenho, tamanho e cantos¦Shape, size and corners
+Notificações, códigos, prévias e o que você copiou¦Notifications, codes, previews and what you copied
+Escolha quais passeiam na barra, e quantos¦Choose which ones stroll on the bar, and how many
+Clique em um para pôr na barra ou tirar¦Click one to add it to the bar or remove it
+Assim está a sua barra agora¦This is your bar right now
+Onde ela fica, o estilo e a forma¦Where it sits, its style and shape
+Cor, forma e tamanho dos ponteiros do mouse¦Color, shape and size of the mouse pointers
+Exibição¦Visibility
+ocultar esconder automatico barra visivel¦hide auto bar visible show
+Lugar na tela¦Position on screen
+topo cima embaixo lateral esquerda direita¦top bottom side left right
+Alinhamento¦Alignment
+centro esquerda¦center left
+Formato e tamanho¦Shape and size
+Pesquisa e tarefas¦Search and task view
+lupa botoes¦magnifier buttons
+musica tocando capsula¦music playing pill
+Estado do PC¦PC status
+rede volume bateria¦network volume battery
+hora data¦time date
+Cor de destaque¦Accent color
+cores realce¦colors highlight
+Tema do Windows¦Windows theme
+escuro claro modo¦dark light mode
+Transparência¦Transparency
+vidro¦glass
+Desfoque¦Blur
+blur vidro¦glass
+Cor livre¦Custom color
+arco iris matiz destaque windows¦rainbow hue accent windows
+Ponteiro do mouse¦Mouse pointer
+cursor seta mao cor¦cursor arrow hand color
+Cor do ponteiro¦Pointer color
+cursor colorido¦colored cursor
+Tamanho do ponteiro¦Pointer size
+cursor grande¦big cursor
+Soltar arquivos na barra¦Drop files on the bar
+prateleira arrastar¦shelf drag
+Olhada com a tecla espaço¦Peek with the space bar
+quick look previa explorador¦quick look preview explorer
+Menus no topo¦Menus at the top
+mac barra de menus¦mac menu bar
+Botão Iniciar¦Start button
+Tecla Windows¦Windows key
+Pesquisa¦Search
+lupa busca win s¦magnifier find win s
+Aplicativos no launcher¦Apps in the launcher
+programas usados todos¦programs used all
+Lugar do launcher¦Launcher position
+menu iniciar onde abre centro canto topo esquerda direita mouse¦start menu where opens center corner top left right mouse
+Abertura do launcher¦Launcher opening
+menu iniciar animacao abrir crescer gaveta deslizar¦start menu animation open grow drawer slide
+Botões de energia¦Power buttons
+desligar reiniciar suspender bloquear¦shut down restart sleep lock
+Animações de janelas¦Window animations
+efeitos¦effects
+Painéis e ilha¦Panels and island
+movimento efeitos¦motion effects
+Minimizar e restaurar¦Minimize and restore
+animacao¦animation
+Maximizar¦Maximize
+Fechar¦Close
+Velocidade¦Speed
+animacao rapida lenta¦animation fast slow
+Janelas minimizadas¦Minimized windows
+Disposição das janelas¦Window layout
+organizar mosaico tiling¦arrange tiling
+organizar colunas grade¦arrange columns grid
+Painel rápido¦Quick panel
+volume rede¦volume network
+Painel de música¦Music panel
+disco capa¦disc cover
+Fundo dos painéis¦Panel background
+vidro papel de parede¦glass wallpaper
+Acabamento¦Finish
+brilho aurora¦shine aurora
+Contorno¦Outline
+borda linha¦border line
+Cantos¦Corners
+redondos retos¦round square
+Abrir com o Windows¦Open with Windows
+iniciar junto inicializar¦startup boot start
+Quando sair versão nova¦When a new version is out
+atualizar update¦update upgrade
+Voltar ao padrão¦Back to defaults
+restaurar redefinir¦restore reset
+Fechar o Prisma¦Quit Prisma
+sair¦exit close
+Atalhos com Win + Alt¦Shortcuts with Win + Alt
+teclado¦keyboard
+Volume por aplicativo¦Volume per app
+roda som¦wheel sound
+Arrastar partes da barra¦Drag parts of the bar
+ordem mover¦order move
+Downloads na barra¦Downloads on the bar
+baixar¦download
+Continuar de onde parou¦Pick up where you left off
+sessao reiniciar¦session restart
+Arquivos na busca¦Files in search
+Letra das músicas¦Song lyrics
+Atalhos do teclado¦Keyboard shortcuts
+lista teclas¦list keys
+Tamanho¦Size
+barra grande pequena¦bar big small
+Espaço entre os ícones¦Space between icons
+Cantos da barra¦Bar corners
+Onda dos ícones¦Icon wave
+macos dock mouse crescer zoom animacao¦macos dock mouse grow zoom animation
+Imagem do vídeo¦Video picture
+capa youtube¦cover youtube
+Widgets na barra compacta¦Widgets on the compact bar
+mostrar icones valor¦show icons value
+ilha dinamica lugar lado esquerda direita topo¦island position side left right top
+Estilo da ilha¦Island style
+neon preta colorida vidro¦neon black colorful glass
+Forma da ilha¦Island shape
+entalhe notch cartao¦notch card
+Em repouso¦At rest
+ilha fio capsula¦island line pill
+Tamanho da ilha¦Island size
+Abrir a música com o mouse¦Open music on hover
+passar cima hover¦mouse over
+Barra ao sumir e voltar¦Bar hide and show
+animacao ocultar centro¦animation hide center
+avisos calendario¦alerts calendar
+Ícones das notificações¦Notification icons
+avisos pilha¦alerts stack
+Códigos de verificação¦Verification codes
+Prévias das janelas¦Window previews
+miniaturas¦thumbnails
+Histórico do que copiou¦Copy history
+area de transferencia copiar colar¦clipboard copy paste
+Mostrar os pets¦Show the pets
+bichinhos mascotes¦animals mascots
+Tamanho dos pets¦Pet size
+bichinhos¦animals
+Passeio¦Strolling
+pets andar velocidade¦pets walk speed
+Gestos¦Tricks
+pets brincar¦pets play
+Onde ficam¦Where they stay
+pets lugar dentro barra¦pets position inside bar
+Mexer com o mouse¦Interact with the mouse
+pets clicar arrastar¦pets click drag
+tema¦theme
+Usar este tema¦Use this theme
+Procurar um ajuste¦Find a setting
+Resultados¦Results
+Nenhum ajuste com esse nome¦No setting with that name
+Enter abre o escolhido¦Enter opens the selected one
+Personalizar¦Personalize
+Sempre visível¦Always visible
+Aparece sozinha¦Shows on its own
+Oculta¦Hidden
+A do Windows¦The Windows one
+Soltas¦Loose
+Calmas¦Calm
+Paradas¦Still
+redondos¦round
+discretos¦subtle
+retos¦square
+pequena¦small
+média¦medium
+grande¦large
+enorme¦huge
+Abre com o Windows¦Opens with Windows
+Não abre com o Windows¦Doesn't open with Windows
+Atalhos desligados¦Shortcuts off
+Atalhos ligados¦Shortcuts on
+Cápsulas¦Pills
+Unida¦Joined
+Compacta¦Compact
+Inteira¦Full
+Na ilha¦On the island
+No cartão¦On the card
+Só no painel¦Panel only
+Do Windows¦From Windows
+Claro¦Light
+Escuro¦Dark
+Colorido¦Colorful
+No topo¦At the top
+Topo, à esquerda¦Top left
+Topo, à direita¦Top right
+Lado esquerdo¦Left side
+Lado direito¦Right side
+Desligada¦Off
+Escondidos¦Hidden
+Nenhum na barra¦None on the bar
+1 na barra¦1 on the bar
+Pequenos¦Small
+Médios¦Medium
+Grandes¦Large
+Enormes¦Huge
+Parados, eles só brincam no lugar¦When still, they only play in place
+Parados¦Still
+Calmo¦Calm
+Agitado¦Lively
+De quanto em quanto tempo brincam¦How often they do tricks
+Raros¦Rare
+Normais¦Normal
+Muitos¦Many
+Em cima da barra¦On top of the bar
+Dentro da barra¦Inside the bar
+Clique, arraste ou use o botão direito¦Click, drag or right-click
+Começar 25 min de foco¦Start 25 min of focus
+Tarefa anotada¦Task saved
+Vai esperar durante o foco¦It will wait during focus
+Não espera mais¦It no longer waits
+Liberar 5 min¦Allow 5 min
+Guarda os últimos 40 textos que você copiar.¦Keeps the last 40 texts you copy.
+Ficam só na memória e somem ao fechar.¦They stay in memory only and vanish on exit.
+Abrir a do Windows¦Open the Windows one
+Procurar no que foi copiado¦Search what was copied
+Copie um texto e ele aparece aqui¦Copy some text and it shows up here
+Nada com esse texto¦Nothing with that text
+Clique para colar onde você estava¦Click to paste where you were
+Arrumado e copiado¦Tidied and copied
+Na tomada¦Plugged in
+na tomada¦plugged in
+Conectado¦Connected
+Sem internet¦No internet
+Dispositivos¦Devices
+Bateria¦Battery
+Brilho¦Brightness
+Trabalho¦Work
+Jogos¦Games
+Código¦Code
+Criar¦Create
+Estudo¦Study
+Noite¦Evening
+1 programa não abriu¦1 program didn't open
+Tudo de volta¦Everything is back
+Ainda não há uma sessão guardada¦There is no saved session yet
+Este espaço está vazio¦This space is empty
+Nenhum aplicativo com esse nome¦No app with that name
+Novo espaço¦New space
+aparece depois de reiniciar¦shows up after a restart
+Programas e páginas que abrem juntos, cada um no seu lugar.¦Programs and pages that open together, each in its place.
+Começar vazio¦Start empty
+Ou comece por um pronto, com o que você tem instalado:¦Or start from a ready-made one, with what you have installed:
+página¦page
+tela cheia¦full screen
+lugar guardado¦saved position
+onde abrir¦anywhere
+Vazio. Escreva abaixo o nome de um aplicativo ou o endereço de um site.¦Empty. Write the name of an app or a site address below.
+Novo nome e Enter¦New name and Enter
+Adicionar: nome do aplicativo ou endereço do site, e Enter¦Add: app name or site address, then Enter
+Trocar pelo que está aberto¦Replace with what is open
+Minimiza o resto: sim¦Minimize the rest: yes
+Minimiza o resto: não¦Minimize the rest: no
+Excluir?¦Delete?
+Excluir¦Delete
+Escolha um lugar para a janela¦Choose a place for the window
+Metade de cima¦Top half
+Canto de cima, à direita¦Top right corner
+Metade direita¦Right half
+Canto de baixo, à direita¦Bottom right corner
+Metade de baixo¦Bottom half
+Canto de baixo, à esquerda¦Bottom left corner
+Metade esquerda¦Left half
+Canto de cima, à esquerda¦Top left corner
+Terço do meio¦Middle third
+Dois terços à direita¦Right two thirds
+Terço direito¦Right third
+Centro, grande¦Center, large
+Minimizar¦Minimize
+Centro¦Center
+Terço esquerdo¦Left third
+Dois terços à esquerda¦Left two thirds
+Arraste sobre o texto que quer copiar   ·   Esc cancela¦Drag over the text you want to copy   ·   Esc cancels
+Notícias¦News
+Mundo¦World
+Economia¦Economy
+Tecnologia¦Technology
+Esporte¦Sports
+Saúde¦Health
+Cultura¦Culture
+Usando a bateria¦On battery
+no microfone¦on the microphone
+Conectado à internet¦Connected to the internet
+Código de verificação¦Verification code
+Copiar¦Copy
+Instalando; ele reabre sozinho¦Installing; it reopens on its own
+Baixando a versão nova¦Downloading the new version
+Atualizar¦Update
+Novidades¦What's new
+Remover o ¦Remove 
+O Windows através de um ¦Windows through a 
+prisma.¦prism.
+A barra de tarefas do Windows volta ao lugar,¦The Windows taskbar goes back to its place,
+e o programa sai do PC.¦and the program leaves your PC.
+Barra em cápsulas, ilha dinâmica, launcher e widgets.¦A bar in pills, a dynamic island, a launcher and widgets.
+O Prisma fica no lugar da barra de tarefas enquanto está aberto. Ao sair, ela volta.¦Prisma takes the taskbar's place while it is open. When you quit, the taskbar returns.
+Guardar meus ajustes e notas¦Keep my settings and notes
+Cancelar¦Cancel
+Remover¦Remove
+Começar¦Get started
+Usar sem instalar¦Use without installing
+Grátis, sem conta e sem anúncios¦Free, no account and no ads
+Do seu jeito¦Your way
+Tema¦Theme
+Abrir junto com o Windows¦Open with Windows
+Atalho no menu Iniciar¦Start menu shortcut
+Tudo isso muda depois, em Personalizar.¦You can change all of this later, in Personalize.
+Usar o Prisma¦Use Prisma
+Instalar¦Install
+Preparando¦Getting ready
+Não deu para remover¦Couldn't remove
+Não deu para instalar¦Couldn't install
+Tentar de novo¦Try again
+removido.¦removed.
+Tudo ¦All 
+pronto.¦set.
+Seus ajustes e notas ficaram guardados para quando você voltar.¦Your settings and notes were kept for when you come back.
+Os ajustes e as notas foram apagados.¦The settings and notes were deleted.
+abre o launcher¦opens the launcher
+pesquisa¦search
+Personalizar › Geral¦Personalize › General
+sair do Prisma¦quit Prisma
+Abrir o Prisma¦Open Prisma
+Instalar o Prisma¦Install Prisma
+Bem-vindo ao Prisma¦Welcome to Prisma
+Remover o Prisma¦Remove Prisma
+O Prisma está aberto e não fechou. Feche em Personalizar, Geral, Sair¦Prisma is open and didn't close. Quit it in Personalize, General, Quit
+Não achei o arquivo do instalador¦Installer file not found
+Fechando o Prisma que está aberto¦Closing the Prisma that is open
+Preparando a pasta¦Preparing the folder
+Copiando o programa¦Copying the program
+Conferindo a cópia¦Checking the copy
+A cópia do programa saiu com defeito¦The copy of the program is damaged
+Guardando as suas escolhas¦Saving your choices
+Criando os atalhos¦Creating the shortcuts
+Registrando no Windows¦Registering with Windows
+Não deu para registrar o Prisma no Windows¦Couldn't register Prisma with Windows
+Tudo no lugar¦Everything in place
+Não achei o programa¦Program not found
+Este Prisma não foi instalado por aqui. Para tirar, feche e apague a pasta dele¦This Prisma wasn't installed from here. To remove it, close it and delete its folder
+Devolvendo a barra do Windows¦Bringing back the Windows taskbar
+Tirando os atalhos¦Removing the shortcuts
+Guardando os seus ajustes e notas¦Keeping your settings and notes
+Apagando os ajustes e as notas¦Deleting the settings and notes
+Tirando o programa¦Removing the program
+Pronto¦Done
+Barra de tarefas¦Taskbar
+Menu Iniciar¦Start menu
+Animações¦Animations
+Janelas¦Windows
+Painéis¦Panels
+Geral¦General
+Recursos¦Features
+Formato da barra¦Bar shape
+Início¦Home
+Ponteiro¦Pointer
+Personalizar o Prisma¦Personalize Prisma
+Fixados¦Pinned
+Mais usados¦Most used
+Todos os aplicativos¦All apps
+Configurações do Windows¦Windows settings
+Arquivos¦Files
+Busque aplicativos, arquivos e ajustes, ou digite uma conta¦Search apps, files and settings, or type a calculation
+Lendo os aplicativos...¦Reading the apps...
+Nada encontrado¦Nothing found
+Enter copia¦Enter copies
+Só os mais usados¦Most used only
+Reiniciar¦Restart
+Suspender¦Sleep
+Bloquear¦Lock
+Lista¦List
+Blocos¦Tiles
+Medidores¦Gauges
+Capa¦Cover
+Disco¦Disc
+Faixa¦Strip
+Sempre na tela¦Always on screen
+Aparece no rodapé da tela¦Shows at the screen edge
+Some por completo¦Disappears completely
+A barra original volta¦The original taskbar returns
+Visível¦Visible
+Embaixo¦Bottom
+Em cima¦Top
+Esquerda¦Left
+Direita¦Right
+Pede a barra em outro lugar¦Needs the bar somewhere else
+Os menus do programa em uso, como no Mac¦The menus of the program in use, like on a Mac
+Topo¦Top
+Cápsulas soltas¦Separate pills
+Uma peça só¦A single piece
+Compacta, só os ícones¦Compact, icons only
+De ponta a ponta¦Edge to edge
+Escolher¦Choose
+Botões ao lado do Iniciar¦Buttons next to Start
+Cápsula com o que está tocando¦Pill with what is playing
+Rede, volume e bateria¦Network, volume and battery
+Para voltar aqui com a barra oculta, use Ctrl + Alt + Espaço.¦To come back here with the bar hidden, use Ctrl + Alt + Space.
+O que ele abre¦What it opens
+O que ela abre¦What it opens
+A lupa da barra e Win + S¦The bar's magnifier and Win + S
+A busca encontra todos sempre¦Search always finds them all
+Usados¦Used
+Todos¦All
+Bloquear, suspender, reiniciar e desligar¦Lock, sleep, restart and shut down
+Na barra¦On the bar
+À esquerda¦Left
+À direita¦Right
+No mouse¦At the mouse
+Subir¦Rise
+Crescer¦Grow
+Gaveta¦Drawer
+Deslizar¦Slide
+Suave¦Fade
+Nenhuma¦None
+Ctrl + Alt + Espaço abre o launcher em qualquer caso. O lugar e a abertura valem também para a pesquisa.¦Ctrl + Alt + Space always opens the launcher. Position and opening also apply to search.
+Notas, agenda, espaços e outros¦Notes, calendar, spaces and more
+Roda do mouse sobre o ícone dele¦Mouse wheel over its icon
+Mudam de ordem ao segurar e mover¦Hold and move to reorder
+Aparecem enquanto algo baixa¦Shown while something downloads
+Pergunta depois de reiniciar o PC¦Asks after the PC restarts
+Só os nomes, e só neste PC¦Names only, and only on this PC
+Envia título e artista ao lrclib.net¦Sends title and artist to lrclib.net
+Vão para a prateleira ou abrem no programa¦They go to the shelf or open in the program
+Mostra o arquivo selecionado no Explorador¦Shows the file selected in File Explorer
+Ver a lista¦See the list
+Basta passar por cima dela na barra¦Just hover over it on the bar
+Também vale para o launcher¦Also applies to the launcher
+Vidro¦Glass
+Papel¦Wallpaper
+Luz por cima do fundo¦Light over the background
+Liso¦Plain
+Brasa¦Ember
+Linha em volta¦Line around it
+Nenhum¦None
+Fino¦Thin
+Destaque¦Accent
+Redondos¦Round
+Discretos¦Subtle
+Retos¦Square
+Vale para os painéis, o launcher e o Alt + Tab.¦Applies to the panels, the launcher and Alt + Tab.
+E o calendário do relógio¦And the clock's calendar
+De quem são e quantas, na barra¦Who they are from and how many, on the bar
+Lê as notificações para achar o código¦Reads notifications to find the code
+Ao clicar em um app com várias¦When clicking an app with several
+40 textos, só na memória. Win + Alt + V¦40 texts, in memory only. Win + Alt + V
+Quem atualiza é a loja da Microsoft¦Updated by the Microsoft Store
+Abrir a loja¦Open the Store
+Procura no GitHub a cada 10 minutos¦Checks GitHub every 10 minutes
+Avisar¦Notify
+Nada¦Nothing
+Mostra o que mudou e instala daqui¦Shows what changed and installs from here
+Procurar¦Check
+Desfaz os ajustes do Prisma¦Undoes the Prisma settings
+Restaurar¦Restore
+Sair¦Quit
+Cascata¦Cascade
+Soltos¦Loose
+Calmos¦Calm
+Voar¦Fly
+Encolher¦Shrink
+Sumir¦Vanish
+Gênio¦Genie
+Cair¦Drop
+Rápida¦Fast
+Lenta¦Slow
+Cada opção mostra como ela se move. Clique em uma para usar.¦Each option shows how it moves. Click one to use it.
+Topo esquerdo¦Top left
+Topo direito¦Top right
+Música e avisos na borda da tela¦Music and alerts at the edge of the screen
+Desligada: tudo fica no cartão de mídia¦Off: everything stays on the media card
+Preta¦Black
+Colorida¦Colorful
+Flutuante¦Floating
+Entalhe¦Notch
+Cartão¦Card
+Fio¦Line
+Cápsula¦Pill
+Escondida¦Hidden
+Cada mudança mostra a ilha por um instante no lugar dela.¦Each change briefly shows the island in its place.
+O cartão de mídia abre na música da barra, com avisos, tarefas e agenda.¦The media card opens from the music on the bar, with alerts, tasks and calendar.
+Curtos: o ícone e o valor¦Short: the icon and the value
+Sem¦None
+Curtos¦Short
+Completos¦Full
+Pequena¦Small
+Média¦Medium
+Grande¦Large
+Enorme¦Huge
+Juntos¦Tight
+Suaves¦Soft
+Quando o site não envia uma capa¦When the site sends no cover
+Leve¦Light
+Forte¦Strong
+A imagem do vídeo é lida da janela dele e fica só na memória.¦The video picture is read from its window and stays in memory only.
+Mostrar também no Alt + Tab¦Also show them in Alt + Tab
+Arruma sozinho ao abrir e fechar¦Arranges on its own as windows open and close
+Repetir Ctrl + Alt + T também troca¦Pressing Ctrl + Alt + T again also switches
+Pilha¦Stack
+Colunas¦Columns
+Grade¦Grid
+Alt + Tab avança, com Shift volta, as setas andam e Esc cancela.¦Alt + Tab moves on, Shift goes back, arrows navigate and Esc cancels.
+A primeira é a do tema¦The first one is the theme's
+Deslize até a que quiser¦Slide to the one you like
+Muda o Windows e os aplicativos¦Changes Windows and the apps
+Copiar o código do meu visual¦Copy the code of my look
+Usar um código copiado¦Use a copied code
+O do Windows volta ao sair¦The Windows one returns on exit
+Com a borda branca¦With a white border
+Sobre o escolhido na acessibilidade¦On top of the accessibility setting
+Médio¦Medium
+Os do Windows estão em uso. Escolha uma cor para trocar por estes.¦The Windows ones are in use. Choose a color to switch to these.
+Vale em todos os programas que usam os ponteiros do Windows.¦Works in every program that uses the Windows pointers.
+A barra do Prisma está oculta; os widgets ficam nela.¦The Prisma bar is hidden; widgets live on it.
+Escondidos no formato compacto. Escolha ao lado como mostrar.¦Hidden in the compact shape. Choose how to show them on the right.
+Clique em um widget para pôr na barra.¦Click a widget to put it on the bar.
+Aplicativos¦Apps
+Continuar de onde parou?¦Pick up where you left off?
+Sim¦Yes
+Não¦No
+Organizar janelas¦Arrange windows
+Desfazer organização¦Undo arrangement
+Copiar texto da tela¦Copy text from screen
+Prateleira de arquivos¦File shelf
+Manter o PC acordado¦Keep the PC awake
+Abrir vídeo ou foto¦Open video or photo
+Organizar downloads¦Organize downloads
+Escolher pets¦Choose pets
+Escolher widgets¦Choose widgets
+Gerenciador de Tarefas¦Task Manager
+Sair do Prisma¦Quit Prisma
+Desligando...¦Hanging up...
+Nenhum texto encontrado¦No text found
+Executar como administrador¦Run as administrator
+Abrir o local do arquivo¦Open file location
+Colocar em um grupo¦Add to a group
+Esperar durante o foco¦Wait during focus
+Ver as janelas¦See the windows
+Fechar todas as janelas¦Close all windows
+Fechar janela¦Close window
+A versão nova não abriu; a anterior continua¦The new version didn't open; the previous one stays
+Chamada desligada¦Call ended
+Desligue pela janela do programa¦Hang up from the program's window
+Editar¦Edit
+Exibir¦View
+Janela¦Window
+Área de trabalho¦Desktop
+Nova janela¦New window
+Minimizar tudo dele¦Minimize all of it
+Refazer¦Redo
+Recortar¦Cut
+Colar¦Paste
+Selecionar tudo¦Select all
+Localizar¦Find
+Aumentar¦Zoom in
+Diminuir¦Zoom out
+Tamanho normal¦Actual size
+Tela cheia¦Full screen
+Maximizar ou restaurar¦Maximize or restore
+Organizar todas¦Arrange all
+Principal e pilha¦Main and stack
+Principal em cima¦Main on top
+Janelas automáticas ligadas¦Automatic tiling on
+Janelas automáticas desligadas¦Automatic tiling off
+Nota nova¦New note
+Nome do caderno¦Notebook name
+Buscar¦Search
+Sem mais texto¦No more text
+Caderno vazio¦Empty notebook
+Comece a escrever para criar uma nota¦Start writing to create a note
+Lembrar¦Remind
+Apagar?¦Delete?
+Nota copiada¦Note copied
+ · mudou hoje¦ · changed today
+ · mudou ontem¦ · changed yesterday
+Abrir¦Open
+Imagens¦Pictures
+Vídeos¦Videos
+Músicas¦Music
+Documentos¦Documents
+Compactados¦Archives
+Programas¦Programs
+Tudo voltou ao lugar¦Everything is back in place
+Cada tipo vai para uma pasta em Downloads¦Each type goes to a folder in Downloads
+Nada solto para organizar¦Nothing loose to organize
+Abrir Downloads¦Open Downloads
+Desfazer a última vez¦Undo the last time
+Chamada¦Call
+Os outros¦The others
+Saída¦Output
+Você¦You
+Mic mudo¦Mic muted
+Microfone¦Microphone
+Som mudo¦Sound muted
+Falar em¦Speak through
+Ouvir em¦Listen on
+Nenhum encontrado¦None found
+Abrir todos¦Open all
+Renomear e organizar¦Rename and organize
+Desfazer o grupo¦Ungroup
+Novo grupo¦New group
+Grupo¦Group
+Este grupo não existe mais¦This group no longer exists
+Nome do grupo¦Group name
+Tela¦Display
+Ajustes do Windows¦Windows settings
+Fazer agora¦Do it now
+Conta¦Calculation
+Fechar programa¦Close program
+Arquivos e pastas¦Files and folders
+Pesquise aplicativos, arquivos, ajustes ou faça uma conta¦Search apps, files, settings or do a calculation
+Ajustes rápidos¦Quick settings
+Abre no seu navegador¦Opens in your browser
+Aplicativo¦App
+Ajuste do Windows¦Windows setting
+Enter faz na hora¦Enter does it right away
+Cada janela ainda pode pedir para salvar¦Each window may still ask you to save
+Programa ou atalho¦Program or shortcut
+Arquivo ou pasta¦File or folder
+Copiar o resultado¦Copy the result
+Fechar as janelas¦Close the windows
+Fazer¦Do it
+Pesquisar¦Search
+Mostrar na pasta¦Show in folder
+Abrir onde ele está¦Open its location
+↑ ↓ escolhem   ·   Enter abre   ·   Esc limpa e fecha¦↑ ↓ choose   ·   Enter opens   ·   Esc clears and closes
+janeiro¦January
+fevereiro¦February
+março¦March
+abril¦April
+maio¦May
+junho¦June
+julho¦July
+agosto¦August
+setembro¦September
+outubro¦October
+novembro¦November
+dezembro¦December
+domingo¦Sunday
+segunda¦Monday
+terça¦Tuesday
+quarta¦Wednesday
+quinta¦Thursday
+sexta¦Friday
+sábado¦Saturday
+Lua nova¦New moon
+Crescente¦Waxing crescent
+Quarto crescente¦First quarter
+Gibosa crescente¦Waxing gibbous
+Lua cheia¦Full moon
+Gibosa minguante¦Waning gibbous
+Quarto minguante¦Last quarter
+Minguante¦Waning crescent
+Bom dia¦Good morning
+Boa tarde¦Good afternoon
+Boa noite¦Good evening
+A barra já está cheia de pets¦The bar is already full of pets
+Macia¦Soft
+Clássica¦Classic
+Fina¦Slim
+Ponto¦Dot
+Nada foi para a Lixeira¦Nothing went to the Recycle Bin
+Segure e arraste para onde quiser¦Hold and drag wherever you like
+Prateleira¦Shelf
+Solte arquivos em cima da barra¦Drop files on the bar
+e arraste daqui para onde precisar.¦and drag them from here to where you need.
+Não está mais lá¦No longer there
+Arraste daqui¦Drag from here
+Explorador de Arquivos¦File Explorer
+Prisma escuro¦Prisma dark
+Prisma claro¦Prisma light
+Automático¦Automatic
+Papel claro¦Light wallpaper
+Papel automático¦Automatic wallpaper
+Vidro claro¦Light glass
+Grafite¦Graphite
+Preto puro¦Pure black
+Meia-noite¦Midnight
+Floresta¦Forest
+Ameixa¦Plum
+Café¦Coffee
+Cereja¦Cherry
+Pergaminho¦Parchment
+Nuvem¦Cloud
+Menta¦Mint
+Lavanda¦Lavender
+Pêssego¦Peach
+Rosa¦Pink
+Oceano¦Ocean
+Ardósia¦Slate
+Nórdico¦Nordic
+Vinho¦Wine
+Cobre¦Copper
+Néon¦Neon
+Tinta¦Ink
+Céu¦Sky
+Areia¦Sand
+Sálvia¦Sage
+Gelo¦Ice
+Limão¦Lemon
+Jornal¦Newspaper
+Lilás¦Lilac
+Elétrico¦Electric
+Uva¦Grape
+Carmim¦Carmine
+Esmeralda¦Emerald
+Petróleo¦Teal
+Girassol¦Sunflower
+Lima¦Lime
+Chiclete¦Bubblegum
+Tangerina¦Tangerine
+Principais¦Main
+Escuros¦Dark
+Claros¦Light
+Vivos¦Vivid
+Tirar espaços sobrando¦Remove extra spaces
+Tudo em uma linha¦All in one line
+MAIÚSCULAS¦UPPERCASE
+minúsculas¦lowercase
+Primeira maiúscula¦Capitalize first letter
+Linhas em ordem¦Sort lines
+Sem linhas repetidas¦Remove repeated lines
+Organizar o JSON¦Format JSON
+Compactar o JSON¦Compact JSON
+Ler endereço codificado¦Decode URL
+Ler Base64¦Decode Base64
+Virar Base64¦Encode Base64
+Miniaturas¦Thumbnails
+Ícones¦Icons
+Palco¦Stage
+Painel¦Panel
+Carrossel¦Carousel
+Mapa¦Map
+polegadas¦inches
+pés¦feet
+jardas¦yards
+milhas¦miles
+libras¦pounds
+onças¦ounces
+arrobas¦arrobas (15 kg)
+galões¦gallons
+xícaras¦cups (240 ml)
+colheres de sopa¦tablespoons
+segundos¦seconds
+minutos¦minutes
+horas¦hours
+dias¦days
+semanas¦weeks
+anos¦years
+nós¦knots
+alqueires paulistas¦alqueires (24,200 m²)
+pés²¦ft²
+Vídeos e fotos¦Videos and photos
+Fotos¦Photos
+Não consegui abrir esta foto¦Couldn't open this photo
+Não consegui reproduzir este vídeo¦Couldn't play this video
+Básico¦Basics
+Relógios¦Clocks
+Dia a dia¦Everyday
+Som e tela¦Sound and screen
+Ferramentas¦Tools
+Central de widgets¦Widget hub
+Relógio, calendário, clima e tarefas¦Clock, calendar, weather and tasks
+Separador¦Separator
+Linha fina entre dois widgets¦Thin line between two widgets
+Espaço¦Gap
+Divide os widgets em duas cápsulas¦Splits the widgets into two pills
+Saudação¦Greeting
+Bom dia, boa tarde, boa noite¦Good morning, afternoon, evening
+Com segundos¦With seconds
+Hora com os segundos¦Time with seconds
+De ponteiros¦Analog
+Relógio analógico pequeno¦Small analog clock
+De folhas¦Flip clock
+Como o das estações antigas¦Like the ones in old stations
+Por extenso¦In words
+A hora escrita em palavras¦The time written in words
+Binário¦Binary
+Hora e minuto em luzes¦Hour and minute in lights
+Role para trocar de cidade¦Scroll to change the city
+Hora universal¦Universal time
+Folhinha¦Date tile
+Dia da semana e do mês¦Day of the week and month
+Semana do ano¦Week of the year
+O número da semana atual¦The current week number
+Progresso do dia¦Day progress
+Quanto do dia já passou¦How much of the day has passed
+Progresso do ano¦Year progress
+Quanto do ano já passou¦How much of the year has passed
+Ano novo¦New year
+Dias que faltam para a virada¦Days left until New Year
+Fase da lua¦Moon phase
+Como ela está hoje¦How it looks today
+Botão do meio inicia e para¦Middle click starts and stops
+Botão do meio liga e desliga¦Middle click turns on and off
+Quanto falta para sair¦Time left until you leave
+Clima agora¦Weather now
+Temperatura e tempo¦Temperature and conditions
+Clima de amanhã¦Tomorrow's weather
+Máxima e mínima¦High and low
+Próximas horas¦Next hours
+Previsão de 4 horas¦4-hour forecast
+Chance de chuva¦Chance of rain
+A maior das próximas horas¦The highest in the next hours
+Vento¦Wind
+Velocidade e direção¦Speed and direction
+Umidade¦Humidity
+Umidade do ar¦Air humidity
+Índice UV¦UV index
+O maior de hoje¦Today's highest
+Nascer e pôr do sol¦Sunrise and sunset
+O próximo dos dois¦The next of the two
+Índice europeu, menor é melhor¦European index, lower is better
+Próxima tarefa¦Next task
+A primeira da lista¦The first on the list
+Tarefas feitas¦Tasks done
+Quantas já terminou¦How many you finished
+Tarefas de hoje¦Today's tasks
+Quantas vencem hoje¦How many are due today
+Próximo prazo¦Next deadline
+A tarefa com data mais perto¦The task with the closest date
+Botão do meio inicia e pausa¦Middle click starts and pauses
+Foco e pausa alternados¦Alternating focus and breaks
+Hábitos¦Habits
+Os que já fez hoje¦The ones done today
+Avisa após muito tempo seguido¦Reminds you after a long stretch
+Uso do PC hoje¦PC use today
+Último copiado¦Last copied
+Clique para ver o histórico¦Click to see the history
+Cadernos que se salvam sozinhos¦Notebooks that save themselves
+Botão do meio soma um copo¦Middle click adds a glass
+Role para contar¦Scroll to count
+O próximo compromisso¦The next event
+Notas separadas por assunto¦Notes split by subject
+Quanto está em uso¦How much is in use
+Gráfico da CPU¦CPU graph
+Últimas leituras¦Latest readings
+Barras do sistema¦System bars
+CPU, memória, vídeo e disco¦CPU, memory, graphics and disk
+O programa que mais usa¦The program using the most
+Processos¦Processes
+Quantos estão abertos¦How many are running
+Disco do Windows¦Windows disk
+Espaço livre¦Free space
+Todos os discos¦All disks
+Espaço livre somado¦Total free space
+Velocidade da rede¦Network speed
+Download e upload agora¦Download and upload now
+Nome da rede¦Network name
+Ida e volta até a internet¦Round trip to the internet
+Endereço deste PC na rede¦This PC's network address
+Carga em anel¦Charge as a ring
+Tempo ligado¦Uptime
+Desde a última inicialização¦Since the last startup
+Todas as cotações juntas¦All quotes together
+Em reais¦In Brazilian reais
+O grama, em reais¦One gram, in reais
+Em dólares¦In dollars
+Índice da bolsa brasileira¦Brazilian stock index
+Ação¦Stock
+Escolha o código no cartão¦Choose the symbol on the card
+Reais em outras moedas¦Reais in other currencies
+Principais do g1¦Top stories from g1, in Portuguese
+Internacionais¦International, in Portuguese
+Dinheiro e negócios¦Money and business, in Portuguese
+Internet e inovação¦Internet and innovation, in Portuguese
+Do ge¦From ge, in Portuguese
+Saúde e bem-estar¦Health and wellness, in Portuguese
+Música, cinema e TV¦Music, movies and TV, in Portuguese
+Arquivo recente¦Recent file
+O último que você abriu¦The last one you opened
+Downloads em andamento¦Downloads in progress
+Último download¦Last download
+O arquivo que chegou por último¦The latest file to arrive
+Janelas abertas¦Open windows
+Quantas são¦How many
+Abre o Explorador¦Opens File Explorer
+Abre a pasta¦Opens the folder
+Capturas de tela¦Screenshots
+Lixeira¦Recycle Bin
+Quantos itens há nela¦How many items are in it
+Arquivos soltos na barra, à mão¦Files dropped on the bar, at hand
+Mostra e volta¦Shows it and back
+Visão de tarefas¦Task view
+Todas as janelas lado a lado¦All windows side by side
+Gerenciador¦Manager
+Abre o Gerenciador de Tarefas¦Opens Task Manager
+Role para mudar, clique silencia¦Scroll to change, click to mute
+Clique silencia¦Click to mute
+Role para mudar¦Scroll to change
+Modo escuro¦Dark mode
+Alterna o tema do Windows¦Switches the Windows theme
+Tocar e pausar¦Play and pause
+Role para trocar de faixa¦Scroll to change tracks
+Dos seus arquivos .lrc¦From your .lrc files
+Configurações¦Settings
+Abre as do Windows¦Opens the Windows ones
+Abre a central do Windows¦Opens the Windows notification center
+Bloqueia o computador¦Locks the computer
+Captura¦Snip
+Recorta um pedaço da tela¦Captures part of the screen
+Conta e guarda as últimas¦Calculates and keeps the latest
+Atalhos¦Shortcuts
+Todas as teclas do Prisma¦All the Prisma keys
+Histórico do que você copiou¦History of what you copied
+Abre o painel de emojis¦Opens the emoji panel
+Gerar senha¦Password generator
+Copia uma senha de 16 letras¦Copies a 16-character password
+Dado¦Dice
+Clique para jogar¦Click to roll
+Cara ou coroa¦Heads or tails
+Sim ou não¦Yes or no
+Para quando não souber¦For when you can't decide
+Botão do meio desfaz¦Middle click undoes
+Uma frase sua na barra¦Your own text on the bar
+Manter acordado¦Keep awake
+A tela não apaga enquanto ligado¦The screen stays on while enabled
+Copia o texto de uma imagem¦Copies the text in an image
+Copia a cor de um ponto da tela¦Copies the color of a point on screen
+Encaixa a janela em uso¦Snaps the window in use
+Seus apps, cada um no lugar¦Your apps, each in its place
+Ouro (g)¦Gold (g)
+Ensolarado¦Sunny
+Céu limpo¦Clear sky
+Quase limpo¦Mostly clear
+Parcialmente nublado¦Partly cloudy
+Nublado¦Cloudy
+Neblina¦Fog
+Garoa¦Drizzle
+Chuva¦Rain
+Neve¦Snow
+Pancadas de chuva¦Showers
+Trovoadas¦Thunderstorms
+ótimo¦great
+bom¦good
+moderado¦moderate
+ruim¦poor
+muito ruim¦very poor
+baixo¦low
+alto¦high
+muito alto¦very high
+extremo¦extreme
+L¦E
+SO¦SW
+O¦W
+NO¦NW
+Nova York¦New York
+Lisboa¦Lisbon
+Londres¦London
+Nova Délhi¦New Delhi
+Pequim¦Beijing
+Tóquio¦Tokyo
+semana¦week
+do dia¦of the day
+desligado¦off
+para sair¦to go
+chuva¦rain
+umidade¦humidity
+nascer¦sunrise
+pôr do sol¦sunset
+sem dados¦no data
+Sem tarefas¦No tasks
+para hoje¦for today
+Sem prazos¦No deadlines
+Criar hábito¦Create habit
+hábitos¦habits
+seguidos¦in a row
+Nada copiado¦Nothing copied
+Escrever nota¦Write a note
+Nada baixando¦Nothing downloading
+copos¦glasses
+processos¦processes
+livres¦free
+ligado¦on
+mudo¦muted
+sem resposta¦no answer
+sem bateria¦no battery
+Agenda livre¦Nothing scheduled
+Escrever¦Write
+Resultado copiado¦Result copied
+O tempo do timer acabou¦The timer is up
+Hora da pausa¦Time for a break
+De volta ao foco¦Back to focus
+Que tal uma pausa?¦How about a break?
+O PC fica acordado¦The PC stays awake
+O PC volta a dormir sozinho¦The PC can sleep on its own again
+Cara¦Heads
+Coroa¦Tails
+Senha copiada¦Password copied
+Mover para a esquerda¦Move left
+Mover para a direita¦Move right
+Tirar da barra¦Remove from the bar
+Manter na barra¦Keep on the bar
+Idioma¦Language
+Do Prisma e do instalador¦For Prisma and the installer
+idioma ingles portugues language english¦english portuguese idioma
+Bloco de notas¦Notepad
+Gatinho Laranja¦Orange Kitten
+Banho de Pata & Espreguiçada¦Paw Bath & Stretch
+Sapo-Chapéu¦Hat Frog
+Bolha de Ar & Coaxar Inflado¦Air Bubble & Puffed Croak
+Robozinho Retrô CRT¦Retro CRT Robot
+Scan Holográfico & Aceno¦Holographic Scan & Wave
+Shiba Inu Creme¦Cream Shiba Inu
+Reverência Alegre & Pulinho¦Happy Bow & Hop
+Fantasminha Estelar¦Starry Ghost
+Piscadela Estelar & Órbita Mágica¦Starry Wink & Magic Orbit
+Idioma, início, versão e padrões¦Language, startup, version and defaults
+ na tomada¦ plugged in
+, na tomada¦, plugged in
+programa¦program
+programas¦programs
+resultado¦result
+resultados¦results
+dia¦day
+Som e chamada¦Sound and call
+bloco de notas¦notepad
+ Ou ligue "Letra das músicas" em Configurações, Recursos, para buscar na internet.¦ Or turn on "Song lyrics" in Settings, Features, to look them up online.

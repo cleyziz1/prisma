@@ -73,7 +73,7 @@ impl App {
     pub fn menu_da_pasta(&mut self, i: usize) {
         self.wd.x.pasta = self.grupos[i].nome.clone();
         let c = self.centro(&Acao::App(i));
-        let it = |icone, nome: &str, cmd| Item { icone, nome: nome.into(), atalho: "".into(), acao: Acao::Faz(cmd, 0) };
+        let it = |icone, nome: &str, cmd| Item { icone, nome: tr(nome).into(), atalho: "".into(), acao: Acao::Faz(cmd, 0) };
         self.abrir_painel(Tipo::Menu(vec![it("\u{E8A7}", "Abrir todos", "pasta_todos"), it("\u{E8AC}", "Renomear e organizar", "pasta_edita"), it("\u{E711}", "Desfazer o grupo", "pasta_desfaz")]), c);
     }
     pub fn fazer_pasta(&mut self, cmd: &'static str, n: i32) {
@@ -85,14 +85,14 @@ impl App {
                 let Some(g) = self.grupos.get(n as usize) else { return };
                 self.wd.x.pasta_de = Some(Membro { chave: g.chave.clone(), abrir: g.abrir.clone(), nome: g.nome.clone() });
                 let mut m: Vec<Item> = v.iter().enumerate().filter(|(_, p)| p.v.len() < MAX).map(|(k, p)| Item { icone: "\u{F168}", nome: p.nome.clone(), atalho: format!("{}", p.v.len()).into(), acao: Acao::Faz("pasta_por", k as i32) }).collect();
-                m.push(Item { icone: "\u{E710}", nome: "Novo grupo".into(), atalho: "".into(), acao: Acao::Faz("pasta_por", -1) });
+                m.push(Item { icone: "\u{E710}", nome: tr("Novo grupo").into(), atalho: "".into(), acao: Acao::Faz("pasta_por", -1) });
                 let c = self.centro(&Acao::App(n as usize));
                 self.abrir_painel(Tipo::Menu(m), c);
             }
             "pasta_por" => {
                 let Some(m) = self.wd.x.pasta_de.take() else { return };
                 for p in &mut v { p.v.retain(|x| x.chave != m.chave); }
-                let k = if n < 0 { let nome = livre(&v, "Grupo"); v.push(Pasta { nome, v: vec![] }); v.len() - 1 } else { n as usize };
+                let k = if n < 0 { let nome = livre(&v, tr("Grupo")); v.push(Pasta { nome, v: vec![] }); v.len() - 1 } else { n as usize };
                 let Some(p) = v.get_mut(k) else { return };
                 p.v.push(m);
                 self.wd.x.pasta = p.nome.clone();

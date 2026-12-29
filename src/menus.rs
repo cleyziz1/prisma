@@ -30,7 +30,7 @@ impl App {
         let _ = self.menus.redimensionar(self.sw, (ALTO * self.esc).round() as i32);
         let h = self.foco;
         if self.menu_de.0 != h.0 as isize || self.menu_de.1.is_empty() {
-            let nome = self.grupos.iter().find(|g| g.janelas.contains(&h)).map_or("Área de trabalho".into(), |g| g.nome.clone());
+            let nome = self.grupos.iter().find(|g| g.janelas.contains(&h)).map_or(tr("Área de trabalho").into(), |g| g.nome.clone());
             let m = unsafe { GetMenu(h) };
             let n = if m.is_invalid() { 0 } else { unsafe { GetMenuItemCount(Some(m)) } };
             let mut v: Vec<(String, isize)> = (0..n.clamp(0, 12)).filter_map(|i| { let s = unsafe { GetSubMenu(m, i) }; let nome = partes(&nome_em(m, i as u32)).0; (!s.is_invalid() && !nome.is_empty()).then_some((nome, s.0 as isize)) }).collect();
@@ -57,7 +57,7 @@ impl App {
         let fim = if self.cfg.ilha && self.cfg.op(Op::IlhaLugar) == 0 { w / 2.0 - 110.0 } else { w - 260.0 };
         let mut x = 42.0;
         let (nome, menus) = (self.menu_de.1.clone(), self.menu_de.2.clone());
-        for (i, (s, f)) in std::iter::once((nome, Fonte::Forte)).chain(menus.into_iter().map(|m| (m.0, Fonte::Normal))).enumerate() {
+        for (i, (s, f)) in std::iter::once((nome, Fonte::Forte)).chain(menus.into_iter().map(|m| (if m.1 == 0 && ingles() { idioma::em_ingles(&m.0).into() } else { m.0 }, Fonte::Normal))).enumerate() {
             let l = t.medir(&s, f, 12.5, 220.0).0.ceil() + 20.0;
             if x + l > fim { break; }
             let r = R::new(x, 2.0, l, ALTO - 4.0);
@@ -81,7 +81,7 @@ impl App {
         let centro = x as f32 + 134.0;
         if self.painel.as_ref().is_some_and(|p| p.onde == Onde::Topo && p.centro == centro && p.fechando.is_none()) { return self.fechar_painel(); }
         if i == 99 { self.onde = Onde::Topo; return self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Dia), x as f32); }
-        let it = |icone, nome: &str, atalho: &'static str, acao| Item { icone, nome: nome.into(), atalho: atalho.into(), acao };
+        let it = |icone, nome: &str, atalho: &'static str, acao| Item { icone, nome: tr(nome).into(), atalho: atalho.into(), acao };
         let h = self.foco.0 as isize;
         let k = self.grupos.iter().position(|g| g.janelas.contains(&self.foco));
         let menu = i.checked_sub(1).and_then(|n| self.menu_de.2.get(n)).cloned();

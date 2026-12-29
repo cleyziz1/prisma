@@ -187,7 +187,7 @@ impl App {
         // Sem nada tocando, uma música de exemplo.
         let real = (!self.m.ativa).then(|| {
             let mut e = midia::Estado::default();
-            (e.ativa, e.titulo, e.artista, e.dur, e.pos) = (true, "Sua música".into(), "Artista".into(), 200.0, 80.0);
+            (e.ativa, e.titulo, e.artista, e.dur, e.pos) = (true, tr("Sua música").into(), tr("Artista").into(), 200.0, 80.0);
             std::mem::replace(&mut self.m, e)
         });
         let (w, h) = if op == Op::Rapido { self.tamanho_rapido() } else { self.tamanho_musica() };

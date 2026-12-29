@@ -1,6 +1,7 @@
 //! Player de vídeo e visualizador de fotos, sem moldura. Roda em um processo separado da barra.
 use crate::desenho::*;
 use crate::vidro::decodificar;
+use crate::idioma::{ingles, tr};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -91,7 +92,8 @@ fn escolher() -> Option<PathBuf> {
         let (v, f) = (lista(&VIDEOS), lista(&FOTOS));
         let tudo = HSTRING::from(format!("{};{}", v.to_string_lossy(), f.to_string_lossy()));
         let p = |n: windows::core::PCWSTR, s: &HSTRING| COMDLG_FILTERSPEC { pszName: n, pszSpec: windows::core::PCWSTR(s.as_ptr()) };
-        d.SetFileTypes(&[p(w!("Vídeos e fotos"), &tudo), p(w!("Vídeos"), &v), p(w!("Fotos"), &f)]).ok()?;
+        let n = ["Vídeos e fotos", "Vídeos", "Fotos"].map(|s| HSTRING::from(tr(s)));
+        d.SetFileTypes(&[p(windows::core::PCWSTR(n[0].as_ptr()), &tudo), p(windows::core::PCWSTR(n[1].as_ptr()), &v), p(windows::core::PCWSTR(n[2].as_ptr()), &f)]).ok()?;
         d.Show(None).ok()?;
         let s = d.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
         let r = s.to_string().ok();
@@ -344,7 +346,7 @@ impl Visor {
         t.texto(&format!("{}%", if mudo { 0.0 } else { (vol * 100.0).round() }), R::new(r.w - 172.0, y, 42.0, 30.0), Fonte::Forte, 12.0, Lado::Dir, cor(0xFFFFFF, 0.8));
         self.botao(R::new(r.w - 126.0, y - 2.0, 34.0, 34.0), if mudo { "\u{E74F}" } else { "\u{E767}" }, 16.0, nada, Acao::Mudo);
         self.botao(R::new(r.w - 82.0, y - 2.0, 60.0, 34.0), "", 1.0, nada, Acao::Ritmo);
-        t.texto(&format!("{}x", ritmo.to_string().replace('.', ",")), R::new(r.w - 82.0, y - 2.0, 60.0, 34.0), Fonte::Forte, 13.5, Lado::Centro, BRANCO);
+        t.texto(&format!("{}x", ritmo.to_string().replace('.', if ingles() { "." } else { "," })), R::new(r.w - 82.0, y - 2.0, 60.0, 34.0), Fonte::Forte, 13.5, Lado::Centro, BRANCO);
         let f = if self.apertado == Some(Acao::Posicao) { self.arraste } else if dur > 0.0 { (pos / dur) as f32 } else { 0.0 };
         let tr = R::new(26.0, r.h - 48.0, r.w - 52.0, 4.0);
         t.caixa(tr, 2.0, cor(0xFFFFFF, 0.35));

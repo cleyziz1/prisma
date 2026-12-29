@@ -36,7 +36,7 @@ fn escrever(v: &[Espaco]) -> String {
     }
     s
 }
-pub fn nome_padrao(n: usize) -> String { format!("Espaço {n}") }
+pub fn nome_padrao(n: usize) -> String { f!("Espaço {n}", "Space {n}") }
 /// O formato anterior: uma linha por janela, com o número do espaço, e "ontem" para a última sessão.
 fn entender_antigo(s: &str) -> (Vec<Espaco>, Vec<Peca>) {
     let (mut v, mut ontem): (Vec<Espaco>, Vec<Peca>) = (vec![], vec![]);
@@ -190,7 +190,7 @@ pub fn montar(e: Espaco, fim: String) {
             por_no_lugar(h, p);
         }
         if let Some(h) = usadas.last() { sistema::frente(HWND(*h as *mut _)); }
-        enviar(Carta::Recado("\u{E73E}", match faltou { 0 => fim, 1 => "1 programa não abriu".into(), n => format!("{n} programas não abriram") }));
+        enviar(Carta::Recado("\u{E73E}", match faltou { 0 => fim, 1 => tr("1 programa não abriu").into(), n => f!("{n} programas não abriram", "{n} programs didn't open") }));
     });
 }
 
@@ -207,7 +207,7 @@ impl App {
     }
     pub fn retomar_ontem(&mut self) {
         match self.esp.ontem.clone() {
-            Some(e) => { self.recado("\u{E777}", &format!("Abrindo {} {}", e.pecas.len(), if e.pecas.len() == 1 { "programa" } else { "programas" }), false); montar(e, "Tudo de volta".into()); }
+            Some(e) => { self.recado("\u{E777}", &f!("Abrindo {} {}", "Opening {} {}", e.pecas.len(), if e.pecas.len() == 1 { tr("programa") } else { tr("programas") }), false); montar(e, tr("Tudo de volta").into()); }
             None => self.recado("\u{E777}", "Ainda não há uma sessão guardada", false),
         }
     }
@@ -215,9 +215,9 @@ impl App {
         self.fechar_lancador();
         self.fechar_painel();
         match self.esp.v.get(i).cloned() {
-            Some(e) if !e.pecas.is_empty() => { self.recado("\u{E8A9}", &e.nome, false); let n = format!("{} pronto", e.nome); montar(e, n); }
+            Some(e) if !e.pecas.is_empty() => { self.recado("\u{E8A9}", &e.nome, false); let n = f!("{} pronto", "{} ready", e.nome); montar(e, n); }
             Some(_) => self.recado("\u{E8A9}", "Este espaço está vazio", false),
-            None => self.recado("\u{E8A9}", &format!("O espaço {} ainda não existe", i + 1), false),
+            None => self.recado("\u{E8A9}", &f!("O espaço {} ainda não existe", "Space {} doesn't exist yet", i + 1), false),
         }
     }
     /// Guarda o que está aberto no espaço `n`, de 1 a 9.
@@ -241,6 +241,7 @@ impl App {
         let l = self.apps.lista.lock().unwrap();
         let mut v: Vec<Peca> = vec![];
         for n in nomes {
+            let n = &tr(n);
             if let Some(a) = l.iter().find(|a| a.busca == *n).or_else(|| l.iter().find(|a| a.busca.starts_with(n))) && !v.iter().any(|x| x.abrir == a.caminho) { v.push(Peca { nome: a.nome.clone(), abrir: a.caminho.clone(), chave: String::new(), lugar: None, max: false }); }
         }
         v.truncate(4);
@@ -272,7 +273,7 @@ impl App {
             "esp_novo" | "esp_aberto" | "esp_pronto" if self.esp.v.len() < 9 => {
                 let (nome, pecas) = match cmd {
                     "esp_aberto" => (nome_padrao(self.esp.v.len() + 1), fotografar(&self.enumera.listar())),
-                    "esp_pronto" => (PRONTOS[k % 8].1.to_string(), self.itens_de(PRONTOS[k % 8].2)),
+                    "esp_pronto" => (tr(PRONTOS[k % 8].1).to_string(), self.itens_de(PRONTOS[k % 8].2)),
                     _ => (nome_padrao(self.esp.v.len() + 1), vec![]),
                 };
                 self.esp.v.push(Espaco { nome, sozinho: false, pecas });
@@ -345,7 +346,7 @@ impl App {
         self.botao(3, r, 14.0, CARTAO, LEVE, Acao::Faz("esp_ontem", 0));
         t.icone("\u{E777}", R::new(r.x + 8.0, r.y, 26.0, r.h), 14.0, REALCE);
         t.texto("Retomar a última sessão", R::new(r.x + 40.0, r.y + 6.0, r.w - 46.0, 17.0), Fonte::Forte, 11.5, Lado::Esq, BRANCO);
-        t.texto(&tem.map_or("aparece depois de reiniciar".into(), |k| format!("{k} {} · Win+Alt+0", if k == 1 { "programa" } else { "programas" })), R::new(r.x + 40.0, r.y + 22.0, r.w - 46.0, 16.0), Fonte::Normal, 10.5, Lado::Esq, SUAVE);
+        t.texto(&tem.map_or(tr("aparece depois de reiniciar").into(), |k| format!("{k} {} · Win+Alt+0", if k == 1 { tr("programa") } else { tr("programas") })), R::new(r.x + 40.0, r.y + 22.0, r.w - 46.0, 16.0), Fonte::Normal, 10.5, Lado::Esq, SUAVE);
 
         let d = R::new(c.x + 226.0, c.y + 64.0, c.w - 246.0, c.h - 82.0);
         t.caixa(d, 18.0, CARTAO);
@@ -377,7 +378,7 @@ impl App {
         let b = R::new(r.x + ln + 6.0, r.y, 28.0, 28.0);
         let z = self.botao(3, b, 14.0, NADA, LEVE, Acao::Faz("esp_nome", 0));
         t.icone("\u{E70F}", b, 12.0 * z, if ren { REALCE } else { SUAVE });
-        botao(self, r.x + r.w - 154.0, r.y - 2.0, 154.0, &format!("Abrir · Win+Alt+{}", self.esp.sel + 1), true, Acao::Faz("esp_abrir", self.esp.sel as i32));
+        botao(self, r.x + r.w - 154.0, r.y - 2.0, 154.0, &f!("Abrir · Win+Alt+{}", "Open · Win+Alt+{}", self.esp.sel + 1), true, Acao::Faz("esp_abrir", self.esp.sel as i32));
         let cabem = 7;
         for (i, p) in e.pecas.iter().take(cabem).enumerate() {
             let q = R::new(r.x, r.y + 42.0 + 38.0 * i as f32, r.w, 34.0);
@@ -393,7 +394,7 @@ impl App {
             t.icone("\u{E711}", x, 10.0 * k, SUAVE);
         }
         if e.pecas.is_empty() { t.texto("Vazio. Escreva abaixo o nome de um aplicativo ou o endereço de um site.", R::new(r.x, r.y + 90.0, r.w, 24.0), Fonte::Normal, 12.5, Lado::Centro, SUAVE); }
-        if e.pecas.len() > cabem { t.texto(&format!("e mais {}", e.pecas.len() - cabem), R::new(r.x + 4.0, r.y + 42.0 + 38.0 * cabem as f32 - 4.0, 200.0, 16.0), Fonte::Normal, 11.0, Lado::Esq, SUAVE); }
+        if e.pecas.len() > cabem { t.texto(&f!("e mais {}", "and {} more", e.pecas.len() - cabem), R::new(r.x + 4.0, r.y + 42.0 + 38.0 * cabem as f32 - 4.0, 200.0, 16.0), Fonte::Normal, 11.0, Lado::Esq, SUAVE); }
         let campo = R::new(r.x, r.y + r.h - 84.0, r.w, 36.0);
         t.caixa(campo, 12.0, if ren { com_alfa(REALCE, 0.18) } else { cor(0xFFFFFF, 0.09) });
         let q = self.lanc.busca.clone();

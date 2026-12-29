@@ -16,7 +16,7 @@ const MENU: [usize; 15] = [INICIO, 0, FORMATO, ILHA, PETS, WIDGETS, 1, PONTEIRO,
 pub const CHAVE: &str = "prisma-central";
 const PASSO_MENU: f32 = 37.0;
 const DESCRICOES: [&str; 15] = ["O que aparece nela e onde ela fica", "Cores, transparência e desfoque", "O que os botões e a tecla Windows abrem", "Como janelas e painéis se movem", "Alt + Tab e janelas lado a lado",
-    "Música, painel rápido, fundo e contorno", "Início com o Windows, versão e padrões", "Atalhos, volume, busca e outras ajudas", "Desenho, tamanho e cantos", "Notificações, códigos, prévias e o que você copiou",
+    "Música, painel rápido, fundo e contorno", "Idioma, início, versão e padrões", "Atalhos, volume, busca e outras ajudas", "Desenho, tamanho e cantos", "Notificações, códigos, prévias e o que você copiou",
     "Escolha quais passeiam na barra, e quantos", "Clique em um para pôr na barra ou tirar", "Assim está a sua barra agora", "Onde ela fica, o estilo e a forma", "Cor, forma e tamanho dos ponteiros do mouse"];
 
 /// O que a busca encontra: nome do ajuste, outras palavras para ele e a página.
@@ -30,7 +30,7 @@ const AJUSTES: &[(&str, &str, usize)] = &[
     ("Animações de janelas", "efeitos", 3), ("Painéis e ilha", "movimento efeitos", 3), ("Minimizar e restaurar", "animacao", 3), ("Maximizar", "animacao", 3), ("Fechar", "animacao", 3), ("Velocidade", "animacao rapida lenta", 3),
     ("Janelas minimizadas", "alt tab", 4), ("Janelas automáticas", "organizar mosaico tiling", 4), ("Disposição das janelas", "organizar colunas grade", 4),
     ("Painel rápido", "volume rede", 5), ("Painel de música", "disco capa", 5), ("Fundo dos painéis", "vidro papel de parede", 5), ("Acabamento", "brilho aurora", 5), ("Contorno", "borda linha", 5), ("Cantos", "redondos retos", 5),
-    ("Abrir com o Windows", "iniciar junto inicializar", 6), ("Quando sair versão nova", "atualizar update", 6), ("Voltar ao padrão", "restaurar redefinir", 6), ("Fechar o Prisma", "sair", 6),
+    ("Idioma", "idioma ingles portugues language english", 6), ("Abrir com o Windows", "iniciar junto inicializar", 6), ("Quando sair versão nova", "atualizar update", 6), ("Voltar ao padrão", "restaurar redefinir", 6), ("Fechar o Prisma", "sair", 6),
     ("Atalhos com Win + Alt", "teclado", 7), ("Volume por aplicativo", "roda som", 7), ("Arrastar partes da barra", "ordem mover", 7), ("Downloads na barra", "baixar", 7), ("Continuar de onde parou", "sessao reiniciar", 7), ("Arquivos na busca", "pesquisa", 7), ("Letra das músicas", "lyrics", 7), ("Atalhos do teclado", "lista teclas", 7),
     ("Tamanho", "barra grande pequena", FORMATO), ("Espaço entre os ícones", "", FORMATO), ("Cantos da barra", "redondos retos", FORMATO), ("Onda dos ícones", "macos dock mouse crescer zoom animacao", FORMATO), ("Imagem do vídeo", "capa youtube", FORMATO), ("Widgets na barra compacta", "mostrar icones valor", FORMATO),
     ("Dynamic Island", "ilha dinamica lugar lado esquerda direita topo", ILHA), ("Estilo da ilha", "neon preta colorida vidro", ILHA), ("Forma da ilha", "entalhe notch cartao", ILHA), ("Em repouso", "ilha fio capsula", ILHA), ("Tamanho da ilha", "", ILHA), ("Abrir a música com o mouse", "passar cima hover", 5), ("Barra ao sumir e voltar", "animacao ocultar centro", 3), ("Notificações", "avisos calendario", 9), ("Ícones das notificações", "avisos pilha", 9), ("Códigos de verificação", "sms otp", 9), ("Prévias das janelas", "miniaturas", 9), ("Histórico do que copiou", "area de transferencia copiar colar", 9),
@@ -165,15 +165,15 @@ impl App {
         let palavras: Vec<&str> = q.split_whitespace().collect();
         // 0 é o melhor: o nome começa com o que foi escrito.
         let nota = |nome: &str, mais: &str| {
-            let n = apps::simples(nome);
+            let (n, mais) = (apps::simples(tr(nome)), tr(mais));
             if n.starts_with(&q) { Some(0) } else if palavras.iter().all(|p| n.contains(p)) { Some(1) } else { let m = format!("{n} {mais}"); palavras.iter().all(|p| m.contains(p)).then_some(2) }
         };
         let mut v: Vec<(i32, Resultado)> = vec![];
-        for (i, (g, nome)) in SECOES.into_iter().enumerate() { if let Some(n) = nota(nome, "") { v.push((n, Resultado { glifo: g, nome: nome.into(), onde: DESCRICOES[i].into(), acao: Acao::Secao(i) })); } }
-        for (nome, mais, s) in AJUSTES { if let Some(n) = nota(nome, mais) { v.push((n, Resultado { glifo: SECOES[*s].0, nome: nome.to_string(), onde: SECOES[*s].1.into(), acao: Acao::VerAjuste(*s, nome) })); } }
-        for p in pets::todos() { if let Some(n) = nota(p.nome, &apps::simples(p.tipo)) { v.push((n, Resultado { glifo: SECOES[PETS].0, nome: p.nome.into(), onde: p.tipo.into(), acao: Acao::Secao(PETS) })); } }
-        for (i, nome) in temas::NOMES.into_iter().enumerate() { if let Some(n) = nota(nome, "tema") { v.push((n + 1, Resultado { glifo: SECOES[1].0, nome: nome.into(), onde: "Usar este tema".into(), acao: Acao::EscolherTema(i as u8) })); } }
-        for w in widgets::TODOS { if let Some(n) = nota(w.nome, "") { v.push((n + 1, Resultado { glifo: w.glifo, nome: w.nome.into(), onde: format!("Widget: {}", w.desc), acao: Acao::VerAjuste(WIDGETS, w.nome) })); } }
+        for (i, (g, nome)) in SECOES.into_iter().enumerate() { if let Some(n) = nota(nome, "") { v.push((n, Resultado { glifo: g, nome: tr(nome).into(), onde: tr(DESCRICOES[i]).into(), acao: Acao::Secao(i) })); } }
+        for (nome, mais, s) in AJUSTES { if let Some(n) = nota(nome, mais) { v.push((n, Resultado { glifo: SECOES[*s].0, nome: tr(nome).to_string(), onde: tr(SECOES[*s].1).into(), acao: Acao::VerAjuste(*s, nome) })); } }
+        for p in pets::todos() { if let Some(n) = nota(p.nome, &apps::simples(tr(p.tipo))) { v.push((n, Resultado { glifo: SECOES[PETS].0, nome: p.nome.into(), onde: tr(p.tipo).into(), acao: Acao::Secao(PETS) })); } }
+        for (i, nome) in temas::NOMES.into_iter().enumerate() { if let Some(n) = nota(nome, "tema") { v.push((n + 1, Resultado { glifo: SECOES[1].0, nome: tr(nome).into(), onde: tr("Usar este tema").into(), acao: Acao::EscolherTema(i as u8) })); } }
+        for w in widgets::TODOS { if let Some(n) = nota(w.nome, "") { v.push((n + 1, Resultado { glifo: w.glifo, nome: tr(w.nome).into(), onde: format!("Widget: {}", tr(w.desc)), acao: Acao::VerAjuste(WIDGETS, w.nome) })); } }
         v.sort_by_key(|x| x.0);
         self.lanc.achou = v.into_iter().map(|x| x.1).take(9).collect();
         self.lanc.sel = 0;
@@ -296,22 +296,22 @@ impl App {
 
     /// O que está valendo em cada página, em poucas palavras.
     fn resumo_da(&self, s: usize) -> String {
-        let o = |op: Op, v: &[&str]| v[self.cfg.op(op) as usize % v.len()].to_string();
+        let o = |op: Op, v: &[&str]| tr(v[self.cfg.op(op) as usize % v.len()]).to_string();
         match s {
             0 => o(Op::Barra, &["Sempre visível", "Aparece sozinha", "Oculta", "A do Windows"]),
-            1 => temas::NOMES[self.cfg.op(Op::Tema) as usize % temas::NOMES.len()].into(),
-            2 => format!("Tecla Windows: {}", o(Op::TeclaWin, &["Windows", "launcher"])),
+            1 => tr(temas::NOMES[self.cfg.op(Op::Tema) as usize % temas::NOMES.len()]).into(),
+            2 => f!("Tecla Windows: {}", "Win key: {}", o(Op::TeclaWin, &["Windows", "launcher"])),
             3 => o(Op::Movimento, &["Soltas", "Calmas", "Paradas"]),
-            4 => format!("Alt + Tab: {}", trocador::ESTILOS[self.cfg.op(Op::AltTab) as usize % trocador::ESTILOS.len()]),
-            5 => format!("Cantos {}", o(Op::Cantos, &["redondos", "discretos", "retos"])),
-            6 => if self.inicia { "Abre com o Windows".into() } else { "Não abre com o Windows".into() },
+            4 => format!("Alt + Tab: {}", tr(trocador::ESTILOS[self.cfg.op(Op::AltTab) as usize % trocador::ESTILOS.len()])),
+            5 => f!("Cantos {}", "Corners: {}", o(Op::Cantos, &["redondos", "discretos", "retos"])),
+            6 => if self.inicia { tr("Abre com o Windows").into() } else { tr("Não abre com o Windows").into() },
             7 => o(Op::Atalhos, &["Atalhos desligados", "Atalhos ligados"]),
             FORMATO => format!("{}, {}", o(Op::Formato, &["Cápsulas", "Unida", "Compacta", "Inteira"]), o(Op::Tamanho, &["mini", "pequena", "média", "grande", "enorme"])),
             9 => o(Op::Avisos, &[if self.cfg.ilha { "Na ilha" } else { "No cartão" }, "Só no painel", "Do Windows"]),
-            PONTEIRO => match self.cfg.op(Op::Ponteiro) { 0 => "Do Windows".into(), 1 => "Claro".into(), 2 => "Escuro".into(), 3 => "Cor de destaque".into(), _ => "Colorido".into() },
-            ILHA => if self.cfg.ilha { o(Op::IlhaLugar, &["No topo", "Topo, à esquerda", "Topo, à direita", "Lado esquerdo", "Lado direito"]) } else { "Desligada".into() },
-            PETS => match (self.cfg.op(Op::Pets), self.cfg.pets.iter().map(|n| *n as u32).sum::<u32>()) { (0, _) => "Escondidos".into(), (_, 0) => "Nenhum na barra".into(), (_, 1) => "1 na barra".into(), (_, n) => format!("{n} na barra") },
-            _ => match self.cfg.widgets.len() { 0 => "Nenhum na barra".into(), 1 => "1 na barra".into(), n => format!("{n} na barra") },
+            PONTEIRO => match self.cfg.op(Op::Ponteiro) { 0 => tr("Do Windows").into(), 1 => tr("Claro").into(), 2 => tr("Escuro").into(), 3 => tr("Cor de destaque").into(), _ => tr("Colorido").into() },
+            ILHA => if self.cfg.ilha { o(Op::IlhaLugar, &["No topo", "Topo, à esquerda", "Topo, à direita", "Lado esquerdo", "Lado direito"]) } else { tr("Desligada").into() },
+            PETS => match (self.cfg.op(Op::Pets), self.cfg.pets.iter().map(|n| *n as u32).sum::<u32>()) { (0, _) => tr("Escondidos").into(), (_, 0) => tr("Nenhum na barra").into(), (_, 1) => tr("1 na barra").into(), (_, n) => f!("{n} na barra", "{n} on the bar") },
+            _ => match self.cfg.widgets.len() { 0 => tr("Nenhum na barra").into(), 1 => tr("1 na barra").into(), n => f!("{n} na barra", "{n} on the bar") },
         }
     }
     fn pagina_inicio(&mut self, t: &Tela, x: f32, y: f32, w: f32) {
@@ -481,7 +481,7 @@ impl App {
         self.cfg_cartao(t, x, y, 6);
         let y = &mut y;
         let total: u32 = self.cfg.pets.iter().map(|n| *n as u32).sum();
-        let s = format!("{total} de {} na barra", pets::MAX);
+        let s = f!("{total} de {} na barra", "{total} of {} on the bar", pets::MAX);
         self.cfg_mostra(t, y, x, "Mostrar os pets", &s, Op::Pets);
         self.cfg_op(t, y, x, "Tamanho dos pets", "", Op::PetTam, &["Pequenos", "Médios", "Grandes", "Enormes"]);
         self.cfg_op(t, y, x, "Passeio", "Parados, eles só brincam no lugar", Op::PetVel, &["Parados", "Calmo", "Normal", "Agitado"]);

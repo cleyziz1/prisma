@@ -1,4 +1,5 @@
 //! O que a busca do launcher acha além dos aplicativos: arquivos das suas pastas e páginas de ajuste.
+use crate::idioma::tr;
 use crate::apps::{AppInst, simples};
 
 /// Nome, outras palavras que levam a ela e endereço.
@@ -43,7 +44,7 @@ pub fn arquivos<'a>(l: &'a [AppInst], q: &str, max: usize) -> Vec<&'a AppInst> {
 }
 pub fn ajustes(q: &str) -> Vec<(&'static str, &'static str)> {
     if q.chars().count() < 2 { return vec![]; }
-    let mut v: Vec<_> = AJUSTES.iter().filter_map(|(n, p, u)| nota(&simples(n), q).or_else(|| nota(p, q).filter(|x| *x < 2).map(|x| x + 3)).map(|k| (k, (*n, *u)))).collect();
+    let mut v: Vec<_> = AJUSTES.iter().filter_map(|(n, p, u)| nota(&simples(tr(n)), q).or_else(|| nota(tr(p), q).filter(|x| *x < 2).map(|x| x + 3)).map(|k| (k, (*n, *u)))).collect();
     v.sort_by_key(|x| x.0);
     v.into_iter().take(4).map(|x| x.1).collect()
 }

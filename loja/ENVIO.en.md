@@ -26,7 +26,7 @@ Upload `saida\Prisma-<version>.msix`. You don't need to sign it: the Store does.
 
 > Prisma replaces the Windows 11 taskbar with a capsule bar, with a dynamic island, launcher, widgets and pixel art pets.
 >
-> While it is open, it takes the place of the taskbar. When you exit, in Personalizar (Customize), Geral (General), Sair (Exit), or uninstall it, the Windows taskbar comes back.
+> While it is open, it takes the place of the taskbar. When you exit, in Personalize, General, Quit, or uninstall it, the Windows taskbar comes back.
 >
 > - Four bar formats, and light and dark themes
 > - Island with music, notifications and timer
@@ -34,7 +34,7 @@ Upload `saida\Prisma-<version>.msix`. You don't need to sign it: the Store does.
 > - Weather, system, task widgets and more
 > - Notes, calendar and workspaces
 >
-> No account, no ads and no telemetry. The interface is in Brazilian Portuguese.
+> No account, no ads and no telemetry. The interface is in English and Brazilian Portuguese; the news widgets are in Portuguese.
 
 ## 4. Certification notes
 

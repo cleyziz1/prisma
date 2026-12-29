@@ -1,4 +1,5 @@
 //! Downloads em andamento: navegadores (arquivos pela metade em Downloads) e jogos da Steam.
+use crate::idioma::tr;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -58,7 +59,7 @@ impl Vigia {
             let Ok(t) = std::fs::read_to_string(m) else { continue };
             let num = |k: &str| campo(&t, k).and_then(|x| x.parse::<u64>().ok()).unwrap_or(0);
             let (tem, total) = (num("BytesDownloaded"), num("BytesToDownload"));
-            if total > 0 && tem < total { v.push((m.to_string_lossy().into_owned(), Baixa { nome: campo(&t, "name").unwrap_or_else(|| "Jogo da Steam".into()), tem, total: Some(total), vel: 0.0 })); }
+            if total > 0 && tem < total { v.push((m.to_string_lossy().into_owned(), Baixa { nome: campo(&t, "name").unwrap_or_else(|| tr("Jogo da Steam").into()), tem, total: Some(total), vel: 0.0 })); }
         }
         self.n += 1;
         let agora = Instant::now();

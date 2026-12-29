@@ -20,7 +20,7 @@ const FORMATOS: [&str; 4] = ["Cápsulas", "Unida", "Compacta", "Inteira"];
 const TEMAS: [u8; 7] = [0, 1, 10, 11, 12, 13, 14];
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-enum Clique { Fechar, Comecar, Voltar, Seguir, Portatil, Formato(u8), Tema(u8), Inicia, Menu, Guardar, Abrir }
+enum Clique { Fechar, Comecar, Voltar, Seguir, Portatil, Formato(u8), Tema(u8), Inicia, Menu, Guardar, Abrir, Idioma(u8) }
 
 /// Um valor que chega ao alvo com um leve balanço, como as molas do launcher.
 #[derive(Clone, Copy)]
@@ -89,6 +89,11 @@ impl Janela {
             Clique::Inicia => { self.e.inicia ^= true; self.chaves[0].alvo = self.e.inicia as u8 as f32; }
             Clique::Menu => { self.e.menu ^= true; self.chaves[1].alvo = self.e.menu as u8 as f32; }
             Clique::Guardar => { self.e.guardar ^= true; self.chaves[2].alvo = self.e.guardar as u8 as f32; }
+            Clique::Idioma(i) => {
+                self.e.idioma = i;
+                idioma::usar(i);
+                unsafe { let _ = SetWindowTextW(self.sup.hwnd, &windows::core::HSTRING::from(titulo(self.modo))); }
+            }
             Clique::Abrir => { self.resposta = true; self.fim = true; }
             Clique::Seguir => if self.modo == Modo::Loja || self.portatil { self.usar_aqui(); } else { self.trabalhar(); },
         }
@@ -98,6 +103,7 @@ impl Janela {
         let mut c = Config::ler();
         c.mudar(Op::Formato, self.e.formato);
         c.mudar(Op::Tema, self.e.tema);
+        c.mudar(Op::Idioma, self.e.idioma);
         c.salvar();
         if config::inicia_com_windows() != self.e.inicia { let _ = config::alternar_inicio(); }
         self.clicar(Clique::Abrir);
@@ -321,6 +327,17 @@ impl Janela {
     }
     fn paginas(&mut self, _base: (f32, f32)) {
         let sair = self.modo == Modo::Remover;
+        // ---------- Idioma, no canto das boas-vindas ----------
+        if !sair && let Some(a) = self.item(0, 0) {
+            for (i, (s, nome)) in [(1, "Português"), (2, "English")].into_iter().enumerate() {
+                let (c, r) = (Clique::Idioma(s), R::new(18.0 + 90.0 * i as f32, 16.0, 86.0, 32.0));
+                self.alvo(0, r, c);
+                let (k, sel) = (self.sob(c).max(0.0), (s == 2) == ingles());
+                self.t.caixa(r, 16.0, cor(0xFFFFFF, (if sel { 0.12 } else { 0.07 * k }) * a));
+                self.t.texto(nome, r, Fonte::Forte, 12.5, Lado::Centro, com_alfa(if sel { TINTA } else { CINZA }, a));
+                self.anel(r, 16.0, c, a);
+            }
+        }
         // ---------- Boas-vindas ----------
         if let Some(a) = self.item(0, 0) { if sair { self.titulo(["Remover o ", "Prisma?"], 226.0, 34.0, a); } else { self.titulo(["O Windows através de um ", "prisma."], 226.0, 34.0, a); } }
         if let Some(a) = self.item(0, 1) {
@@ -479,6 +496,7 @@ unsafe extern "system" fn proc_i(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> L
     if tratou { LRESULT(0) } else { unsafe { DefWindowProcW(h, msg, wp, lp) } }
 }
 
+fn titulo(modo: Modo) -> &'static str { tr(match modo { Modo::Instalar => "Instalar o Prisma", Modo::Loja => "Bem-vindo ao Prisma", Modo::Remover => "Remover o Prisma" }) }
 fn animacoes_do_windows() -> bool {
     let mut b = windows::core::BOOL(1);
     unsafe { let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut b as *mut _ as _), Default::default()); }
@@ -491,7 +509,7 @@ fn nova(modo: Modo, sup: Superficie, esc: f32) -> Result<Janela> {
     // Quem já usa o Prisma vê as escolhas que já tinha.
     let de = if modo == Modo::Loja { None } else if existe { Some(lugares.pasta.join("prisma.cfg")) } else { instalar::aberto_em().map(|e| e.with_file_name("prisma.cfg")) };
     let c = de.map(|a| Config::ler_de(&a)).unwrap_or_default();
-    let e = Escolha { formato: c.op(Op::Formato), tema: c.op(Op::Tema), inicia: modo != Modo::Loja && lugares.inicia(), menu: true, guardar: true };
+    let e = Escolha { formato: c.op(Op::Formato), tema: c.op(Op::Tema), inicia: modo != Modo::Loja && lugares.inicia(), menu: true, guardar: true, idioma: c.op(Op::Idioma) };
     let mut temas = TEMAS.to_vec();
     if !temas.contains(&e.tema) { temas.push(e.tema); }
     let m = |v: bool| Mola::dura(v as u8 as f32);
@@ -522,7 +540,7 @@ pub fn abrir(modo: Modo) -> Result<bool> {
         let cabe = ((a.right - a.left) as f32 / (L + 2.0 * M)).min((a.bottom - a.top) as f32 / (H + 2.0 * M));
         let esc = (GetDpiForSystem() as f32 / 96.0).min(cabe);
         let (w, h) = (((L + 2.0 * M) * esc) as i32, ((H + 2.0 * M) * esc) as i32);
-        let titulo = match modo { Modo::Instalar => "Instalar o Prisma", Modo::Loja => "Bem-vindo ao Prisma", Modo::Remover => "Remover o Prisma" };
+        let titulo = titulo(modo);
         let sup = Superficie::com("PrismaInstalador", titulo, WS_EX_LAYERED | WS_EX_APPWINDOW, WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX, None, w, h)?;
         let hwnd = sup.hwnd;
         let _ = SetWindowPos(hwnd, None, a.left + (a.right - a.left - w) / 2, a.top + (a.bottom - a.top - h) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);

@@ -40,8 +40,8 @@ impl App {
         let l = (r.w - 6.0) / 3.0;
         let k = self.suave("mid_aba".into(), aba as f32);
         t.caixa(R::new(r.x + 3.0 + l * k, y + 3.0, l, 26.0), 13.0, cor(0xFFFFFF, 0.16));
-        let conta = |s: &str, n: usize| if n > 0 { format!("{s}  {n}") } else { s.to_string() };
-        for (i, s) in ["Copiados".to_string(), conta("Tarefas", pendentes), conta("Avisos", avisos.len())].into_iter().enumerate() {
+        let conta = |s: &str, n: usize| if n > 0 { format!("{}  {n}", tr(s)) } else { tr(s).to_string() };
+        for (i, s) in [tr("Copiados").to_string(), conta("Tarefas", pendentes), conta("Avisos", avisos.len())].into_iter().enumerate() {
             let q = R::new(r.x + 3.0 + l * i as f32, y + 3.0, l, 26.0);
             self.botao(1, q, 13.0, cor(0, 0.0), cor(0xFFFFFF, 0.06), Acao::Faz("mid_aba", i as i32));
             t.texto(&s, q, Fonte::Forte, 12.5, Lado::Centro, if i == aba { BRANCO } else { SUAVE });
@@ -69,7 +69,7 @@ impl App {
         if !escrito.is_empty() {
             // O que foi entendido, antes do Enter.
             let l = agenda::entender(&escrito, dia, Data::hoje(), h.wHour as i32 * 60 + h.wMinute as i32);
-            let s = format!("{} · {}{}{}", l.texto, l.data.quando(), l.min.map_or(String::new(), |_| format!(" às {}", l.hora())), if l.rep > 0 { format!(" · {}", agenda::REPETE[l.rep as usize % 5]) } else { String::new() });
+            let s = format!("{} · {}{}{}", l.texto, l.data.quando(), l.min.map_or(String::new(), |_| f!(" às {}", " at {}", l.hora())), if l.rep > 0 { format!(" · {}", tr(agenda::REPETE[l.rep as usize % 5])) } else { String::new() });
             t.texto(&s, R::new(r.x + 4.0, y_dia, r.w - 8.0, LINHA_DIA), Fonte::Normal, 12.5, Lado::Esq, REALCE);
         } else if marcados.is_empty() {
             t.texto("Nada marcado neste dia", R::new(r.x, y_dia, r.w, LINHA_DIA), Fonte::Normal, 12.5, Lado::Centro, SUAVE);
@@ -82,7 +82,7 @@ impl App {
                 t.texto(if hora.is_empty() { "dia todo" } else { &hora }, R::new(q.x + 12.0, q.y, 54.0, q.h), Fonte::Forte, 12.0, Lado::Esq, SUAVE);
                 t.texto(&nome, R::new(q.x + 68.0, q.y, q.w - 132.0, q.h), Fonte::Normal, 13.0, Lado::Esq, if feita { SUAVE } else { BRANCO });
                 if self.sobre(1, q) { self.glifo(t, R::new(q.x + q.w - 30.0, q.y + 3.0, 26.0, 26.0), "\u{E711}", SUAVE, tira, i as i32); }
-                else if sobra > 0 && k + 1 == mostra { t.texto(&format!("e mais {sobra}"), R::new(q.x, q.y, q.w - 12.0, q.h), Fonte::Normal, 11.0, Lado::Dir, SUAVE); }
+                else if sobra > 0 && k + 1 == mostra { t.texto(&f!("e mais {sobra}", "and {sobra} more"), R::new(q.x, q.y, q.w - 12.0, q.h), Fonte::Normal, 11.0, Lado::Dir, SUAVE); }
             }
         }
         self.alvos[1].push((campo, Acao::Faz("mid_campo", 0)));
@@ -138,7 +138,7 @@ impl App {
         let (foca, falta) = (fo.anda(), widgets::relogio_de(fo.resta()));
         // Pausado no meio continua à vista, para poder voltar.
         let aberto = anda || (parte > 0.0 && parte < 1.0);
-        let foco = if foca { falta } else { format!("Foco {}", self.wd.p.n("foco", 25)) };
+        let foco = if foca { falta } else { f!("Foco {}", "Focus {}", self.wd.p.n("foco", 25)) };
         let lf = t.medir(&foco, Fonte::Forte, 12.5, 100.0).0 + 40.0;
         let q = R::new(r.x + r.w - lf - 6.0, r.y + 6.0, lf, 30.0);
         self.botao(1, q, 15.0, if foca { cor(0xFFFFFF, 0.14) } else { REALCE }, LEVE, Acao::Faz("pomo", 0));
@@ -148,7 +148,7 @@ impl App {
         t.icone("\u{E916}", R::new(r.x + 8.0, r.y, 24.0, r.h), 14.0, if aberto { REALCE } else { SUAVE });
         if aberto {
             t.texto(&resta, R::new(r.x + 38.0, r.y, 80.0, r.h), Fonte::Forte, 15.0, Lado::Esq, BRANCO);
-            for (k, (s, cmd)) in [(if anda { "Pausar" } else { "Voltar" }, "timer"), ("Zerar", "timer_zera")].into_iter().enumerate() { self.faz(t, R::new(q.x - 130.0 + 65.0 * k as f32, q.y, 60.0, 30.0), s, false, cmd, 0); }
+            for (k, (s, cmd)) in [(if anda { "Pausar" } else if ingles() { "Resume" } else { "Voltar" }, "timer"), ("Zerar", "timer_zera")].into_iter().enumerate() { self.faz(t, R::new(q.x - 130.0 + 65.0 * k as f32, q.y, 60.0, 30.0), s, false, cmd, 0); }
             t.caixa(R::new(r.x + 12.0, r.y + r.h - 3.0, (r.w - 24.0) * parte, 2.0), 1.0, REALCE);
         } else {
             t.texto("Timer", R::new(r.x + 38.0, r.y, 80.0, r.h), Fonte::Normal, 13.0, Lado::Esq, SUAVE);
@@ -191,7 +191,7 @@ impl App {
                 self.midia_linha(area, q, Acao::Widget("prateleira"));
                 t.caixa(b, 9.0, LEVE);
                 t.icone("\u{E8E5}", b, 14.0, REALCE);
-                t.texto(&if arquivos == 1 { "1 arquivo na prateleira".to_string() } else { format!("{arquivos} arquivos na prateleira") }, R::new(q.x + 46.0, q.y, q.w - 56.0, q.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
+                t.texto(&if arquivos == 1 { tr("1 arquivo na prateleira").to_string() } else { f!("{arquivos} arquivos na prateleira", "{arquivos} files on the shelf") }, R::new(q.x + 46.0, q.y, q.w - 56.0, q.h), Fonte::Forte, 13.0, Lado::Esq, BRANCO);
                 continue;
             }
             let (i, texto, fixa) = &copias[k - antes];
@@ -256,7 +256,7 @@ impl App {
 
     /// A semana do dia escolhido, com um ponto nos dias que têm algo marcado.
     fn midia_semana(&mut self, t: &Tela, r: R, dia: Data) {
-        let mes = MESES[dia.m as usize - 1];
+        let mes = tr(MESES[dia.m as usize - 1]);
         t.texto(&format!("{}{} {}", mes[..1].to_uppercase(), &mes[1..], dia.a), R::new(r.x, r.y, 170.0, 24.0), Fonte::Forte, 13.5, Lado::Esq, BRANCO);
         self.glifo(t, R::new(r.x + r.w - 58.0, r.y - 2.0, 28.0, 28.0), "\u{E76B}", SUAVE, "mid_dia", dia.dias() - 7);
         self.glifo(t, R::new(r.x + r.w - 28.0, r.y - 2.0, 28.0, 28.0), "\u{E76C}", SUAVE, "mid_dia", dia.dias() + 7);

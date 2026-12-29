@@ -68,7 +68,7 @@ impl App {
             "copia_limpa" => self.wd.x.copias.retain(|c| c.fixa),
             // Mostra só os jeitos que mudam este texto.
             "copia_arruma" => if let Some(s) = self.wd.x.copias.get(i).map(|c| c.texto.clone()) {
-                let v = texto::servem(&s).into_iter().map(|k| Item { icone: "\u{E8D2}", nome: texto::JEITOS[k].0.into(), atalho: "".into(), acao: Acao::Faz("copia_jeito", k as i32) }).collect();
+                let v = texto::servem(&s).into_iter().map(|k| Item { icone: "\u{E8D2}", nome: tr(texto::JEITOS[k].0).into(), atalho: "".into(), acao: Acao::Faz("copia_jeito", k as i32) }).collect();
                 self.wd.x.arruma = s;
                 let c = self.painel.as_ref().map_or(self.meio_barra(), |p| p.centro);
                 self.abrir_painel(Tipo::Menu(v), c);

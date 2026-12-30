@@ -24,7 +24,7 @@ pub struct Lancador {
     /// O que a pesquisa mostra e onde o mouse estava quando escolheu uma linha.
     pub itens: Vec<Achado>, pub rato: Option<(f32, f32)>,
     /// Central: trocas de página, de aba e de grupo; quando a página entrou, seu desvio e a linha atual.
-    pub passa: [central::Passagem; 3], pub entrou: Option<Instant>, pub base: (f32, f32), pub n_linha: usize, pub grupo_antes: usize, pub grupo_tema: Option<usize>, pub ponteiros: Option<(ponteiro::Estilo, usize, Vec<ID2D1Bitmap>)>, pub dir_grupo: f32, pub fim: f32,
+    pub passa: [central::Passagem; 3], pub velha: [Option<ID2D1Bitmap>; 3], pub entrou: Option<Instant>, pub base: (f32, f32), pub n_linha: usize, pub grupo_antes: usize, pub grupo_tema: Option<usize>, pub ponteiros: Option<(ponteiro::Estilo, usize, Vec<ID2D1Bitmap>)>, pub dir_grupo: f32, pub fim: f32,
     /// Central: onde você a deixou, por onde o mouse a segura, se volta depois do launcher (e minimizada) e se abre sem foco.
     pub lugar: Option<(f32, f32)>, pub leva: Option<(i32, i32)>, pub volta: Option<bool>, pub quieta: bool,
     /// Onde o mouse estava ao abrir, e a cópia da janela usada enquanto ela cresce.
@@ -38,7 +38,7 @@ pub struct Lancador {
 struct Pega { y: f32, rol: f32, barra: bool, anda: bool, antes: (f32, Instant), vel: f32 }
 impl Lancador {
     pub fn novo(sup: Superficie) -> Lancador {
-        Lancador { sup, ponto: (0.0, 0.0), quadro: None, cenas: vec![], fixo: None, folha: None, cheia: true, grupo_tema: None, ponteiros: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
+        Lancador { sup, velha: Default::default(), ponto: (0.0, 0.0), quadro: None, cenas: vec![], fixo: None, folha: None, cheia: true, grupo_tema: None, ponteiros: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
     }
 }
 
@@ -145,11 +145,15 @@ impl App {
         (l.passa, l.destaque) = (Default::default(), None);
         if aba == 1 { unsafe { SetTimer(Some(self.barra.hwnd), T_CENA, 40, None); } }
         self.anim.retain(|k, _| !(k.starts_with("h3") || k.starts_with("p3")));
-        self.lanc.usados.clear();
+        // A ordem dos mais usados é a lida na abertura passada; a de agora fica pronta para a próxima.
+        if let Some(v) = uso::relidos() { self.lanc.usados = v; self.lanc.achados = None; }
         self.lanc_chegou();
+        uso::reler(self.apps.lista.lock().unwrap().clone());
         self.apps.atualizar();
         self.fundos[3] = None;
         self.desenhar_lancador();
+        // O movimento começa a contar com a janela pronta: senão o começo dele se perde e ela dá um salto.
+        self.lanc.inicio = Instant::now();
         self.mover_lancador(true);
         unsafe { 
             let (h, f) = (self.lanc.sup.hwnd, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
@@ -180,7 +184,7 @@ impl App {
     pub fn lanc_chegou(&mut self) {
         if self.lanc.usados.is_empty() {
             let lista = self.apps.lista.lock().unwrap();
-            self.lanc.usados = uso::usados(&lista).iter().filter_map(|c| lista.iter().find(|a| a.caminho == *c)).cloned().collect();
+            self.lanc.usados = uso::em_ordem(&lista);
             self.lanc.achados = None;
         }
         if self.lanc.aba == 4 { self.pesquisar(); }
@@ -485,13 +489,13 @@ impl App {
         if self.cfg.op(Op::Energia) == 1 {
             if self.lanc.confirmar.is_some_and(|x| x.1.elapsed() > Duration::from_secs(4)) { self.lanc.confirmar = None; }
             let mut x = c.x + c.w - 20.0;
-            for (k, g, nome) in [(3u8, "\u{E7E8}", "Desligar"), (2, "\u{E777}", "Reiniciar"), (1, "\u{E708}", "Suspender"), (0, "\u{E72E}", "Bloquear")] {
+            for (k, g, nome, fundo, letra) in [(3u8, "\u{E7E8}", "Desligar?", 0xD93A40, 0xFFFFFF), (2, "\u{E777}", "Reiniciar?", 0x1C8547, 0xFFFFFF), (1, "\u{E708}", "Suspender?", 0xF5C02E, 0x1B1C20), (0, "\u{E72E}", "", 0, 0xFFFFFF)] {
                 let conf = self.lanc.confirmar.is_some_and(|x| x.0 == k);
                 let w = if conf { 130.0 } else { 38.0 };
                 x -= w;
                 let r = R::new(x, y + 7.0, w, 36.0);
-                let e = self.botao(3, r, 18.0, if conf { cor(0xE5484D, 0.9) } else { NADA }, LEVE, Acao::Energia(k));
-                if conf { t.texto(&format!("{nome}?"), r, Fonte::Forte, 12.5, Lado::Centro, BRANCO); } else { t.icone(g, r, 15.0 * e, BRANCO); }
+                let e = self.botao(3, r, 18.0, if conf { cor(fundo, 1.0) } else { NADA }, LEVE, Acao::Energia(k));
+                if conf { t.cru(true); t.texto(nome, r, Fonte::Forte, 12.5, Lado::Centro, cor(letra, 1.0)); t.cru(false); } else { t.icone(g, r, 15.0 * e, BRANCO); }
                 x -= 4.0;
             }
         }
@@ -999,6 +1003,7 @@ impl App {
         self.alvos[3].clear();
         self.lanc.cenas.clear();
         self.lanc.fixo = None;
+        self.fotografar_troca(&t); // antes das miniaturas, que usam a mesma janela de rascunho
         if self.lanc.aba == 1 { self.fazer_folha(&t); }
         let (w, h) = self.lanc_tam();
         let c = R::new(SOMBRA, SOMBRA, w, h);

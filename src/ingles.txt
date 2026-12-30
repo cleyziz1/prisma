@@ -657,8 +657,9 @@ Lendo os aplicativos...¦Reading the apps...
 Nada encontrado¦Nothing found
 Enter copia¦Enter copies
 Só os mais usados¦Most used only
-Reiniciar¦Restart
-Suspender¦Sleep
+Desligar?¦Shut down?
+Reiniciar?¦Restart?
+Suspender?¦Sleep?
 Bloquear¦Lock
 Lista¦List
 Blocos¦Tiles

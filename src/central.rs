@@ -42,8 +42,8 @@ pub struct Resultado { glifo: &'static str, nome: String, onde: String, acao: Ac
 
 /// Troca de uma página por outra: a que sai termina rápido, de onde estiver, e a nova entra deslizando.
 #[derive(Clone)]
-pub struct Passagem { id: usize, de: Option<usize>, pub inicio: Instant, dir: (f32, f32), resto: (f32, f32), alfa: f32 }
-impl Default for Passagem { fn default() -> Self { Passagem { id: usize::MAX, de: None, inicio: Instant::now(), dir: (0.0, 0.0), resto: (0.0, 0.0), alfa: 0.0 } } }
+pub struct Passagem { id: usize, de: Option<usize>, pub inicio: Instant, dir: (f32, f32) }
+impl Default for Passagem { fn default() -> Self { Passagem { id: usize::MAX, de: None, inicio: Instant::now(), dir: (0.0, 0.0) } } }
 const ENTRA: f32 = 0.36;
 const SAI: f32 = 0.15;
 const ANDA: f32 = 54.0;
@@ -56,14 +56,13 @@ impl Passagem {
     }
     fn velha(&self, s: f32) -> ((f32, f32), f32) {
         let k = (s / SAI).clamp(0.0, 1.0);
-        ((self.resto.0 - self.dir.0 * 26.0 * k, self.resto.1 - self.dir.1 * 26.0 * k), self.alfa * (1.0 - k))
+        ((-self.dir.0 * 26.0 * k, -self.dir.1 * 26.0 * k), 1.0 - k)
     }
     /// Passa para outra página. No meio de uma troca, a atual sai de onde está, sem pulo.
     fn ir(&mut self, id: usize, dir: (f32, f32), parado: bool) {
         if id == self.id { return; }
-        let (resto, alfa) = if self.de.is_none() { ((0.0, 0.0), 1.0) } else { self.nova(self.inicio.elapsed().as_secs_f32()) };
         let de = (self.id != usize::MAX && !parado).then_some(self.id);
-        *self = Passagem { id, de, inicio: Instant::now(), dir, resto, alfa };
+        *self = Passagem { id, de, inicio: Instant::now(), dir };
     }
 }
 
@@ -99,6 +98,17 @@ impl App {
         if min { unsafe { let _ = ShowWindow(self.lanc.sup.hwnd, SW_SHOWMINNOACTIVE); } }
     }
     fn parados(&self) -> bool { self.cfg.op(Op::Movimento) == 2 }
+    /// Se a página, o grupo ou a aba vai mudar neste desenho, guarda como a janela está agora.
+    pub fn fotografar_troca(&mut self, t: &Tela) {
+        if self.parados() { return; }
+        let (l, central) = (&self.lanc, self.lanc.aba == 1);
+        let pg = self.pagina();
+        let muda = [central.then_some(pg), (central && pg == WIDGETS).then_some(self.wd.grupo), matches!(l.aba, 0 | 3).then_some(l.aba)];
+        let foto: Vec<bool> = (0..3).map(|k| muda[k].is_some_and(|id| id != l.passa[k].id && l.passa[k].id != usize::MAX)).collect();
+        if !foto.contains(&true) { return; }
+        let b = t.bitmap(&l.sup.imagem());
+        for k in 0..3 { if foto[k] { self.lanc.velha[k] = b.clone(); } }
+    }
     /// Desenha a página `id` dentro de `area`, com a passagem da anterior para ela.
     pub fn passar(&mut self, t: &Tela, k: usize, area: R, id: usize, dir: (f32, f32), desenha: &mut dyn FnMut(&mut App, usize)) {
         let parado = self.parados();
@@ -109,19 +119,16 @@ impl App {
         let e = t.escala_atual();
         // Em pixels inteiros o texto não treme enquanto anda.
         let mover = |(x, y): (f32, f32)| t.deslocar((base.0 + (x * e).round() / e, base.1 + (y * e).round() / e));
-        if let Some(de) = p.de && s < SAI {
-            // A que sai é só um desenho: não recebe cliques nem o mouse.
-            let (n, mouse) = (self.alvos[3].len(), self.mouse.take());
+        if p.de.is_some() && s < SAI {
+            // A que sai é uma foto dela: redesenhar as duas a cada quadro custaria o dobro.
             let (d, a) = p.velha(s);
-            t.recortar_suave(area, 0.0, a.min(0.99));
-            mover(d);
-            (self.lanc.entrou, self.lanc.base) = (None, t.desvio());
-            desenha(self, de);
-            t.deslocar(base);
-            t.soltar();
-            self.alvos[3].truncate(n);
-            self.mouse = mouse;
-        }
+            if let Some(b) = &self.lanc.velha[k] {
+                // Os botões de fechar e minimizar ficam parados.
+                let topo = if k == 0 { 48.0 } else { 0.0 };
+                t.sobrepor(b, R::new(area.x, area.y + topo, area.w, area.h - topo), d, a);
+                if k == 0 { t.sobrepor(b, R::new(area.x, area.y, area.w - 90.0, topo), d, a); }
+            }
+        } else { self.lanc.velha[k] = None; }
         let anda = p.de.is_some() && s < ENTRA;
         if anda {
             let (d, a) = p.nova(s);
@@ -517,7 +524,7 @@ mod testes {
         assert_eq!((p.de, p.nova(0.0), p.velha(0.0)), (Some(3), ((0.0, ANDA), 0.0), ((0.0, 0.0), 1.0)));
         assert_eq!((p.nova(ENTRA), p.velha(SAI).1), (((0.0, 0.0), 1.0), 0.0));
         p.ir(5, (0.0, -1.0), false);
-        assert!(p.de == Some(4) && p.alfa < 0.5 && p.resto.1 > 0.0); // no meio do caminho, sai de onde está
+        assert_eq!((p.de, p.velha(0.0)), (Some(4), ((0.0, 0.0), 1.0))); // no meio do caminho, a foto já mostra onde ela estava
         p.ir(6, (0.0, 1.0), true);
         assert!(p.de.is_none());
     }

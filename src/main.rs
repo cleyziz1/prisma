@@ -226,7 +226,7 @@ static RITMISTA: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock:
 static LEVE: AtomicBool = AtomicBool::new(false);
 fn iniciar_ritmo(alvo: isize) {
     let mut ultimo = Instant::now();
-    let t = std::thread::spawn(move || loop {
+    let t = std::thread::spawn(move || { unsafe { let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); } loop {
         if !ANIMANDO.load(Ordering::Acquire) { std::thread::park(); continue; }
         let i = Instant::now();
         let ok = unsafe { DwmFlush() }.is_ok();
@@ -236,7 +236,7 @@ fn iniciar_ritmo(alvo: isize) {
         ultimo = Instant::now();
         // Um pedido por vez: se o desenho atrasar, pula quadros em vez de acumular.
         if ANIMANDO.load(Ordering::Acquire) && !PEDIDO.swap(true, Ordering::AcqRel) && unsafe { PostMessageW(Some(HWND(alvo as *mut _)), WM_QUADRO, WPARAM(0), LPARAM(0)) }.is_err() { PEDIDO.store(false, Ordering::Release); }
-    });
+    } });
     let _ = RITMISTA.set(t.thread().clone());
 }
 
@@ -765,6 +765,8 @@ impl App {
         self.pedir_fontes();
         if let Some(Tipo::Previas(c)) = self.painel.as_ref().map(|p| p.tipo.clone()) { self.registrar_previas(&c); }
         self.desenhar_painel();
+        // Conta a partir de agora: com o painel pronto, o começo do movimento não se perde.
+        if let Some(p) = &mut self.painel { p.inicio = Instant::now(); }
         self.mover_painel(true);
         self.pedir(1);
         unsafe {

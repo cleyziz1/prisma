@@ -60,6 +60,8 @@ pub struct Tela {
     escala: Cell<f32>, desvio: Cell<(f32, f32)>,
     cortes: RefCell<Vec<bool>>, // cada recorte aberto: camada (true) ou corte simples
     formatos: RefCell<HashMap<(Fonte, u32, Lado), IDWriteTextFormat>>,
+    /// Textos já montados: os deste punhado de quadros e os do anterior. Montar é a parte cara de escrever.
+    textos: RefCell<[HashMap<u64, (String, IDWriteTextLayout)>; 2]>,
 }
 
 impl Tela {
@@ -80,7 +82,7 @@ impl Tela {
             let pincel = rt.CreateSolidColorBrush(&d2([1.0; 4]), None)?;
             let redonda = D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 1.0, ..Default::default() };
             let ponta = fab.CreateStrokeStyle(&redonda, None)?;
-            Ok(Tela { fab, dw, rt, pincel, ponta, tema: Cell::new(paleta(0, None, false)), cru: Cell::new(false), escala: Cell::new(1.0), desvio: Default::default(), cortes: Default::default(), formatos: Default::default() })
+            Ok(Tela { fab, dw, rt, pincel, ponta, tema: Cell::new(paleta(0, None, false)), cru: Cell::new(false), escala: Cell::new(1.0), desvio: Default::default(), cortes: Default::default(), formatos: Default::default(), textos: Default::default() })
         }
     }
 
@@ -125,6 +127,18 @@ impl Tela {
             b.CopyFromRenderTarget(None, &self.rt, Some(&D2D_RECT_U { left: 0, top: 0, right: width, bottom: height })).ok()?;
             Some(b)
         }
+    }
+    /// Põe uma foto da janela por cima, deslocada e meio transparente, só dentro de `area`.
+    pub fn sobrepor(&self, b: &ID2D1Bitmap, area: R, (dx, dy): (f32, f32), alfa: f32) {
+        let e = self.escala.get();
+        self.recortar(area, 0.0);
+        unsafe {
+            let t = b.GetSize();
+            self.rt.SetTransform(&Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: (dx * e).round(), m32: (dy * e).round() });
+            let _ = self.rt.DrawBitmap(b, Some(&D2D_RECT_F { left: 0.0, top: 0.0, right: t.width, bottom: t.height }), alfa, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None);
+            self.rt.SetTransform(&self.base());
+        }
+        self.soltar();
     }
     /// Devolve à janela o que `guardar` copiou, pixel por pixel.
     pub fn colar(&self, b: &ID2D1Bitmap) {
@@ -221,12 +235,27 @@ impl Tela {
     }
 
     pub fn texto(&self, s: &str, r: R, f: Fonte, tam: f32, lado: Lado, c: Cor) {
-        let s = tr(s);
-        let u: Vec<u16> = s.encode_utf16().collect();
         let modo = if f == Fonte::Emoji { D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT } else { D2D1_DRAW_TEXT_OPTIONS_CLIP };
-        unsafe {
-            let _ = self.rt.DrawText(&u, &self.formato(f, tam, lado), &r.d2d(), self.tinta(c), modo, DWRITE_MEASURING_MODE_NATURAL);
-        }
+        if let Some(l) = self.montado(tr(s), r.w, r.h, f, tam, lado) { unsafe { self.rt.DrawTextLayout(Vector2 { x: r.x, y: r.y }, &l, self.tinta(c), modo); } }
+    }
+    /// O texto pronto para pintar, reaproveitado enquanto continuar aparecendo.
+    fn montado(&self, s: &str, w: f32, h: f32, f: Fonte, tam: f32, lado: Lado) -> Option<IDWriteTextLayout> {
+        use std::hash::{Hash, Hasher};
+        const CABEM: usize = 500;
+        if s.is_empty() { return None; }
+        let mut k = std::hash::DefaultHasher::new();
+        (s, w.to_bits(), h.to_bits(), f, (tam.max(1.0) * 10.0) as u32, lado).hash(&mut k);
+        let k = k.finish();
+        let mut c = self.textos.borrow_mut();
+        if let Some((t, l)) = c[0].get(&k) && t == s { return Some(l.clone()); }
+        let novo = match c[1].remove(&k) {
+            Some(x) if x.0 == s => x,
+            _ => { let u: Vec<u16> = s.encode_utf16().collect(); (s.to_string(), unsafe { self.dw.CreateTextLayout(&u, &self.formato(f, tam, lado), w.max(0.0), h.max(0.0)) }.ok()?) }
+        };
+        if c[0].len() >= CABEM { c[1] = std::mem::take(&mut c[0]); }
+        let l = novo.1.clone();
+        c[0].insert(k, novo);
+        Some(l)
     }
     pub fn icone(&self, g: &str, r: R, tam: f32, c: Cor) { self.texto(g, r, Fonte::Icone, tam, Lado::Centro, c); }
 
@@ -501,8 +530,7 @@ impl Superficie {
             let _ = DeleteDC(self.dc);
         }
     }
-    /// O que foi desenhado, para conferir nos testes.
-    #[cfg(test)]
+    /// O que foi desenhado por último.
     pub fn imagem(&self) -> Imagem {
         let mut px = vec![0u8; (self.w * self.h * 4) as usize];
         let mut bi = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: self.w, biHeight: -self.h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };

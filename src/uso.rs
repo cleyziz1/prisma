@@ -76,6 +76,14 @@ pub fn usados(lista: &[AppInst]) -> Vec<String> {
     escolher(lista, r, (t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64)
 }
 
+static RELIDOS: std::sync::Mutex<Option<Vec<AppInst>>> = std::sync::Mutex::new(None);
+/// Os usados da lista, em ordem.
+pub fn em_ordem(lista: &[AppInst]) -> Vec<AppInst> { usados(lista).iter().filter_map(|c| lista.iter().find(|a| a.caminho == *c)).cloned().collect() }
+/// Lê de novo em outra linha de execução: são uns 20 ms, que atrasariam a abertura do launcher.
+pub fn reler(lista: Vec<AppInst>) { std::thread::spawn(move || { let v = em_ordem(&lista); *RELIDOS.lock().unwrap() = Some(v); }); }
+/// O que `reler` trouxe, uma vez só.
+pub fn relidos() -> Option<Vec<AppInst>> { RELIDOS.lock().unwrap().take() }
+
 #[cfg(test)]
 mod testes {
     use super::*;

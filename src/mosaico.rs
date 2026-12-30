@@ -105,7 +105,9 @@ fn animar(passos: Vec<Passo>, maximizar: Vec<isize>) {
                 unsafe { let _ = SetWindowPos(hwnd(s.h), None, l, tp, r - l, b - tp, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS); }
             }
             if p >= 1.0 { break; }
-            std::thread::sleep(Duration::from_millis(12));
+            // Junto com a tela, mas sem pedir às janelas dos outros mais de uns 90 tamanhos por segundo.
+            let q = Instant::now();
+            while q.elapsed() < Duration::from_millis(9) { if unsafe { DwmFlush() }.is_err() || q.elapsed() < Duration::from_millis(1) { std::thread::sleep(Duration::from_millis(9)); } }
         }
         for h in maximizar { unsafe { let _ = ShowWindowAsync(hwnd(h), SW_MAXIMIZE); } }
     });

@@ -26,7 +26,6 @@ const FOTOS: [&str; 11] = ["jpg", "jpeg", "png", "bmp", "gif", "webp", "tif", "t
 const VIDEOS: [&str; 9] = ["mp4", "m4v", "mov", "mkv", "webm", "avi", "wmv", "mpg", "mpeg"];
 const BRANCO: Cor = cor(0xFFFFFF, 1.0);
 const BOLHA: Cor = cor(0x141416, 0.92);
-const T_QUADRO: usize = 1;
 const T_RITMO: usize = 2;
 const WM_VIDEO: u32 = WM_APP + 1;
 const WM_DIALOGO: u32 = WM_APP + 2;
@@ -48,7 +47,7 @@ struct Visor {
     x: i32, y: i32, antes: Option<RECT>, // posição antes da tela cheia
     alvos: Vec<(R, Acao)>, mouse: Option<(f32, f32)>, apertado: Option<Acao>, arraste: f32,
     pega: (POINT, RECT), moveu: bool, clique: Option<Instant>, mexeu: Instant,
-    anim: HashMap<String, f32>, animando: bool,
+    anim: HashMap<String, f32>, animando: bool, quadro: Instant, passo: f32,
 }
 
 thread_local!(static V: RefCell<Option<Visor>> = const { RefCell::new(None) });
@@ -140,7 +139,7 @@ impl Visor {
         };
         let mut v = Visor {
             tela, esc, sup, c, titulo: nome, x: (sw - w) / 2, y: (sh - h) / 2, antes: None, alvos: vec![], mouse: None, apertado: None, arraste: 0.0,
-            pega: Default::default(), moveu: false, clique: None, mexeu: Instant::now(), anim: Default::default(), animando: false,
+            pega: Default::default(), moveu: false, clique: None, mexeu: Instant::now(), anim: Default::default(), animando: false, quadro: Instant::now(), passo: 0.24,
         };
         if foto { v.carregar(true); }
         Ok(v)
@@ -229,7 +228,7 @@ impl Visor {
 
     fn suave(&mut self, k: &str, alvo: f32) -> f32 {
         let v = self.anim.entry(k.into()).or_insert(alvo);
-        if (*v - alvo).abs() < 0.005 * alvo.abs().max(1.0) { *v = alvo } else { *v += (alvo - *v) * 0.24; self.animando = true; }
+        if (*v - alvo).abs() < 0.005 * alvo.abs().max(1.0) { *v = alvo } else { *v += (alvo - *v) * self.passo; self.animando = true; }
         *v
     }
     fn botao(&mut self, r: R, g: &str, tam: f32, fundo: Cor, a: Acao) {
@@ -243,6 +242,9 @@ impl Visor {
     }
 
     fn desenhar(&mut self) {
+        // Pelo tempo real: em qualquer tela a animação dura o mesmo.
+        let ms = if self.animando { self.quadro.elapsed().as_secs_f32() * 1000.0 } else { 8.0 };
+        (self.quadro, self.passo) = (Instant::now(), 1.0 - 0.76f32.powf(ms.clamp(1.0, 60.0) / 15.6));
         self.animando = false;
         let t = self.tela.clone();
         let (w, h) = (self.sup.w as f32 / self.esc, self.sup.h as f32 / self.esc);
@@ -260,7 +262,6 @@ impl Visor {
         t.soltar();
         t.terminar();
         self.sup.mostrar(self.x, self.y, 1.0);
-        unsafe { if self.animando { SetTimer(Some(self.sup.hwnd), T_QUADRO, 15, None); } else { let _ = KillTimer(Some(self.sup.hwnd), T_QUADRO); } }
     }
 
     fn cantos(&mut self, w: f32, bolha: Cor) {
@@ -460,7 +461,6 @@ impl Visor {
         let (x, y) = ((lp.0 & 0xFFFF) as i16 as f32 / self.esc, ((lp.0 >> 16) & 0xFFFF) as i16 as f32 / self.esc);
         match msg {
             WM_KEYDOWN => self.tecla(VIRTUAL_KEY(wp.0 as u16)),
-            WM_TIMER if wp.0 == T_QUADRO => self.desenhar(),
             WM_TIMER => {
                 // Só redesenha se há algo na tela: controles, legenda ou uma animação.
                 let visivel = self.anim.get("controles").is_some_and(|a| *a > 0.0);
@@ -570,7 +570,24 @@ pub fn abrir(arquivo: Option<PathBuf>) -> Result<()> {
         let _ = SetForegroundWindow(sup);
         SetTimer(Some(sup), T_RITMO, 100, None);
         let mut m = MSG::default();
-        while GetMessageW(&mut m, None, 0, 0).as_bool() { let _ = TranslateMessage(&m); DispatchMessageW(&m); }
+        let anima = || V.with(|x| x.try_borrow().is_ok_and(|x| x.as_ref().is_some_and(|v| v.animando)));
+        'fim: loop {
+            if !anima() {
+                if !GetMessageW(&mut m, None, 0, 0).as_bool() { break; }
+                let _ = TranslateMessage(&m);
+                DispatchMessageW(&m);
+                continue;
+            }
+            while PeekMessageW(&mut m, None, 0, 0, PM_REMOVE).as_bool() {
+                if m.message == WM_QUIT { break 'fim; }
+                let _ = TranslateMessage(&m);
+                DispatchMessageW(&m);
+            }
+            // Espera a tela. Uma foto grande custa caro: uns 90 quadros por segundo bastam.
+            let q = Instant::now();
+            while q.elapsed() < Duration::from_millis(7) { if DwmFlush().is_err() || q.elapsed() < Duration::from_millis(1) { std::thread::sleep(Duration::from_millis(7)); } }
+            V.with(|x| if let Ok(mut x) = x.try_borrow_mut() && let Some(v) = x.as_mut() && v.animando { v.desenhar(); });
+        }
         // Libera tudo antes do fim da thread.
         let v = V.with(|x| x.borrow_mut().take());
         if let Some(Visor { c: Conteudo::Video(v), .. }) = &v { let _ = v.motor.Shutdown(); }

@@ -747,7 +747,7 @@ impl App {
         }
         let mut y = y0 + 106.0;
         t.deslocar(self.lanc.base);
-        self.cfg_cartao(t, x, y, if atual == 2 { 5 } else { 4 });
+        self.cfg_cartao(t, x, y, if atual == 2 { 6 } else { 5 });
         let y = &mut y;
         if atual == 2 {
             self.cfg_op(t, y, x, "Widgets na barra compacta", "Curtos: o ícone e o valor", Op::WidCompacta, &["Sem", "Curtos", "Completos"]);
@@ -756,6 +756,7 @@ impl App {
         self.cfg_op(t, y, x, "Espaço entre os ícones", "", Op::Espaco, &["Juntos", "Normal", "Soltos"]);
         self.cfg_op(t, y, x, "Cantos da barra", "", Op::BarraCantos, &["Redondos", "Suaves", "Retos"]);
         self.cfg_mostra(t, y, x, "Imagem do vídeo", "Quando o site não envia uma capa", Op::Video);
+        self.cfg_mostra(t, y, x, "Capa em HD", "Envia o título do vídeo ao YouTube", Op::CapaHd);
         *y += 8.0;
         t.deslocar(self.lanc.base);
         self.cfg_fundo(t, x, *y, 1);

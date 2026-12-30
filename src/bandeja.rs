@@ -58,7 +58,7 @@ fn anotar(v: &mut Vec<Item>, p: Pedido, imagem: impl Fn(isize) -> Option<Imagem>
 }
 
 /// Desenha o ícone em preto e em branco: a diferença entre os dois é a transparência, com ou sem canal alfa.
-fn imagem_do_icone(h: isize) -> Option<Imagem> {
+pub fn imagem_do_icone(h: isize) -> Option<Imagem> {
     unsafe {
         let h = HICON(h as *mut _);
         let mut inf = ICONINFO::default();
@@ -214,6 +214,7 @@ impl App {
     /// Entrega o clique ao programa dono do ícone; o menu ou a janela que abrir é dele.
     pub fn clicar_bandeja(&mut self, dono: isize, id: u32, direito: bool) {
         let Some((volta, versao)) = LISTA.lock().unwrap().iter().find(|x| (x.dono, x.id) == (dono, id)).map(|x| (x.volta, x.versao)).filter(|x| aceita(x.0)) else { return };
+        self.esperar_bandeja();
         let duplo = !direito && self.bandeja_clique.is_some_and(|(d, i, t)| (d, i) == (dono, id) && t.elapsed().as_millis() < unsafe { GetDoubleClickTime() } as u128);
         self.bandeja_clique = (!direito && !duplo).then(|| (dono, id, Instant::now()));
         unsafe {

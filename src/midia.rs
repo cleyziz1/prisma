@@ -24,7 +24,7 @@ pub struct Estado {
     pub app: String,
     pub capa: Option<Arc<Imagem>>, pub cor: Cor,
     /// Identifica o arquivo da capa lida, para notar quando ele muda.
-    marca: u64,
+    pub marca: u64,
     pub pos: f64, pub dur: f64, pub lido: Instant,
 }
 impl Default for Estado {
@@ -165,14 +165,14 @@ fn bytes_da_capa(r: &IRandomAccessStreamReference) -> Result<Vec<u8>> {
     leitor.ReadBytes(&mut bytes)?;
     Ok(bytes)
 }
-fn abrir_capa(bytes: &[u8]) -> Result<Imagem> {
+pub fn abrir_capa(bytes: &[u8]) -> Result<Imagem> {
     unsafe {
         let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let mem = SHCreateMemStream(Some(bytes)).ok_or_else(windows::core::Error::empty)?;
         let quadro = f.CreateDecoderFromStream(&mem, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?.GetFrame(0)?;
         let (mut w, mut h) = (0, 0);
         quadro.GetSize(&mut w, &mut h)?;
-        let k = (360.0 / w.min(h).max(1) as f32).min(1.0);
+        let k = (480.0 / w.min(h).max(1) as f32).min(1.0);
         let (w, h) = (((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1));
         let menor = f.CreateBitmapScaler()?;
         menor.Initialize(&quadro, w, h, WICBitmapInterpolationModeFant)?;
@@ -213,6 +213,18 @@ pub fn cor_da_capa(i: &Imagem) -> Cor {
 #[cfg(test)]
 mod testes {
     use super::*;
+    /// O que o programa que toca entrega ao Windows: `cargo test o_que_chega -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn o_que_chega() {
+        let g = Gerente::RequestAsync().unwrap().join().unwrap();
+        for s in g.GetSessions().unwrap() {
+            let p = s.TryGetMediaPropertiesAsync().unwrap().join().unwrap();
+            let b = p.Thumbnail().and_then(|r| bytes_da_capa(&r)).unwrap_or_default();
+            if let Some(d) = std::env::var_os("CAPA_EM") { let _ = std::fs::write(d, &b); }
+            println!("{:?} titulo de {} letras, artista={}, capa de {} bytes {:02X?} -> {:?}", s.SourceAppUserModelId().unwrap(), p.Title().unwrap().len(), !p.Artist().unwrap().is_empty(), b.len(), &b[..b.len().min(4)], abrir_capa(&b).map(|i| (i.w, i.h)).ok());
+        }
+    }
     #[test]
     fn icone_nao_e_capa() {
         let img = |f: fn(i32, i32) -> bool| Imagem { w: 40, h: 40, px: (0..1600).flat_map(|p| if f(p % 40, p / 40) { [30, 60, 250, 255] } else { [0; 4] }).collect() };

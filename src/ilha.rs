@@ -9,6 +9,7 @@ const DURACAO_AVISO: Duration = Duration::from_millis(3200);
 const DURACAO_NOTIF: Duration = Duration::from_secs(5);
 const DURACAO_VERSAO: Duration = Duration::from_secs(20);
 const ESPERA_ABRIR: Duration = Duration::from_millis(250); // evita abrir só de passar o mouse
+const ESPERA_BORDA: Duration = Duration::from_millis(90); // na divisa o mouse não para sozinho
 const ESPERA_FECHAR: Duration = Duration::from_millis(700);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -21,13 +22,16 @@ pub enum Modo { Nada, Fio, Aviso(Aviso), Aberta, Pergunta, Versao }
 #[derive(Default)]
 struct Mola { x: f32, v: f32 }
 impl Mola {
-    fn passo(&mut self, alvo: f32, vezes: u32, movimento: u8) -> bool {
+    /// Anda exatamente o tempo do quadro: com passos de tamanho fixo, em telas rápidas alguns quadros ficariam parados.
+    fn passo(&mut self, alvo: f32, dt: f32, movimento: u8) -> bool {
         if movimento == 2 { (self.x, self.v) = (alvo, 0.0); return false; }
         // No modo calmo a mola chega sem passar do ponto.
         let freio = if movimento == 1 { 35.0 } else { 24.0 };
-        for _ in 0..vezes {
-            self.v += ((alvo - self.x) * 300.0 - self.v * freio) * 0.008;
-            self.x += self.v * 0.008;
+        let vezes = (dt / 0.004).ceil().max(1.0);
+        let s = dt / vezes;
+        for _ in 0..vezes as u32 {
+            self.v += ((alvo - self.x) * 300.0 - self.v * freio) * s;
+            self.x += self.v * s;
         }
         let parou = (self.x - alvo).abs() < 0.2 && self.v.abs() < 2.0;
         if parou { (self.x, self.v) = (alvo, 0.0); }
@@ -41,6 +45,8 @@ pub struct Ilha {
     w: Mola, h: Mola, y: Mola, vidro: Option<Vidro>, na_tela: bool,
     /// Notificações à espera da vez; a primeira é a que está à mostra.
     fila: std::collections::VecDeque<avisos::Notif>,
+    /// Desde quando o mouse está encostado na borda onde a ilha repousa, na divisa com outro monitor.
+    borda: Option<Instant>, olhando: bool,
     /// Versão nova à mostra: até quando, contando só depois que ela aparece.
     pub versao: Option<Option<Instant>>,
     /// Com a ilha desligada, onde o aviso está dentro do cartão de mídia aberto.
@@ -50,7 +56,7 @@ pub struct Ilha {
 impl Ilha {
     pub fn nova(sup: Superficie) -> Ilha {
         Ilha { sup, modo: Modo::Nada, aberta: false, aviso: None, dentro: None, fecha_em: Instant::now(),
-            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false, fila: Default::default(), versao: None, vaga: None }
+            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false, fila: Default::default(), borda: None, olhando: false, versao: None, vaga: None }
     }
     pub fn mostrar_versao(&mut self) { self.versao = Some(None); self.aberta = false; }
     /// Tira da ilha a notificação que está à mostra.
@@ -89,12 +95,12 @@ impl App {
         let agora = Instant::now();
         // Desligada, os avisos ficam com o cartão de mídia: a ilha não repousa nem se abre.
         let (fora, no_cartao) = (self.sem_ilha(), self.cartao_midia_aberto());
-        let dentro = self.mouse.is_some_and(|m| m.0 == 2 || no_cartao && m.0 == 1 && self.ilha.vaga.is_some_and(|r| r.contem((m.1, m.2))));
+        let dentro = self.mouse.is_some_and(|m| m.0 == 2 || no_cartao && m.0 == 1 && self.ilha.vaga.is_some_and(|r| r.contem((m.1, m.2)))) || self.ilha.borda.is_some();
         let (e, (x0, topo), repouso) = (self.esc_ilha(), self.ilha_canto(), self.cfg.op(Op::IlhaRepouso));
         let i = &mut self.ilha;
         if dentro {
             let desde = *i.dentro.get_or_insert(agora);
-            if agora - desde >= ESPERA_ABRIR { i.aberta = true; }
+            if agora - desde >= ESPERA_ABRIR || i.borda.is_some_and(|b| agora - b >= ESPERA_BORDA) { i.aberta = true; }
             if i.aberta { i.fecha_em = agora + ESPERA_FECHAR; }
         } else {
             i.dentro = None;
@@ -119,6 +125,8 @@ impl App {
         if !codigo { self.wd.x.codigo = None; }
         // Alarmes, timers e respostas a algo que você fez aparecem mesmo com a ilha desligada.
         let recado = matches!(i.aviso, Some((Aviso::Recado | Aviso::Curto | Aviso::Codigo | Aviso::App | Aviso::Notif, _))) || self.wd.pergunta.is_some() || versao;
+        self.ligar_borda();
+        let i = &mut self.ilha;
         let modo = if !(self.cfg.ilha || recado || fora && i.aviso.is_some()) || !self.livre { Modo::Nada }
             else if self.wd.pergunta.is_some() { Modo::Pergunta }
             else if versao { Modo::Versao }
@@ -136,6 +144,32 @@ impl App {
         self.pedir_quadro();
     }
 
+    /// Há outro monitor encostado neste lado? Ali o mouse passa direto e nunca para no fio.
+    fn divisa(&self) -> Option<i32> {
+        if !self.cfg.ilha { return None; }
+        let (x, fora) = match self.cfg.op(Op::IlhaLugar) { 3 => (0, -1), 4 => (self.sw, self.sw), _ => return None };
+        unsafe { !windows::Win32::Graphics::Gdi::MonitorFromPoint(POINT { x: fora, y: self.sh / 2 }, windows::Win32::Graphics::Gdi::MONITOR_DEFAULTTONULL).is_invalid() }.then_some(x)
+    }
+    /// Só com a ilha em repouso, ou aberta, em uma divisa: olha onde o mouse está mais vezes.
+    fn ligar_borda(&mut self) {
+        let sim = self.livre && matches!(self.ilha.modo, Modo::Fio | Modo::Aberta) && self.divisa().is_some();
+        if sim == self.ilha.olhando { return; }
+        self.ilha.olhando = sim;
+        self.ilha.borda = None;
+        unsafe { if sim { SetTimer(Some(self.barra.hwnd), T_BORDA, 30, None); } else { let _ = KillTimer(Some(self.barra.hwnd), T_BORDA); } }
+    }
+    /// O mouse perto da divisa vale como se estivesse na ilha, dos dois lados dela. Nada é posto na tela, e os
+    /// cliques continuam chegando ao programa que está ali; com um botão apertado, é um arraste e não conta.
+    pub fn olhar_borda(&mut self) {
+        let Some(x) = self.divisa() else { return self.ligar_borda() };
+        let mut p = POINT::default();
+        let livre = unsafe { GetCursorPos(&mut p).is_ok() && GetAsyncKeyState(VK_LBUTTON.0 as i32) >= 0 };
+        let e = self.esc_ilha();
+        let perto = livre && na_divisa((p.x, p.y), x, self.sh / 2, e);
+        if perto == self.ilha.borda.is_some() && !perto { return; }
+        if !perto { self.ilha.borda = None; } else { self.ilha.borda.get_or_insert_with(Instant::now); }
+        self.atualizar_ilha();
+    }
     /// Onde ela fica: 0 a 2 no topo, 3 e 4 nos lados. Desligada, os avisos saem de junto da barra, como o cartão de mídia; 5 é embaixo.
     fn lugar_ilha(&self) -> u8 {
         if self.cfg.ilha { return self.cfg.op(Op::IlhaLugar); }
@@ -181,7 +215,7 @@ impl App {
         // Entalhe: colada na borda, com os cantos só do outro lado. Os avisos do cartão usam o jeito dos painéis.
         let (entalhe, estilo) = if fora { (false, 0) } else { (self.cfg.op(Op::IlhaForma) == 1, self.cfg.op(Op::IlhaEstilo)) };
         let y = if entalhe { 0.0 } else { y };
-        let (n, mv, canto) = (self.passos_mola, self.cfg.op(Op::Movimento), self.ilha_canto());
+        let (n, mv, canto) = (self.dt, self.cfg.op(Op::Movimento), self.ilha_canto());
         let i = &mut self.ilha;
         if modo == Modo::Nada && !i.na_tela { return; }
         let _m = medir("desenho ilha");
@@ -478,5 +512,26 @@ impl App {
         let b = R::new(r.x + r.w - 54.0, r.y + r.h - 44.0, 38.0, 38.0);
         let e = self.botao(2, b, 19.0, cor(0, 0.0), cor(0xFFFFFF, 0.14), Acao::Mudo);
         t.icone(self.icone_volume(), b, 16.0 * e, if self.vol.1 { cor(0xFF5A52, 1.0) } else { BRANCO });
+    }
+}
+/// Dez pontos para cada lado da divisa, na altura do fio.
+fn na_divisa(p: (i32, i32), x: i32, meio: i32, e: f32) -> bool { ((p.0 - x) as f32).abs() <= 10.0 * e && ((p.1 - meio) as f32).abs() <= 54.0 * e }
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    #[test]
+    fn divisa_dos_monitores() {
+        for x in [0, 1920] {
+            assert!(na_divisa((x - 8, 540), x, 540, 1.0) && na_divisa((x + 8, 500), x, 540, 1.0));
+            assert!(!na_divisa((x - 20, 540), x, 540, 1.0) && !na_divisa((x, 300), x, 540, 1.0));
+        }
+    }
+    #[test]
+    fn mola_igual_em_qualquer_tela() {
+        // Em 60, 144 e 180 Hz a ilha está quase no mesmo ponto na mesma hora, e nenhum quadro fica parado.
+        let em = |hz: f32| { let mut m = Mola::default(); let mut antes = 0.0; for k in 0..(hz * 0.1) as u32 { m.passo(100.0, 1.0 / hz, 0); assert!(k > 0 && m.x > antes || k == 0); antes = m.x; } m.x };
+        let v = [60.0, 144.0, 180.0].map(em);
+        assert!(v.iter().all(|x| (x - v[0]).abs() < 4.0), "{v:?}");
     }
 }

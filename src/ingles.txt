@@ -781,6 +781,8 @@ Enorme¦Huge
 Juntos¦Tight
 Suaves¦Soft
 Quando o site não envia uma capa¦When the site sends no cover
+Capa em HD¦HD cover
+Envia o título do vídeo ao YouTube¦Sends the video title to YouTube
 Leve¦Light
 Forte¦Strong
 A imagem do vídeo é lida da janela dele e fica só na memória.¦The video picture is read from its window and stays in memory only.

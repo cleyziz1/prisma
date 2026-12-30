@@ -359,7 +359,7 @@ fn da_internet(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn()
 }
 
 /// Baixa um endereço https inteiro, até 4 MB.
-fn baixar(url: &str) -> Option<Vec<u8>> { baixar_ate(url, 4 << 20) }
+pub fn baixar(url: &str) -> Option<Vec<u8>> { baixar_ate(url, 4 << 20) }
 fn baixar_ate(url: &str, maximo: usize) -> Option<Vec<u8>> { baixar_vendo(url, maximo, &|_| {}) }
 /// `andou` recebe quantos bytes já chegaram.
 pub fn baixar_vendo(url: &str, maximo: usize, andou: &dyn Fn(usize)) -> Option<Vec<u8>> {

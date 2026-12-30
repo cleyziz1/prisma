@@ -26,13 +26,14 @@ Prisma only talks to these services, and they see your internet address, as any 
 | Yahoo Finance | With a quotes widget in use | The quote's symbol |
 | g1 and ge | With a news widget in use | Nothing beyond the request |
 | lrclib.net | Only if you turn on song lyrics from the internet | Title and artist |
+| YouTube | While a video or a song is playing in the browser, to look for the HD cover; on by default, can be turned off in Personalize, Bar shape | The title of what is playing, even if it is from another site |
 | GitHub | Outside the Store, to look for a new version; can be turned off in Personalize, General | Nothing beyond the request |
 
 Web searches open in your browser and follow the policy of the site you chose.
 
 ## How to erase or decline
 
-- Notifications, song lyrics and copy history can be turned off in Personalize. You can also remove access to notifications in Windows Settings, under Privacy & security, Notifications.
+- Notifications, HD covers, song lyrics and copy history can be turned off in Personalize. You can also remove access to notifications in Windows Settings, under Privacy & security, Notifications.
 - When you uninstall the website version, you choose whether to keep or erase your settings and notes. With the Store version, Windows erases everything.
 
 Questions: https://github.com/cleyziz1/prisma/issues

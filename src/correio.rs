@@ -12,6 +12,8 @@ pub enum Carta {
     SemVolume(f32),
     /// Música e as linhas com o segundo em que começam.
     Letra(String, Vec<(f64, String)>),
+    /// A capa em alta definição chegou.
+    Capa,
     /// O programa aberto por este caminho usa esta chave.
     Aprendi(String, String),
     /// Versão nova do Prisma, e se foi você quem mandou procurar.

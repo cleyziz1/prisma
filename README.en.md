@@ -114,7 +114,7 @@ The full list of what is read and sent is in [PRIVACY.md](PRIVACY.md).
 
 Every 10 minutes Prisma asks GitHub for the latest version and, if there is one, shows what changed and the install button. You can turn this off in Personalize, General.
 
-Only widgets in use go online: Open-Meteo (weather), Yahoo Finance (quotes), g1 and ge (Brazilian news, in Portuguese). Song lyrics are off by default; when on, they send the title and artist to lrclib.net.
+Widgets only go online while in use: Open-Meteo (weather), Yahoo Finance (quotes), g1 and ge (Brazilian news, in Portuguese). Song lyrics are off by default; when on, they send the title and artist to lrclib.net. HD covers are on by default: while a video plays in the browser, its title is sent to YouTube to look for the large picture. Turn it off in Personalize, Bar shape.
 
 ## Credits
 

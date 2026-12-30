@@ -19,7 +19,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, Result, w};
 
-fn texto(b: &[u16]) -> String { String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]) }
+pub fn texto(b: &[u16]) -> String { String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]) }
 
 pub fn classe(h: HWND) -> String {
     let mut b = [0u16; 128];
@@ -400,7 +400,8 @@ pub fn so_pasta(alvo: &str) -> String {
 pub fn abrir(alvo: &str) { abrir_como(alvo, false) }
 /// `admin`: o Windows pergunta antes se pode.
 pub fn abrir_como(alvo: &str, admin: bool) {
-    // Abrir um programa pode levar meio segundo; a barra não espera.
+    // Abrir um programa pode levar meio segundo; o desenho não espera, e a barra automática só desce depois.
+    crate::espera::abrindo();
     let alvo = alvo.to_string();
     std::thread::spawn(move || unsafe {
         let alvo = HSTRING::from(so_pasta(&alvo));

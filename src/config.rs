@@ -18,9 +18,9 @@ pub enum Op {
     Previas, Pilha, IlhaForma, Copias,
     Pets, PetTam, PetVel, PetGesto, PetLugar, PetMouse, Onda,
     BarraAnima, MusicaMouse, IlhaLugar, IlhaEstilo, IlhaRepouso,
-    PonteiroForma, PonteiroTam, Soltar, Menus, Olhada, WidCompacta, LancAnima, Idioma,
+    PonteiroForma, PonteiroTam, Soltar, Menus, Olhada, WidCompacta, LancAnima, Idioma, CapaHd,
 }
-const OPS: [(&str, u8, u8); 70] = [
+const OPS: [(&str, u8, u8); 71] = [
     ("barra", 0, 4), ("lado", 0, 2), ("tamanho_barra", 2, 5), ("mostra_busca", 1, 2), ("mostra_musica", 1, 2), ("mostra_estado", 1, 2), ("mostra_relogio", 1, 2),
     ("tema", 0, NOMES.len() as u8), ("realce", 0, 19), ("iniciar", 0, 2), ("tecla_windows", 1, 2), ("launcher_lugar", 0, 6), ("energia", 1, 2),
     ("animacao", 0, 3), ("minimizar", 0, 4), ("maximizar", 0, 2), ("fechar", 0, 4), ("velocidade", 1, 3), ("alt_tab", 0, 9), ("tab_minimizadas", 1, 2),
@@ -31,7 +31,7 @@ const OPS: [(&str, u8, u8); 70] = [
     ("previas", 1, 2), ("pilha_avisos", 1, 2), ("forma_ilha", 0, 3), ("copias", 0, 2),
     ("mostra_pets", 1, 2), ("tamanho_pets", 1, 4), ("passeio_pets", 2, 4), ("gestos_pets", 1, 3), ("lugar_pets", 0, 2), ("mouse_pets", 1, 2), ("onda", 2, 4),
     ("anima_barra", 0, 4), ("musica_mouse", 1, 2), ("lugar_ilha", 0, 5), ("estilo_ilha", 0, 4), ("repouso_ilha", 0, 3),
-    ("forma_ponteiro", 0, 4), ("tamanho_ponteiro", 0, 4), ("soltar_arquivos", 1, 2), ("menus_topo", 0, 2), ("olhada", 1, 2), ("widgets_compacta", 1, 3), ("abertura_launcher", 0, 6), ("idioma", 0, 3),
+    ("forma_ponteiro", 0, 4), ("tamanho_ponteiro", 0, 4), ("soltar_arquivos", 1, 2), ("menus_topo", 0, 2), ("olhada", 1, 2), ("widgets_compacta", 1, 3), ("abertura_launcher", 0, 6), ("idioma", 0, 3), ("capa_hd", 1, 2),
 ];
 /// O que vai no código para compartilhar: só a aparência, nada sobre você nem sobre o PC.
 const VISUAL: [&str; 23] = ["widgets_compacta", "abertura_launcher", "tema", "realce", "ponteiro", "forma_ponteiro", "tamanho_ponteiro", "tamanho_barra", "formato", "espaco_icones", "cantos_barra", "anima_barra", "onda", "contorno", "cantos", "acabamento", "fundo_painel", "painel_rapido", "painel_musica", "movimento", "forma_ilha", "estilo_ilha", "repouso_ilha"];
@@ -177,10 +177,11 @@ pub fn atalho() -> PathBuf {
 }
 pub fn inicia_com_windows() -> bool { if crate::loja::empacotado() { crate::loja::inicia() } else { atalho().exists() } }
 /// Cria um atalho para o programa.
-pub fn criar_atalho(exe: &std::path::Path, em: &std::path::Path) -> Result<()> {
+pub fn criar_atalho(exe: &std::path::Path, em: &std::path::Path, args: &str) -> Result<()> {
     unsafe {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
         l.SetPath(&HSTRING::from(exe.as_os_str()))?;
+        if !args.is_empty() { l.SetArguments(&HSTRING::from(args))?; }
         if let Some(p) = exe.parent() { l.SetWorkingDirectory(&HSTRING::from(p.as_os_str()))?; }
         l.cast::<IPersistFile>()?.Save(&HSTRING::from(em.as_os_str()), true)
     }
@@ -191,10 +192,11 @@ pub fn alternar_inicio() -> Result<()> {
     let a = atalho();
     if a.exists() {
         let _ = std::fs::remove_file(a);
+        crate::inicio::tirar_tarefa(None);
         return Ok(());
     }
     let Ok(exe) = std::env::current_exe() else { return Ok(()) };
-    criar_atalho(&exe, &a)
+    crate::inicio::ligar(&exe)
 }
 
 #[cfg(test)]

@@ -23,8 +23,10 @@ pub struct Apps {
     lida: std::cell::Cell<Instant>,
 }
 
+/// Chave, caminho, ícone e se ele é mesmo o do programa.
+pub type Pronto = (String, String, Option<Imagem>, bool);
 /// Ícones da barra e do Alt+Tab, carregados fora da linha de execução do desenho.
-pub struct Icones { pedir: Sender<(String, String)>, pub prontos: Arc<Mutex<Vec<(String, Option<Imagem>)>>> }
+pub struct Icones { pedir: Sender<(String, String)>, pub prontos: Arc<Mutex<Vec<Pronto>>> }
 impl Icones {
     pub fn iniciar(avisar: impl Fn() + Send + 'static) -> Icones {
         let (pedir, rx) = channel::<(String, String)>();
@@ -33,8 +35,8 @@ impl Icones {
         std::thread::spawn(move || {
             unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); }
             while let Ok((chave, caminho)) = rx.recv() {
-                let i = sistema::icone(&caminho);
-                p.lock().unwrap().push((chave, i));
+                let (i, certo) = crate::icones::achar(&caminho);
+                p.lock().unwrap().push((chave, caminho, i, certo));
                 avisar();
             }
         });

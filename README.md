@@ -86,7 +86,7 @@ A lista completa do que é lido e enviado está em [PRIVACIDADE.md](PRIVACIDADE.
 
 A cada 10 minutos o Prisma pergunta ao GitHub qual é a versão mais nova e, se houver uma, mostra o que mudou e o botão de instalar. Isso se desliga em Personalizar, Geral.
 
-Só os widgets em uso consultam a internet: Open-Meteo (clima), Yahoo Finanças (cotações), g1 e ge (notícias). A letra das músicas vem desligada; ligada, envia título e artista ao lrclib.net.
+Os widgets só consultam a internet em uso: Open-Meteo (clima), Yahoo Finanças (cotações), g1 e ge (notícias). A letra das músicas vem desligada; ligada, envia título e artista ao lrclib.net. A capa em HD vem ligada: com um vídeo tocando no navegador, envia o título dele ao YouTube para buscar a imagem grande. Desliga em Personalizar, Formato da barra.
 
 ## Créditos
 

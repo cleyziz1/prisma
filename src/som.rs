@@ -105,11 +105,14 @@ pub fn alternar_microfone() {
     }
 }
 
+pub type Medidor = Option<IAudioMeterInformation>;
 pub type Medidores = [Option<IAudioMeterInformation>; 2];
 /// Medidores do microfone e da saída em uso.
 pub fn medidores() -> Medidores {
     [eCapture, eRender].map(|f| unsafe { enumerador().ok()?.GetDefaultAudioEndpoint(f, eMultimedia).ok()?.Activate(CLSCTX_INPROC_SERVER, None).ok() })
 }
+/// Só a saída, para as barrinhas acompanharem o som.
+pub fn medidor_da_saida() -> Option<IAudioMeterInformation> { unsafe { enumerador().ok()?.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?.Activate(CLSCTX_INPROC_SERVER, None).ok() } }
 pub fn pico(m: &Option<IAudioMeterInformation>) -> f32 {
     m.as_ref().and_then(|m| unsafe { m.GetPeakValue().ok() }).unwrap_or(0.0).clamp(0.0, 1.0).sqrt()
 }

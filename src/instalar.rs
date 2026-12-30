@@ -52,7 +52,7 @@ pub fn novo_aqui() -> bool {
 
 fn igual(a: &Path, b: &Path) -> bool { a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()) }
 /// Para onde um atalho aponta.
-fn alvo(lnk: &Path) -> Option<PathBuf> {
+pub fn alvo(lnk: &Path) -> Option<PathBuf> {
     if !lnk.exists() { return None; }
     unsafe {
         let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
@@ -161,9 +161,10 @@ pub fn instalar(l: &Lugares, e: Escolha, v: &Vista) -> std::result::Result<(), S
     c.salvar_em(&cfg).map_err(|x| f!("Não deu para guardar os ajustes: {x}", "Couldn't save the settings: {x}"))?;
     passo(v, 0.84, "Criando os atalhos");
     for (sim, onde) in [(e.menu, &l.menu), (e.inicia, &l.inicio)] {
-        if sim { config::criar_atalho(&exe, onde).map_err(|x| f!("Não deu para criar o atalho: {}", "Couldn't create the shortcut: {}", x.message()))?; } else { let _ = std::fs::remove_file(onde); }
+        if sim { (if onde == &l.inicio && !l.teste { inicio::ligar(&exe) } else { config::criar_atalho(&exe, onde, "") }).map_err(|x| f!("Não deu para criar o atalho: {}", "Couldn't create the shortcut: {}", x.message()))?; } else { let _ = std::fs::remove_file(onde); }
     }
     passo(v, 0.93, "Registrando no Windows");
+    if !e.inicia && !l.teste { inicio::tirar_tarefa(None); }
     let k = &l.chave;
     let tirar = format!("\"{}\" --desinstalar", exe.display());
     let ok = [("DisplayName", "Prisma"), ("DisplayVersion", atualizar::ATUAL), ("Publisher", "cleyziz1"), ("InstallLocation", &l.pasta.to_string_lossy()), ("DisplayIcon", &exe.to_string_lossy()),
@@ -217,6 +218,7 @@ pub fn remover(l: &Lugares, eu: &Path, guardar: bool, v: &Vista) -> std::result:
     if !l.teste && std::fs::read_to_string(pasta.join("prisma-dados.txt")).is_ok_and(|t| t.lines().any(|x| x == "nativa_recolhida=1")) { sistema::recolher_nativa(false); }
     passo(v, 0.35, "Tirando os atalhos");
     for a in [&l.menu, &l.inicio] { if alvo(a).is_some_and(|x| igual(&x, eu)) { let _ = std::fs::remove_file(a); } }
+    if !l.teste { inicio::tirar_tarefa(Some(eu)); }
     passo(v, 0.55, if guardar { "Guardando os seus ajustes e notas" } else { "Apagando os ajustes e as notas" });
     if !guardar {
         for n in PESSOAIS { let _ = std::fs::remove_file(pasta.join(n)); }

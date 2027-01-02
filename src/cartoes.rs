@@ -8,7 +8,7 @@ use widgets::*;
 pub enum Cartao {
     Central, Relogio, Mundo, Calendario, Ano, Sol, Lua, Clima, Ar, Tarefas, Timer, Pomodoro, Cronometro, Alarme, Expediente, Habitos, Nota, Agua, Contador, Pausa,
     Sistema, Processos, Discos, Rede, Mercado, Conversor, Noticias(usize), Recentes, Baixados, Calculadora, Espacos, Agenda, Cadernos, Letra,
-    Notas, Baixando, Atalhos, Dia, Copias, Frase, Prateleira, Pasta, Organiza, Olhada, Midia,
+    Notas, Baixando, Atalhos, Dia, Copias, Frase, Prateleira, Pasta, Organiza, Olhada, Midia, Qr, Github,
 }
 use Cartao::*;
 impl Cartao {
@@ -22,12 +22,12 @@ impl Cartao {
             Central => (880.0, 456.0), Relogio => (280.0, 300.0), Mundo => (300.0, 406.0), Calendario => (300.0, 306.0), Ano => (300.0, 232.0), Sol => (320.0, 236.0), Lua => (300.0, 250.0),
             Clima => (340.0, 444.0), Ar => (300.0, 200.0), Tarefas => (320.0, 392.0), Timer => (290.0, 310.0), Pomodoro => (290.0, 352.0), Cronometro => (290.0, 176.0),
             Alarme => (290.0, 216.0), Expediente => (290.0, 206.0), Habitos => (300.0, 356.0), Nota => (340.0, 330.0), Agua => (290.0, 280.0), Contador => (290.0, 182.0), Pausa => (310.0, 420.0), Copias => (380.0, 500.0), Frase => (320.0, 130.0),
-            Sistema => (320.0, 296.0), Processos => (320.0, 326.0), Discos => (320.0, 240.0), Rede => (320.0, 290.0), Mercado => (360.0, 452.0), Conversor => (300.0, 316.0),
+            Sistema => (320.0, 296.0), Processos => (320.0, 326.0), Discos => (320.0, 240.0), Rede => (320.0, 290.0), Mercado => (360.0, 575.0), Conversor => (300.0, 316.0),
             Noticias(_) => (440.0, 452.0), Recentes | Baixados => (380.0, 330.0), Calculadora => (300.0, 506.0), Espacos => (380.0, 496.0), Agenda => (320.0, 500.0), Cadernos => (700.0, 440.0), Letra => (380.0, 360.0),
-            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (640.0, 472.0), Prateleira => (360.0, 420.0), Pasta => (340.0, 356.0), Organiza => (330.0, 412.0), Olhada => (680.0, 520.0), Dia => (350.0, 640.0), Midia => (376.0, 668.0),
+            Notas => (820.0, 460.0), Baixando => (360.0, 300.0), Atalhos => (640.0, 472.0), Prateleira => (360.0, 420.0), Pasta => (340.0, 356.0), Organiza => (330.0, 412.0), Olhada => (680.0, 520.0), Dia => (350.0, 640.0), Midia => (376.0, 668.0), Qr => (320.0, 420.0), Github => (320.0, 196.0),
         }
     }
-    fn tem_campo(self) -> bool { matches!(self, Midia | Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos | Notas | Copias | Frase | Pasta) }
+    fn tem_campo(self) -> bool { matches!(self, Midia | Central | Tarefas | Habitos | Nota | Mercado | Conversor | Clima | Calculadora | Agenda | Cadernos | Notas | Copias | Frase | Pasta | Qr | Github) }
 }
 
 /// Separa as páginas de um caderno no arquivo.
@@ -142,6 +142,35 @@ impl App {
             Habitos => self.c_habitos(t, r),
             Notas => self.c_notas(t, r), Baixando => self.c_baixando(t, r), Atalhos => self.c_atalhos(t, r), Dia => self.c_dia(t, r),
             Copias => self.c_copias(t, r), Prateleira => self.c_prateleira(t, r), Pasta => self.c_pasta(t, r), Organiza => self.c_organiza(t, r), Olhada => self.c_olhada(t, r),
+            Qr => {
+                self.titulo(t, r, "QR code");
+                self.campo(t, R::new(r.x, r.y + 34.0, r.w, 36.0), "Escreva ou cole um endereço ou texto");
+                let q = R::new(r.x, r.y + 82.0, r.w, r.w);
+                match qr::gerar(self.wd.campo.trim()) {
+                    Some(c) => arte::desenhar_qr(t, &c, q),
+                    None => { t.caixa(q, 16.0, CARTAO); self.aviso(t, q, if self.wd.campo.trim().is_empty() { "O desenho aparece aqui" } else { "Texto longo demais para um QR code" }); }
+                }
+                t.texto("Feito aqui no PC, sem internet", R::new(r.x, r.y + r.h - 16.0, r.w, 18.0), Fonte::Normal, 11.5, Lado::Centro, SUAVE);
+            }
+            Github => {
+                self.titulo(t, r, "GitHub");
+                let nome = self.wd.p.s("github");
+                t.texto(&nome, R::new(r.x, r.y, r.w, 24.0), Fonte::Normal, 12.5, Lado::Dir, SUAVE);
+                let q = R::new(r.x, r.y + 34.0, r.w, 72.0);
+                match self.wd.l.github.clone().filter(|g| g.nome.eq_ignore_ascii_case(&nome)) {
+                    _ if nome.is_empty() => self.aviso(t, q, "Escreva um nome de usuário"),
+                    None => self.aviso(t, q, "Buscando…"),
+                    Some(g) if !g.achou => self.aviso(t, q, "Não achei esse perfil agora"),
+                    Some(g) => for (i, (n, s)) in [(g.estrelas, "estrelas"), (g.seguidores, "seguidores"), (g.repos, "repositórios")].into_iter().enumerate() {
+                        let l = (q.w - 16.0) / 3.0;
+                        let c = R::new(q.x + (l + 8.0) * i as f32, q.y, l, q.h);
+                        t.caixa(c, 14.0, CARTAO);
+                        t.texto(&br(n as f64, 0), R::new(c.x, c.y + 12.0, c.w, 28.0), Fonte::Forte, 20.0, Lado::Centro, BRANCO);
+                        t.texto(s, R::new(c.x, c.y + 42.0, c.w, 18.0), Fonte::Normal, 11.5, Lado::Centro, SUAVE);
+                    },
+                }
+                self.campo(t, R::new(r.x, r.y + r.h - 36.0, r.w, 36.0), "Trocar o perfil e Enter");
+            }
             Frase => {
                 self.titulo(t, r, "Seu texto");
                 self.campo(t, R::new(r.x, r.y + 34.0, r.w, 36.0), "Escreva a frase da barra");
@@ -828,6 +857,7 @@ impl App {
     /// Prepara o cartão que vai abrir.
     pub fn preparar_cartao(&mut self, c: Cartao) {
         self.wd.campo = if c == Nota { self.wd.p.s("nota") } else if c == Frase { self.wd.p.s("frase") } else { String::new() };
+        if c == Qr { self.wd.campo = colado().map(|s| s.trim().to_string()).filter(|s| s.len() <= 213 && !s.contains('\n')).unwrap_or_default(); }
         if c == Notas { self.nt.guardar(true); self.nt.aberta = None; self.nt.foco = notas::Foco::Texto; self.nt.busca.clear(); let n = self.wd.p.s("nota"); self.nt.ler(&n); }
         (self.wd.mes, self.wd.erro) = (0, false);
         if c == Midia { self.wd.x.rola_midia = 0.0; self.ver_prateleira(); self.wd.x.nao_vistos = 0; avisos::ler(); self.pedir(0); }
@@ -850,7 +880,7 @@ impl App {
         // Texto livre: Enter pula linha e tudo é salvo enquanto você escreve.
         let livre = c == Nota || (c == Cadernos && !self.wd.x.nomeando);
         if c == Cadernos { self.wd.x.apagar = None; }
-        let max = if livre { 4000 } else if matches!(c, Cadernos | Pasta) { 30 } else { 120 };
+        let max = if livre { 4000 } else if matches!(c, Cadernos | Pasta) { 30 } else if c == Qr { 213 } else { 120 };
         if c == Calculadora && ch == '=' { return self.cartao_enter(c); }
         let vale = |x: char| if c == Conversor { x.is_ascii_digit() || x == idioma::decimal() } else if c == Calculadora { x.is_ascii_digit() || "+-*/xX×÷−()^%,. raizdepRAIZDEPsqtofSQTOF".contains(x) } else { !x.is_control() || (livre && x == '\n') };
         match ch {
@@ -876,8 +906,15 @@ impl App {
         if c == Copias { return self.copia_enter(); }
         if c == Pasta { return self.nomear_pasta(); }
         if c == Frase { self.wd.p.por("frase", s); return self.fechar_painel(); }
-        if s.is_empty() { return; }
+        if s.is_empty() || c == Qr { return; }
         match c {
+            Github => {
+                // Aceita o nome, com ou sem @, e o endereço do perfil.
+                let n = s.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or_default().to_string();
+                if n.is_empty() || n.len() > 39 || !n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') { return; }
+                self.wd.p.por("github", n);
+                self.pedir_fontes();
+            }
             Calculadora => {
                 // Conta incompleta fica no campo, para você terminar.
                 let Some(v) = calc::conta(&s).map(calc::escrever) else { return };

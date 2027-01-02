@@ -9,7 +9,7 @@ pub struct Info { pub id: &'static str, pub grupo: usize, pub glifo: &'static st
 const fn i(id: &'static str, grupo: usize, glifo: &'static str, nome: &'static str, desc: &'static str, bits: u32, cartao: Option<Cartao>) -> Info { Info { id, grupo, glifo, nome, desc, bits, cartao } }
 
 pub const PADRAO: [&str; 4] = ["central", "clima", "cpu", "ram"];
-pub const GRUPOS: [(&str, &str); 10] = [("\u{E80F}", "Básico"), ("\u{E823}", "Relógios"), ("\u{E753}", "Clima"), ("\u{E73A}", "Dia a dia"), ("\u{E950}", "Sistema"), ("\u{E9D2}", "Mercado"), ("\u{E789}", "Notícias"), ("\u{E8B7}", "Arquivos"), ("\u{E995}", "Som e tela"), ("\u{E90F}", "Ferramentas")];
+pub const GRUPOS: [(&str, &str); 11] = [("\u{E80F}", "Básico"), ("\u{E823}", "Relógios"), ("\u{E753}", "Clima"), ("\u{E73A}", "Dia a dia"), ("\u{E950}", "Sistema"), ("\u{E9D2}", "Mercado"), ("\u{E789}", "Notícias"), ("\u{E8B7}", "Arquivos"), ("\u{E995}", "Som e tela"), ("\u{E90F}", "Ferramentas"), ("\u{E790}", "Desenhados")];
 
 pub const TODOS: &[Info] = &[
     i("central", 0, "\u{F246}", "Central de widgets", "Relógio, calendário, clima e tarefas", NADA, Some(Cartao::Central)),
@@ -139,17 +139,46 @@ pub const TODOS: &[Info] = &[
     i("roda", 9, "\u{E809}", "Roda de janelas", "Encaixa a janela em uso", NADA, None),
 
     i("espacos", 0, "\u{E737}", "Espaços", "Seus apps, cada um no lugar", NADA, Some(Cartao::Espacos)),
+
+    i("segmentos", 10, "\u{E823}", "De segmentos", "Como o de um rádio-relógio", NADA, Some(Cartao::Relogio)),
+    i("cidades", 10, "\u{E774}", "Três cidades", "Role para trocar as cidades", NADA, Some(Cartao::Mundo)),
+    i("sete_dias", 10, "\u{E787}", "Os sete dias", "A semana, com hoje em destaque", NADA, Some(Cartao::Calendario)),
+    i("data_inteira", 10, "\u{E787}", "Data em duas linhas", "Dia da semana e a data", NADA, Some(Cartao::Calendario)),
+    i("pontos_dia", 10, "\u{E706}", "O dia em pontos", "Um ponto por hora", NADA, Some(Cartao::Sol)),
+    i("pontos_mes", 10, "\u{E81C}", "O mês em pontos", "Um ponto por dia", NADA, Some(Cartao::Calendario)),
+    i("pontos_ano", 10, "\u{E81C}", "O ano em pontos", "Um ponto por semana", NADA, Some(Cartao::Ano)),
+    i("linha_dia", 10, "\u{E7F4}", "Linha do dia", "Quanto usou o PC em cada hora", NADA, Some(Cartao::Pausa)),
+    i("previsao", 10, "\u{E753}", "Próximos três dias", "Máxima e mínima de cada um", CLIMA, Some(Cartao::Clima)),
+    i("arco_sol", 10, "\u{ED39}", "Arco do sol", "Onde ele está agora", CLIMA, Some(Cartao::Sol)),
+    i("medidores", 10, "\u{E9D9}", "Medidores", "CPU e memória em meia-lua", CPU, Some(Cartao::Sistema)),
+    i("trafego", 10, "\u{EC05}", "Gráfico da rede", "O que está chegando", REDE, Some(Cartao::Rede)),
+    i("bateria_onda", 10, "\u{E83F}", "Bateria líquida", "Enche e esvazia com a carga", NADA, None),
+    i("bateria_pontos", 10, "\u{E83F}", "Bateria em pontos", "Cada ponto vale 5%", NADA, None),
+    i("bateria_nucleo", 10, "\u{E83F}", "Bateria em núcleo", "Brilha no centro de um anel", NADA, None),
+    i("bateria_ponteiro", 10, "\u{E83F}", "Bateria de ponteiro", "Como o marcador do carro", NADA, None),
+    i("barra_volume", 10, "\u{E995}", "Barra de volume", "Role para mudar, clique silencia", NADA, None),
+    i("faixa", 10, "\u{E768}", "Anel da música", "Quanto já tocou; clique pausa", NADA, None),
+
+    i("clima_mais", 2, "\u{E753}", "Clima completo", "Máxima, mínima e vento", CLIMA, Some(Cartao::Clima)),
+    i("campeao_cpu", 4, "\u{E9D9}", "Mais processador", "O programa que mais ocupa", GASTO, Some(Cartao::Sistema)),
+    i("solana", 5, "\u{E9D2}", "Solana", "Em dólares", NADA, Some(Cartao::Mercado)),
+    i("sp500", 5, "\u{E9D2}", "S&P 500", "As 500 maiores dos EUA", NADA, Some(Cartao::Mercado)),
+    i("nasdaq", 5, "\u{E9D2}", "Nasdaq", "As de tecnologia dos EUA", NADA, Some(Cartao::Mercado)),
+    i("github", 3, "\u{E734}", "GitHub", "Estrelas e seguidores de um perfil", NADA, Some(Cartao::Github)),
+    i("idioma_teclado", 8, "\u{E775}", "Idioma do teclado", "Clique para trocar", NADA, None),
+    i("teclado_tela", 8, "\u{E765}", "Teclado na tela", "Abre o do Windows", NADA, None),
+    i("qr", 9, "\u{ED14}", "QR code", "De um texto ou do que copiou", NADA, Some(Cartao::Qr)),
 ];
 
 pub fn existe(id: &str) -> Option<&'static str> { TODOS.iter().find(|w| w.id == id.trim()).map(|w| w.id) }
 pub fn info(id: &str) -> &'static Info { TODOS.iter().find(|w| w.id == id).unwrap_or(&TODOS[0]) }
 
 /// Nome, símbolo no Yahoo Finanças e se o preço é em reais.
-pub const ATIVOS: [(&str, &str, &str); 7] = [("dolar", "USDBRL=X", "Dólar"), ("euro", "EURBRL=X", "Euro"), ("libra", "GBPBRL=X", "Libra"), ("ouro", "GC=F", "Ouro (g)"), ("bitcoin", "BTC-USD", "Bitcoin"), ("ethereum", "ETH-USD", "Ethereum"), ("ibovespa", "^BVSP", "Ibovespa")];
+pub const ATIVOS: [(&str, &str, &str); 10] = [("dolar", "USDBRL=X", "Dólar"), ("euro", "EURBRL=X", "Euro"), ("libra", "GBPBRL=X", "Libra"), ("ouro", "GC=F", "Ouro (g)"), ("bitcoin", "BTC-USD", "Bitcoin"), ("ethereum", "ETH-USD", "Ethereum"), ("ibovespa", "^BVSP", "Ibovespa"), ("solana", "SOL-USD", "Solana"), ("sp500", "^GSPC", "S&P 500"), ("nasdaq", "^IXIC", "Nasdaq")];
 const EDITORIA: [&str; 7] = ["noticias", "n_mundo", "n_economia", "n_tecnologia", "n_esporte", "n_saude", "n_cultura"];
 
 #[derive(Clone, Default, PartialEq, Debug)]
-pub enum Peca { #[default] Icone, Nenhuma, Anel(f32), Ponteiros(u16, u16), Folhas, Binario(u16, u16), Barras([f32; 4]), Grafico(Vec<f32>), Horas(Vec<(String, u32, i32)>), Folhinha, Lua(f32), Linha, Espaco, Emoji(&'static str), Central }
+pub enum Peca { #[default] Icone, Nenhuma, Anel(f32), Ponteiros(u16, u16), Folhas, Binario(u16, u16), Barras([f32; 4]), Grafico(Vec<f32>), Horas(Vec<(String, u32, i32)>), Folhinha, Lua(f32), Linha, Espaco, Emoji(&'static str), Central, Arte(arte::Arte) }
 
 /// O que um widget mostra na barra agora.
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -212,7 +241,7 @@ pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apaga
 pub struct Widgets {
     pub pergunta: Option<Pergunta>, pub adiar: String, pub x: Extra,
     pub p: Pessoal, pub f: Fontes, pub l: Leitura, pub t: Tempos, pub sorte: HashMap<&'static str, String>, pub copiado: String, pub copia_n: u32,
-    pub campo: String, pub editando: bool, pub erro: bool, pub mes: i32, pub noticia: usize, resumo: String, pub cabem: usize, pub recado: (&'static str, String), pub grupo: usize,
+    pub campo: String, pub editando: bool, pub erro: bool, pub mes: i32, pub noticia: usize, resumo: String, pub cabem: usize, giro: HashMap<&'static str, usize>, pub recado: (&'static str, String), pub grupo: usize,
 }
 impl Widgets {
     pub fn resumo_limpo(&mut self) { self.resumo.clear(); }
@@ -221,7 +250,7 @@ impl Widgets {
         let mut t = Tempos::default();
         t.timer.preparar(Duration::from_secs(60 * p.n("timer", 10) as u64));
         t.pomo.preparar(Duration::from_secs(60 * p.n("foco", 25) as u64));
-        Widgets { pergunta: None, adiar: String::new(), x: Extra::default(), p, f, l: Default::default(), t, sorte: Default::default(), copiado: String::new(), copia_n: 0, campo: String::new(), editando: false, erro: false, mes: 0, noticia: 0, resumo: String::new(), cabem: 0, recado: ("", String::new()), grupo: 0 }
+        Widgets { pergunta: None, adiar: String::new(), x: Extra::default(), p, f, l: Default::default(), t, sorte: Default::default(), copiado: String::new(), copia_n: 0, campo: String::new(), editando: false, erro: false, mes: 0, noticia: 0, resumo: String::new(), cabem: 0, giro: Default::default(), recado: ("", String::new()), grupo: 0 }
     }
 }
 
@@ -241,7 +270,7 @@ pub fn tamanho(b: f64) -> String {
 pub fn duracao(min: u64) -> String { if min >= 1440 { format!("{}d {}h", min / 1440, min / 60 % 24) } else if min >= 60 { format!("{}h {:02}min", min / 60, min % 60) } else { format!("{min} min") } }
 pub fn hm(min: i64) -> String { format!("{:02}:{:02}", min / 60 % 24, min % 60) }
 pub fn relogio_de(d: Duration) -> String { tempo(d.as_secs_f64().ceil()) }
-fn pct(v: f32) -> String { format!("{}%", (v * 100.0).round()) }
+pub fn pct(v: f32) -> String { format!("{}%", (v * 100.0).round()) }
 fn cortar(s: &str, n: usize) -> String { let s = s.split_whitespace().collect::<Vec<_>>().join(" "); if s.chars().count() > n { s.chars().take(n).collect::<String>().trim_end().to_string() + "…" } else { s } }
 
 /// Desenho e nome do tempo pelo código internacional.
@@ -348,7 +377,7 @@ impl App {
     /// Cor própria de cada widget, legível no tema atual.
     pub fn matiz(&self, id: &str) -> Cor {
         let n = TODOS.iter().position(|w| w.id == id).unwrap_or(0);
-        const H: [f32; 10] = [255.0, 225.0, 200.0, 85.0, 160.0, 140.0, 15.0, 265.0, 320.0, 190.0];
+        const H: [f32; 11] = [255.0, 225.0, 200.0, 85.0, 160.0, 140.0, 15.0, 265.0, 320.0, 190.0, 205.0];
         self.cor_h(H[TODOS[n].grupo] + (n % 6) as f32 * 13.0)
     }
     pub fn cor_h(&self, h: f32) -> Cor { let c = self.tela.tema_atual().claro; temas::hsl(h / 360.0, if c { 0.62 } else { 0.72 }, if c { 0.40 } else { 0.70 }) }
@@ -365,10 +394,11 @@ impl App {
         Some(c)
     }
     pub fn preco_txt(id: &str, v: f64) -> String {
-        match id { "bitcoin" | "ethereum" => format!("US$ {}", br(v, 0)), "ibovespa" => br(v, 0), "ouro" => format!("R$ {}", br(v, 2)), "acao" => br(v, 2), _ => format!("R$ {}", br(v, if v < 10.0 { 3 } else { 2 })) }
+        match id { "bitcoin" | "ethereum" => format!("US$ {}", br(v, 0)), "solana" => format!("US$ {}", br(v, 2)), "ibovespa" | "sp500" | "nasdaq" => br(v, 0), "ouro" => format!("R$ {}", br(v, 2)), "acao" => br(v, 2), _ => format!("R$ {}", br(v, if v < 10.0 { 3 } else { 2 })) }
     }
 
     pub fn bloco(&self, id: &str) -> Bloco {
+        if let Some(b) = self.bloco_arte(id) { return b; }
         let w = info(id);
         let g = w.glifo;
         let (l, p, tp) = (&self.wd.l, &self.wd.p, &self.wd.t);
@@ -447,6 +477,12 @@ impl App {
             "grafico" => Bloco { peca: Peca::Grafico(l.hist.clone()), texto: pct(l.cpu), minimo: "00%", ..Default::default() },
             "barras" => { let d = l.discos.iter().find(|d| d.0 == 'C').map_or(0.0, |d| 1.0 - d.1 as f32 / d.2.max(1) as f32); Bloco { peca: Peca::Barras([l.cpu, l.ram.0 as f32 / l.ram.1.max(1) as f32, l.gpu.unwrap_or(0.0), d]), ..Default::default() } }
             "campeao" => l.procs.first().map_or_else(espera, |x| ic(cortar(&x.0, 16), &tamanho(x.1 as f64))),
+            "campeao_cpu" => l.gasto.first().map_or_else(espera, |x| ic(cortar(&x.0, 16), &pct(x.1))),
+            "github" => match &l.github {
+                _ if p.s("github").is_empty() => ic(tr("Escolher perfil").into(), ""),
+                Some(x) if x.nome.eq_ignore_ascii_case(&p.s("github")) => Bloco { peca: Peca::Icone, glifo: "\u{E735}", texto: br(x.estrelas as f64, 0), sub: f!("{} seguidores", "{} followers", br(x.seguidores as f64, 0)), ..Default::default() },
+                _ => espera(),
+            },
             "processos" => ic(l.n_procs.to_string(), "processos"),
             "disco" => l.discos.iter().find(|d| d.0 == 'C').map_or_else(espera, |d| { let v = 1.0 - d.1 as f32 / d.2.max(1) as f32; Bloco { alerta: v >= 0.9, ..anel(v, tamanho(d.1 as f64), "livres") } }),
             "discos" => ic(tamanho(l.discos.iter().map(|d| d.1 as f64).sum()), "livres"),
@@ -497,7 +533,7 @@ impl App {
         let peca = match &b.peca {
             Peca::Espaco => return 0.0, Peca::Linha => return 9.0, Peca::Nenhuma => 0.0,
             Peca::Folhas => 64.0, Peca::Binario(..) => 46.0, Peca::Barras(_) => 40.0, Peca::Grafico(_) => 56.0, Peca::Horas(v) => 44.0 * v.len() as f32, Peca::Folhinha => 26.0,
-            Peca::Ponteiros(..) => 26.0, Peca::Emoji(_) | Peca::Lua(_) => 22.0, _ => 20.0,
+            Peca::Ponteiros(..) => 26.0, Peca::Emoji(_) | Peca::Lua(_) => 22.0, Peca::Arte(a) => a.largura(), _ => 20.0,
         };
         let txt = if b.texto.is_empty() || matches!(b.peca, Peca::Folhas | Peca::Folhinha) { 0.0 } else { t.medir(&b.texto, Fonte::Forte, 12.5, 260.0).0.max(if b.minimo.is_empty() { 0.0 } else { t.medir(b.minimo, Fonte::Forte, 12.5, 90.0).0 }) };
         let sub = if b.sub.is_empty() || b.peca == Peca::Folhinha { 0.0 } else { 5.0 + t.medir(&b.sub, Fonte::Normal, 12.0, 160.0).0 };
@@ -505,16 +541,56 @@ impl App {
     }
     /// O que vai para a barra: os escolhidos e, enquanto conta, o timer.
     pub fn na_barra(&self) -> Vec<&'static str> {
-        let mut v = self.cfg.widgets.clone();
+        let mut v: Vec<_> = self.pilhas().iter().map(|p| self.da_vez(p)).collect();
         if self.wd.t.timer.anda() && !self.tem("timer") { v.insert(0, "timer"); }
         if self.wd.t.pomo.anda() && !self.tem("pomodoro") { v.insert(0, "pomodoro"); }
         v
+    }
+    /// Os widgets em grupos: cada pilha ocupa um lugar só na barra.
+    pub fn pilhas(&self) -> Vec<Vec<&'static str>> {
+        let solto = |id: &str| matches!(id, "separador" | "espaco");
+        let mut v: Vec<Vec<&'static str>> = vec![];
+        for id in self.cfg.widgets.iter().copied() {
+            match v.last_mut() { Some(p) if self.cfg.juntos.contains(&id) && !solto(id) && !solto(p[0]) => p.push(id), _ => v.push(vec![id]) }
+        }
+        v
+    }
+    /// Qual da pilha está à vista.
+    pub fn da_vez(&self, p: &[&'static str]) -> &'static str { p[self.wd.giro.get(p[0]).copied().unwrap_or(0) % p.len()] }
+    fn pilha_de(&self, id: &str) -> Vec<&'static str> { self.pilhas().into_iter().find(|p| p.contains(&id)).unwrap_or_default() }
+    fn girar(&mut self, p: &[&'static str], d: i64) {
+        if p.len() < 2 { return; }
+        let n = (self.wd.giro.get(p[0]).copied().unwrap_or(0) as i64 + d).rem_euclid(p.len() as i64) as usize;
+        self.wd.giro.insert(p[0], n);
+    }
+    /// Leva o widget, com a pilha dele, para o lugar do vizinho.
+    pub fn mover_widget(&mut self, id: &str, d: i32) {
+        let mut v = self.pilhas();
+        if let Some(i) = v.iter().position(|p| p.contains(&id)) { let j = (i as i32 + d).clamp(0, v.len() as i32 - 1) as usize; v.swap(i, j); }
+        self.cfg.widgets = v.concat();
+    }
+    pub fn ligar_widget(&mut self, id: &'static str) {
+        let Some(i) = self.cfg.widgets.iter().position(|x| *x == id) else { return self.cfg.widgets.push(id) };
+        // Sem o primeiro, o segundo assume a pilha em vez de cair na vizinha.
+        let p = self.pilha_de(id);
+        if p.len() > 1 && p[0] == id { self.cfg.juntos.retain(|x| *x != p[1]); }
+        self.cfg.juntos.retain(|x| *x != id);
+        self.cfg.widgets.remove(i);
+    }
+    /// Empilha com o da esquerda ou, se já divide o lugar, desfaz a pilha.
+    pub fn juntar_widget(&mut self, id: &'static str) {
+        let v = self.pilhas();
+        let Some(i) = v.iter().position(|p| p.contains(&id)) else { return };
+        if v[i].len() > 1 { self.cfg.juntos.retain(|x| !v[i].contains(x)); return; }
+        if i == 0 { return; }
+        self.cfg.juntos.push(id);
+        self.wd.giro.insert(v[i - 1][0], v[i - 1].len());
     }
     /// A barra mostra widgets? No formato compacto, só se você quiser.
     pub fn mostra_widgets(&self) -> bool { self.cfg.op(Op::Formato) != 2 || self.cfg.op(Op::WidCompacta) > 0 }
     /// O widget encurtado para a barra compacta: o ícone e, se for breve, o valor.
     fn encurtar(id: &str, mut b: Bloco) -> Bloco {
-        match &mut b.peca { Peca::Grafico(_) => { b.peca = Peca::Icone; b.glifo = info(id).glifo; } Peca::Horas(v) => v.truncate(1), Peca::Folhinha => return b, _ => {} }
+        match &mut b.peca { Peca::Grafico(_) => { b.peca = Peca::Icone; b.glifo = info(id).glifo; } Peca::Horas(v) => v.truncate(1), Peca::Folhinha => return b, Peca::Arte(a) if a.largura() > 80.0 => { b.peca = Peca::Icone; b.glifo = info(id).glifo; } _ => {} }
         b.sub.clear();
         let tem_desenho = !matches!(b.peca, Peca::Nenhuma | Peca::Folhas | Peca::Linha | Peca::Espaco);
         if tem_desenho && b.texto.chars().count() > 11 { b.texto.clear(); b.minimo = ""; }
@@ -528,14 +604,14 @@ impl App {
         for id in self.na_barra() {
             let b = self.bloco(id);
             let b = if curtos { Self::encurtar(id, b) } else { b };
-            let w = Self::largura_bloco(t, &b);
+            let w = Self::largura_bloco(t, &b) + if self.pilha_de(id).len() > 1 { 7.0 } else { 0.0 };
             let extra = if b.peca == Peca::Espaco { 8.0 + VAO } else { w };
             if usado + extra > espaco { break; }
             usado += extra;
             n += 1;
             if b.peca == Peca::Espaco { caps.push(vec![]); } else { caps.last_mut().unwrap().push((id, b, w)); }
         }
-        self.wd.cabem = n.min(self.cfg.widgets.len());
+        self.wd.cabem = n.min(self.pilhas().len());
         // Um separador sem nada depois não separa nada.
         for c in &mut caps { while c.last().is_some_and(|x| x.1.peca == Peca::Linha) { c.pop(); } }
         caps.retain(|c| !c.is_empty());
@@ -546,9 +622,17 @@ impl App {
         for (id, b, w) in itens {
             let (id, w) = (*id, *w);
             if b.peca == Peca::Linha { t.caixa(R::new(x + 4.0, cy - 8.0, 1.0, 16.0), 0.0, LINHA); x += w; continue; }
-            let r = R::new(x, cy - 15.0, w, 30.0);
+            let (r, x0) = (R::new(x, cy - 15.0, w, 30.0), x);
             let e = self.botao(0, r, 15.0, cor(0, 0.0), cor(0xFFFFFF, 0.13), Acao::Widget(id));
             let c = if b.alerta { cor(0xFF6B62, 1.0) } else { self.matiz(id) };
+            // Uma pilha mostra quantos tem, e em qual está.
+            let p = self.pilha_de(id);
+            let mut w = w;
+            if p.len() > 1 {
+                w -= 7.0;
+                let passo = 5.0f32.min(24.0 / p.len() as f32);
+                for (k, x) in p.iter().enumerate() { t.caixa(R::new(x0 + w - 3.0, cy - passo * p.len() as f32 / 2.0 + passo * k as f32 + 1.0, 3.0, 3.0), 1.5, if *x == id { BRANCO } else { cor(0xFFFFFF, 0.28) }); }
+            }
             let so_icone = b.texto.is_empty() && b.sub.is_empty();
             let mut px = x + 9.0;
             match &b.peca {
@@ -579,6 +663,7 @@ impl App {
                     let h = (18.0 * v).max(3.0);
                     t.caixa(R::new(q.x, q.y + 18.0 - h, 7.0, h), 2.5, if *v >= 0.9 { cor(0xFF6B62, 1.0) } else { self.cor_h([150.0, 200.0, 280.0, 40.0][k]) });
                 },
+                Peca::Arte(a) => { a.desenhar(t, px, cy, c); px += a.largura() + 7.0; }
                 Peca::Grafico(v) => { cartoes::grafico(t, R::new(px, cy - 9.0, 56.0, 18.0), v, 1.0, c); px += 63.0; }
                 Peca::Horas(v) => for (k, (g, h, n)) in v.iter().enumerate() {
                     let qx = px + 44.0 * k as f32;
@@ -605,7 +690,7 @@ impl App {
                 let cs = match b.sobe { Some(true) => cor(if self.tela.tema_atual().claro { 0x1C8A46 } else { 0x4ADE80 }, 1.0), Some(false) => cor(if self.tela.tema_atual().claro { 0xC0302C } else { 0xFF7B73 }, 1.0), None => SUAVE };
                 t.texto(&b.sub, R::new(px + 5.0, cy - PILULA / 2.0, fim - px - 4.0, PILULA), Fonte::Normal, 12.0, Lado::Dir, cs);
             }
-            x += w;
+            x += r.w;
         }
     }
 
@@ -646,6 +731,7 @@ impl App {
             if let Some(a) = ATIVOS.iter().find(|a| a.0 == *id) { p.cotas.push(a.1.into()); }
             if *id == "ouro" { p.cotas.push("USDBRL=X".into()); }
             if *id == "acao" { p.cotas.push(self.simbolo_acao()); }
+            if *id == "github" { p.github = self.wd.p.s("github"); }
             if let Some(k) = EDITORIA.iter().position(|e| e == id) { p.noticias.push(k); }
         }
         if (a_vista && (self.cfg.op(Op::Downloads) == 1 || self.tem("baixando"))) || cartao == Some(Cartao::Baixando) { p.bits |= BAIXANDO; }
@@ -653,6 +739,7 @@ impl App {
         match cartao {
             Some(Cartao::Mercado | Cartao::Conversor) => { p.cotas.extend(ATIVOS.iter().map(|a| a.1.to_string())); p.cotas.push(self.simbolo_acao()); }
             Some(Cartao::Noticias(k)) => p.noticias.push(k),
+            Some(Cartao::Github) => p.github = self.wd.p.s("github"),
             Some(c) => p.bits |= c.bits(),
             None => {}
         }
@@ -692,7 +779,11 @@ impl App {
             }
         }
         self.wd.t.minuto_alarme = hora;
-        if self.tem("pausa") || self.tem("tempo_tela") { self.contar_uso(t.wSecond); }
+        if ["pausa", "tempo_tela", "linha_dia"].iter().any(|id| self.tem(id)) { self.contar_uso(t.wSecond); }
+        // As pilhas passam sozinhas para o próximo, menos com o mouse na barra ou algo aberto.
+        if t.wSecond % 10 == 0 && !self.cfg.juntos.is_empty() && self.cfg.op(Op::PilhaGira) == 1 && self.painel.is_none() && self.arr.is_none() && self.mouse.is_none_or(|m| m.0 != 0) {
+            for p in self.pilhas() { self.girar(&p, 1); }
+        }
         let guarda = self.cfg.op(Op::Copias) == 1;
         if guarda || self.tem("copiado") {
             let n = copia::numero();
@@ -716,6 +807,9 @@ impl App {
         if seg == 0 {
             let n = self.wd.p.hoje("tela") + 1;
             self.wd.p.por_hoje("tela", n);
+            let hora = format!("tela_{}", agora().wHour);
+            let n = self.wd.p.hoje(&hora) + 1;
+            self.wd.p.por_hoje(&hora, n);
             // Um minuto para o programa que está na frente. Fica só no arquivo ao lado do Prisma.
             if let Some(g) = self.grupos.iter().find(|g| g.janelas.contains(&self.foco)) { let (a, n) = (g.abrir.clone(), g.nome.clone()); self.wd.p.contar_app(&a, &n); }
         }
@@ -760,7 +854,8 @@ impl App {
         match id {
             "explorador" => abre("explorer.exe"), "downloads" => abre("shell:Downloads"), "documentos" => abre("shell:Personal"), "imagens" => abre("shell:My Pictures"),
             "capturas" => abre("shell:Screenshots"), "lixeira" => abre("shell:RecycleBinFolder"), "gerenciador" => abre("taskmgr.exe"),
-            "ajustes" => abre("ms-settings:"), "recorte" => abre("ms-screenclip:"), "brilho" => abre("ms-settings:display"), "bateria" => abre("ms-settings:powersleep"),
+            "ajustes" => abre("ms-settings:"), "recorte" => abre("ms-screenclip:"), "brilho" => abre("ms-settings:display"), "bateria" | "bateria_onda" | "bateria_pontos" | "bateria_nucleo" | "bateria_ponteiro" => abre("ms-settings:powersleep"),
+            "barra_volume" => self.executar(Acao::Mudo), "faixa" => self.executar(Acao::PlayPause), "teclado_tela" => abre("osk.exe"), "idioma_teclado" => arte::proxima_lingua(self.foco),
             "janelas" | "visao" => sistema::tecla_win(Some(VK_TAB)), "mesa" => sistema::tecla_win(Some(VK_D)), "avisos" => sistema::tecla_win(Some(VK_N)),
             "texto_tela" => self.executar(Acao::Ferramenta("texto")), "contagotas" => self.executar(Acao::Ferramenta("cor")), "roda" => self.executar(Acao::Ferramenta("roda")),
             "acordado" => {
@@ -797,8 +892,11 @@ impl App {
     /// Devolve falso quando a roda deve continuar mudando o volume.
     pub fn roda_widget(&mut self, id: &'static str, passos: f32) -> bool {
         let d = if passos > 0.0 { 1 } else { -1 };
+        // Em uma pilha a roda troca de widget.
+        let p = self.pilha_de(id);
+        if p.len() > 1 { self.girar(&p, -d); self.wd.resumo.clear(); self.pedir_quadro(); return true; }
         match id {
-            "mundo" => { let n = (self.wd.p.n("cidade_mundo", 0) - d).rem_euclid(CIDADES.len() as i64); self.wd.p.por("cidade_mundo", n); }
+            "mundo" | "cidades" => { let n = (self.wd.p.n("cidade_mundo", 0) - d).rem_euclid(CIDADES.len() as i64); self.wd.p.por("cidade_mundo", n); }
             "contador" => { let n = self.wd.p.n("contador", 0) + d; self.wd.p.por("contador", n); }
             "brilho" => if let Some(b) = self.wd.l.brilho {
                 let n = (b as i64 + 5 * d).clamp(0, 100) as u8;
@@ -806,7 +904,7 @@ impl App {
                 self.wd.f.leitura.lock().unwrap().brilho = Some(n);
                 std::thread::spawn(move || mudar_brilho(n));
             },
-            "controles" => self.executar(if d > 0 { Acao::Anterior } else { Acao::Proxima }),
+            "controles" | "faixa" => self.executar(if d > 0 { Acao::Anterior } else { Acao::Proxima }),
             _ if info(id).grupo == 6 => self.wd.noticia = (self.wd.noticia as i64 - d).rem_euclid(12) as usize,
             _ => return false,
         }
@@ -818,9 +916,16 @@ impl App {
         let i = |icone, nome: &str, acao| Item { icone, nome: tr(nome).into(), atalho: "".into(), acao };
         let mut v = vec![];
         if w.cartao.is_some() { v.push(i("\u{E8A7}", w.nome, Acao::Widget(id))); }
-        let n = self.cfg.widgets.iter().position(|x| *x == id).unwrap_or(0);
+        let p = self.pilhas();
+        let n = p.iter().position(|x| x.contains(&id)).unwrap_or(0);
         if n > 0 { v.push(i("\u{E76B}", "Mover para a esquerda", Acao::MoverWidget(id, -1))); }
-        if self.tem(id) && n + 1 < self.cfg.widgets.len() { v.push(i("\u{E76C}", "Mover para a direita", Acao::MoverWidget(id, 1))); }
+        if self.tem(id) && n + 1 < p.len() { v.push(i("\u{E76C}", "Mover para a direita", Acao::MoverWidget(id, 1))); }
+        let junto = p.get(n).is_some_and(|x| x.contains(&id) && x.len() > 1);
+        if junto {
+            let gira = self.cfg.op(Op::PilhaGira);
+            v.push(i("\u{E895}", if gira == 1 { "Parar de girar as pilhas" } else { "Girar as pilhas sozinhas" }, Acao::Opcao(Op::PilhaGira, 1 - gira)));
+            v.push(i("\u{E8C6}", "Desfazer a pilha", Acao::JuntarWidget(id)));
+        } else if self.tem(id) && n > 0 && !matches!(p[n - 1][0], "separador" | "espaco") { v.push(i("\u{E81E}", "Empilhar com o da esquerda", Acao::JuntarWidget(id))); }
         if self.tem(id) { v.push(i("\u{E738}", "Tirar da barra", Acao::LigarWidget(id))); } else { v.push(i("\u{E718}", "Manter na barra", Acao::LigarWidget(id))); }
         v.push(i("\u{F246}", "Escolher widgets", Acao::Launcher(2)));
         let c = self.centro(&Acao::Widget(id));

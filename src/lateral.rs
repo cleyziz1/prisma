@@ -88,7 +88,8 @@ impl App {
 
         t.comecar(&self.barra, eb);
         t.deslocar((self.desvio_barra().0 as f32 / eb, 0.0));
-        let (v, fundo) = (self.v_barra.clone(), self.cfg.fundo());
+        let (v, fundo, liquido) = (self.v_barra.clone(), self.fundo_da_barra(), self.cfg.op(Op::Acabamento) == 4);
+        let vidro = |r: R, raio: f32| { t.vidro(r, raio, v.as_ref(), fundo); if liquido { arte::liquido(&t, r, raio); } };
         let (abre, anima, chega) = (self.abre, self.cfg.op(Op::BarraAnima), |k: f32| 1.0 - (1.0 - k.clamp(0.0, 1.0)).powi(3));
         let mut camadas = 0;
         if anima == 0 && abre < 1.0 {
@@ -106,14 +107,14 @@ impl App {
         }
         let base = t.desvio();
         let quantas = lugar.len();
-        if formato == 3 { t.vidro(R::new(0.0, topo, ALTURA, tudo - topo), 0.0, v.as_ref(), fundo); } else if formato != 0 { t.vidro(R::new(x, inicio, PILULA, total), canto, v.as_ref(), fundo); }
+        if formato == 3 { vidro(R::new(0.0, topo, ALTURA, tudo - topo), 0.0); } else if formato != 0 { vidro(R::new(x, inicio, PILULA, total), canto); }
         if formato != 0 { for l in &lugar { if l.1 > inicio + 1.0 { t.caixa(R::new(cx - 8.0, l.1 - VAO / 2.0 - 0.5, 16.0, 1.0), 0.0, LINHA); } } }
         for (i, (p, y, h)) in lugar.into_iter().enumerate() {
             if anima == 2 && abre < 1.0 {
                 let k = chega(abre * (1.0 + 0.14 * quantas as f32) - 0.14 * i as f32);
                 t.deslocar((base.0 + ((ALTURA + 2.0) * (1.0 - k) * if direita { 1.0 } else { -1.0 } * eb).round() / eb, base.1));
             }
-            if formato == 0 { t.vidro(R::new(x, y, PILULA, h), canto, v.as_ref(), fundo); }
+            if formato == 0 { vidro(R::new(x, y, PILULA, h), canto); }
             let peca = R::new(x, y, PILULA, h);
             match p {
                 0 => {
@@ -152,7 +153,9 @@ impl App {
                         if s > 1.05 { let a = l_icone * s; self.alvos[0].push((R::new(if direita { x0 + (lado + l_icone) / 2.0 - a } else { x0 }, r.y, a, r.h), Acao::App(i))); }
                         let s = if viva { s * e } else { s };
                         let l = l_icone * s;
-                        self.icone_do_grupo(&t, i, R::new(x0 + (lado - l) / 2.0 + cresce(s), my - l / 2.0, l, l), viva);
+                        let c = R::new(x0 + (lado - l) / 2.0 + cresce(s), my - l / 2.0, l, l);
+                        self.icone_do_grupo(&t, i, c, viva);
+                        self.selo(&t, i, c);
                         // A marca fica do lado da borda da tela.
                         let ativo = js.contains(&self.foco);
                         let m = self.suave(format!("i{}", self.grupos[i].chave), if js.is_empty() { 0.0 } else if ativo { 12.0 } else { 4.0 });
@@ -175,6 +178,7 @@ impl App {
                             Peca::Emoji(g) => t.texto(g, q, Fonte::Emoji, 15.0, Lado::Centro, BRANCO),
                             Peca::Lua(f) => cartoes::desenhar_lua(&t, (cx, q.y + 14.0), 8.5, *f),
                             Peca::Ponteiros(h, m) => cartoes::ponteiros(&t, (cx, q.y + 14.0), 12.0, *h, *m, None, c),
+                            Peca::Arte(a) if a.curta() => a.desenhar(&t, cx - a.largura() / 2.0, q.y + 14.0, c),
                             _ => t.icone(if b.glifo.is_empty() { widgets::info(id).glifo } else { b.glifo }, q, 15.0 * e, c),
                         }
                         if curto(b) { t.texto(&b.texto, R::new(x, wy + 26.0, PILULA, 14.0), Fonte::Forte, 9.5, Lado::Centro, BRANCO); }

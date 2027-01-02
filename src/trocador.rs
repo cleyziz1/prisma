@@ -14,14 +14,18 @@ const FAIXA: u8 = 7;
 const MAPA: u8 = 8;
 const LINHA_LISTA: f32 = 46.0;
 
-struct Cartao { h: HWND, chave: String, abrir: String, titulo: String, mini: isize, tam: (f32, f32), lugar: Option<RECT> }
+struct Cartao { h: HWND, chave: String, abrir: String, titulo: String, mini: isize, tam: (f32, f32), lugar: Option<RECT>, ordem: usize }
 /// Onde fica cada janela: a área clicável, a da miniatura e a força dela.
 struct Quadro { cartao: R, mini: Option<R>, alfa: f32 }
 
-pub struct Trocador { pub sup: Superficie, pub vitrine: HWND, cartoes: Vec<Cartao>, sel: usize, pub aberto: bool, vidro: Option<Vidro> }
+pub struct Trocador { pub sup: Superficie, pub vitrine: HWND, cartoes: Vec<Cartao>, sel: usize, pub aberto: bool, vidro: Option<Vidro>,
+    /// O que foi escrito, as janelas que não combinam e onde a janela estava quando o fundo foi fotografado.
+    busca: String, fora: Vec<Cartao>, canto: (i32, i32) }
+/// Altura do que foi escrito, no pé da janela.
+const ESCRITO: f32 = 38.0;
 
 impl Trocador {
-    pub fn novo(sup: Superficie, vitrine: HWND) -> Trocador { Trocador { sup, vitrine, cartoes: vec![], sel: 0, aberto: false, vidro: None } }
+    pub fn novo(sup: Superficie, vitrine: HWND) -> Trocador { Trocador { sup, vitrine, cartoes: vec![], sel: 0, aberto: false, vidro: None, busca: String::new(), fora: vec![], canto: (0, 0) } }
 }
 
 /// Encaixa um retângulo dentro de outro, sem deformar.
@@ -33,6 +37,11 @@ pub fn caber((w, h): (f32, f32), a: R) -> R {
 impl App {
     /// Tamanho da janela e posição de cada item, já com a margem da sombra.
     fn troca_plano(&self) -> (f32, f32, Vec<Quadro>) {
+        let (w, h, v) = self.troca_lugares();
+        (w, h + self.pe_da_troca(), v)
+    }
+    fn pe_da_troca(&self) -> f32 { if self.troca.busca.is_empty() { 0.0 } else { ESCRITO } }
+    fn troca_lugares(&self) -> (f32, f32, Vec<Quadro>) {
         let (n, sel) = (self.troca.cartoes.len(), self.troca.sel);
         let (lw, lh) = (self.sw as f32 / self.esc, self.sh as f32 / self.esc);
         let o = SOMBRA + MARGEM;
@@ -145,12 +154,12 @@ impl App {
         // A lista já vem na ordem de uso, da mais recente para a mais antiga.
         let mut abertas = self.enumera.listar();
         if let Some(c) = self.janela_central() { let i = if unsafe { GetForegroundWindow() } == c.0 { 0 } else { abertas.len() }; abertas.insert(i, c); }
-        self.troca.cartoes = abertas.into_iter().filter(|(h, _)| com_min || unsafe { !IsIconic(*h).as_bool() }).take(max).map(|(h, p)| {
+        self.troca.cartoes = abertas.into_iter().filter(|(h, _)| com_min || unsafe { !IsIconic(*h).as_bool() }).take(max).enumerate().map(|(ordem, (h, p))| {
             let mut b = [0u16; 200];
             let n = unsafe { GetWindowTextW(h, &mut b) } as usize;
             let abrir = if p.pacote { format!(r"shell:AppsFolder\{}", p.chave) } else { p.exe };
             let lugar = unsafe { !IsIconic(h).as_bool() }.then(|| animacao::moldura(h));
-            Cartao { h, chave: p.chave, abrir, titulo: String::from_utf16_lossy(&b[..n]), mini: 0, tam: (16.0, 9.0), lugar }
+            Cartao { h, chave: p.chave, abrir, titulo: String::from_utf16_lossy(&b[..n]), mini: 0, tam: (16.0, 9.0), lugar, ordem }
         }).collect();
         if self.troca.cartoes.is_empty() { return; }
         // Se a primeira não é a que está em uso (tudo minimizado, por exemplo), começa nela mesma.
@@ -161,6 +170,7 @@ impl App {
         let (w, h, _) = self.troca_plano();
         let (pw, ph) = (((w + 2.0 * SOMBRA) * e) as i32, ((h + 2.0 * SOMBRA) * e) as i32);
         let (x, y) = ((self.sw - pw) / 2, (self.sh - ph) / 2);
+        (self.troca.busca, self.troca.fora, self.troca.canto) = (String::new(), vec![], (x, y));
         self.troca.vidro = vidro::capturar(x, y, pw, ph).and_then(|f| Vidro::novo(&self.tela, &f, e, self.cfg.raio()));
         let _ = self.troca.sup.redimensionar(pw, ph);
         self.anim.retain(|k, _| !k.starts_with("t_"));
@@ -172,6 +182,58 @@ impl App {
             let _ = SetWindowPos(self.troca.sup.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             if com_mini { let _ = SetWindowPos(self.troca.vitrine, Some(HWND_TOPMOST), x, y, pw, ph, SWP_NOACTIVATE | SWP_SHOWWINDOW); }
         }
+    }
+
+    /// Uma tecla com o Alt+Tab aberto: letras filtram, números vão direto, Delete fecha a janela.
+    pub fn troca_tecla(&mut self, k: VIRTUAL_KEY) {
+        if !self.troca.aberto { return; }
+        match k.0 {
+            n @ (0x31..=0x39 | 0x61..=0x69) => { let i = (n & 0x0F) as usize - 1; if i < self.troca.cartoes.len() { self.trocar_para(i); } return; }
+            0x2E => {
+                let c = self.troca.cartoes.remove(self.troca.sel);
+                unsafe {
+                    if c.mini != 0 { let _ = DwmUnregisterThumbnail(c.mini); }
+                    let _ = PostMessageW(Some(c.h), WM_CLOSE, WPARAM(0), LPARAM(0));
+                }
+                // A última do filtro fechou: volta a mostrar as outras.
+                if self.troca.cartoes.is_empty() { self.troca.busca.clear(); return self.filtrar_troca(); }
+                self.troca.sel = self.troca.sel.min(self.troca.cartoes.len() - 1);
+                return self.arrumar_troca();
+            }
+            0x08 => if self.troca.busca.pop().is_none() { return; },
+            0x20 if self.troca.busca.is_empty() => return,
+            c => self.troca.busca.push((c as u8 as char).to_ascii_lowercase()),
+        }
+        self.filtrar_troca();
+    }
+    fn filtrar_troca(&mut self) {
+        let mut todas = std::mem::take(&mut self.troca.cartoes);
+        todas.append(&mut self.troca.fora);
+        todas.sort_by_key(|c| c.ordem);
+        if todas.is_empty() { return self.fechar_troca(false); }
+        let combina = |c: &Cartao, q: &str| [&c.titulo, &c.chave].iter().any(|s| apps::simples(s).contains(q.trim()));
+        // Uma letra que não deixaria nenhuma janela não entra.
+        while !todas.iter().any(|c| combina(c, &self.troca.busca)) { self.troca.busca.pop(); }
+        let q = self.troca.busca.clone();
+        (self.troca.cartoes, self.troca.fora) = todas.into_iter().partition(|c| combina(c, &q));
+        for c in &mut self.troca.fora { if c.mini != 0 { unsafe { let _ = DwmUnregisterThumbnail(c.mini); } c.mini = 0; } }
+        self.troca.sel = if q.is_empty() { 1.min(self.troca.cartoes.len() - 1) } else { 0 };
+        self.arrumar_troca();
+    }
+    /// A janela no tamanho das que ficaram, com o mesmo fundo de antes: agora ela mesma apareceria na foto.
+    fn arrumar_troca(&mut self) {
+        let e = self.esc;
+        let (w, h, _) = self.troca_plano();
+        let (pw, ph) = (((w + 2.0 * SOMBRA) * e) as i32, ((h + 2.0 * SOMBRA) * e) as i32);
+        let (x, y) = ((self.sw - pw) / 2, (self.sh - ph) / 2);
+        if let Some(v) = &mut self.troca.vidro { v.origem = ((self.troca.canto.0 - x) as f32 / e, (self.troca.canto.1 - y) as f32 / e); }
+        let _ = self.troca.sup.redimensionar(pw, ph);
+        self.fundos[4] = None;
+        self.anim.retain(|k, _| !k.starts_with("t_"));
+        let com_mini = !matches!(self.cfg.op(Op::AltTab), ICONES | LISTA);
+        if com_mini { for i in (0..self.troca.cartoes.len()).rev() { self.registrar_miniatura(i); } }
+        self.desenhar_troca();
+        if com_mini { unsafe { let _ = SetWindowPos(self.troca.vitrine, Some(HWND_TOPMOST), x, y, pw, ph, SWP_NOACTIVATE | SWP_SHOWWINDOW); } }
     }
 
     pub fn fechar_troca(&mut self, ir: bool) {
@@ -186,6 +248,7 @@ impl App {
         let c = std::mem::take(&mut self.troca.cartoes);
         self.troca.vidro = None;
         self.fundos[4] = None;
+        self.troca.fora.clear();
         if ir && let Some(c) = c.get(self.troca.sel) { sistema::ativar(c.h); }
     }
     pub fn trocar_para(&mut self, i: usize) { self.troca.sel = i; self.fechar_troca(true); }
@@ -249,7 +312,7 @@ impl App {
         if matches!(estilo, ICONES | PALCO | CARROSSEL | MAPA) {
             let x = &self.troca.cartoes[sel];
             let (titulo, chave, abrir) = (x.titulo.clone(), x.chave.clone(), x.abrir.clone());
-            let y = if estilo == PALCO { c.y + MARGEM + 364.0 } else { c.y + c.h - 38.0 };
+            let y = if estilo == PALCO { c.y + MARGEM + 364.0 } else { c.y + c.h - self.pe_da_troca() - 38.0 };
             if matches!(estilo, ICONES | PALCO) { t.texto(&titulo, R::new(c.x + 16.0, y, c.w - 32.0, 26.0), Fonte::Forte, 13.0, Lado::Centro, BRANCO); }
             else {
                 let l = t.medir(&titulo, Fonte::Forte, 14.0, c.w - 120.0).0;
@@ -257,6 +320,14 @@ impl App {
                 match self.icone(&chave, &abrir) { Some(b) => t.icone_app(&b, R::new(x, y + 2.0, 22.0, 22.0)), None => t.icone("\u{ECAA}", R::new(x, y + 2.0, 22.0, 22.0), 16.0, SUAVE) }
                 t.texto(&titulo, R::new(x + 30.0, y, l + 4.0, 26.0), Fonte::Forte, 14.0, Lado::Esq, BRANCO);
             }
+        }
+        if !self.troca.busca.is_empty() {
+            let q = self.troca.busca.clone();
+            let w = t.medir(&q, Fonte::Forte, 13.5, c.w - 90.0).0 + 46.0;
+            let b = R::new(c.x + (c.w - w) / 2.0, c.y + c.h - ESCRITO - 2.0, w, 30.0);
+            t.caixa(b, 15.0, cor(0xFFFFFF, 0.13));
+            t.icone("\u{E721}", R::new(b.x + 9.0, b.y, 20.0, b.h), 12.0, REALCE);
+            t.texto(&q, R::new(b.x + 33.0, b.y, w - 36.0, b.h), Fonte::Forte, 13.5, Lado::Esq, BRANCO);
         }
         t.terminar();
         self.troca.sup.mostrar((self.sw - self.troca.sup.w) / 2, (self.sh - self.troca.sup.h) / 2, 1.0);

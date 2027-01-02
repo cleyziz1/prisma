@@ -365,7 +365,6 @@ disco capa¦disc cover
 Fundo dos painéis¦Panel background
 vidro papel de parede¦glass wallpaper
 Acabamento¦Finish
-brilho aurora¦shine aurora
 Contorno¦Outline
 borda linha¦border line
 Cantos¦Corners
@@ -402,7 +401,6 @@ Imagem do vídeo¦Video picture
 capa youtube¦cover youtube
 Widgets na barra compacta¦Widgets on the compact bar
 mostrar icones valor¦show icons value
-ilha dinamica lugar lado esquerda direita topo¦island position side left right top
 Estilo da ilha¦Island style
 neon preta colorida vidro¦neon black colorful glass
 Forma da ilha¦Island shape
@@ -471,8 +469,6 @@ Claro¦Light
 Escuro¦Dark
 Colorido¦Colorful
 No topo¦At the top
-Topo, à esquerda¦Top left
-Topo, à direita¦Top right
 Lado esquerdo¦Left side
 Lado direito¦Right side
 Desligada¦Off
@@ -757,8 +753,6 @@ Cair¦Drop
 Rápida¦Fast
 Lenta¦Slow
 Cada opção mostra como ela se move. Clique em uma para usar.¦Each option shows how it moves. Click one to use it.
-Topo esquerdo¦Top left
-Topo direito¦Top right
 Música e avisos na borda da tela¦Music and alerts at the edge of the screen
 Desligada: tudo fica no cartão de mídia¦Off: everything stays on the media card
 Preta¦Black
@@ -769,7 +763,6 @@ Cartão¦Card
 Fio¦Line
 Cápsula¦Pill
 Escondida¦Hidden
-Cada mudança mostra a ilha por um instante no lugar dela.¦Each change briefly shows the island in its place.
 O cartão de mídia abre na música da barra, com avisos, tarefas e agenda.¦The media card opens from the music on the bar, with alerts, tasks and calendar.
 Curtos: o ícone e o valor¦Short: the icon and the value
 Sem¦None
@@ -1310,3 +1303,112 @@ dia¦day
 Som e chamada¦Sound and call
 bloco de notas¦notepad
  Ou ligue "Letra das músicas" em Configurações, Recursos, para buscar na internet.¦ Or turn on "Song lyrics" in Settings, Features, to look them up online.
+Desenhados¦Drawn
+De segmentos¦Segments
+Como o de um rádio-relógio¦Like a clock radio
+Três cidades¦Three cities
+Role para trocar as cidades¦Scroll to change the cities
+Os sete dias¦Seven days
+A semana, com hoje em destaque¦The week, with today highlighted
+Data em duas linhas¦Two-line date
+Dia da semana e a data¦Weekday and date
+O dia em pontos¦Day in dots
+Um ponto por hora¦One dot per hour
+O mês em pontos¦Month in dots
+Um ponto por dia¦One dot per day
+O ano em pontos¦Year in dots
+Um ponto por semana¦One dot per week
+Linha do dia¦Day timeline
+Quanto usou o PC em cada hora¦PC use in each hour
+Próximos três dias¦Next three days
+Máxima e mínima de cada um¦High and low for each
+Arco do sol¦Sun arc
+Onde ele está agora¦Where it is now
+CPU e memória em meia-lua¦CPU and memory half dials
+Gráfico da rede¦Network graph
+O que está chegando¦What is coming in
+Bateria líquida¦Liquid battery
+Enche e esvazia com a carga¦Fills and drains with the charge
+Bateria em pontos¦Dot battery
+Cada ponto vale 5%¦Each dot is 5%
+Bateria em núcleo¦Core battery
+Brilha no centro de um anel¦Glows inside a ring
+Bateria de ponteiro¦Needle battery
+Como o marcador do carro¦Like a fuel gauge
+Barra de volume¦Volume bar
+Anel da música¦Music ring
+Quanto já tocou; clique pausa¦How much has played; click pauses
+Clima completo¦Full weather
+Máxima, mínima e vento¦High, low and wind
+Mais processador¦Top CPU
+O programa que mais ocupa¦The app using the most
+As 500 maiores dos EUA¦The 500 largest in the US
+As de tecnologia dos EUA¦US technology stocks
+Estrelas e seguidores de um perfil¦Stars and followers of a profile
+Idioma do teclado¦Keyboard language
+Clique para trocar¦Click to switch
+Teclado na tela¦On-screen keyboard
+Abre o do Windows¦Opens the Windows one
+De um texto ou do que copiou¦From text or what you copied
+Escolher perfil¦Choose profile
+Parar de girar as pilhas¦Stop rotating stacks
+Girar as pilhas sozinhas¦Rotate stacks automatically
+Desfazer a pilha¦Unstack
+Empilhar com o da esquerda¦Stack with the one on the left
+Escreva ou cole um endereço ou texto¦Type or paste an address or text
+O desenho aparece aqui¦The code appears here
+Texto longo demais para um QR code¦Text too long for a QR code
+Feito aqui no PC, sem internet¦Made on this PC, no internet
+Escreva um nome de usuário¦Type a username
+Buscando…¦Looking up…
+Não achei esse perfil agora¦Couldn't find that profile right now
+estrelas¦stars
+seguidores¦followers
+repositórios¦repositories
+Trocar o perfil e Enter¦Change the profile and Enter
+Barra firme¦Solid bar
+Fundo mais fechado quando uma janela encosta nela¦More opaque when a window touches it
+Líquido¦Liquid
+Vale para os painéis, o launcher e o Alt + Tab. O líquido vale também para a barra e a ilha.¦Applies to panels, the launcher and Alt + Tab. Liquid also applies to the bar and the island.
+Selos nos ícones¦Icon badges
+Quantas notificações cada programa tem¦How many notifications each app has
+Número¦Number
+Aviso do Caps Lock¦Caps Lock notice
+E do Num Lock, ao ligar e desligar¦And Num Lock, when turned on or off
+Com o Alt apertado: escreva para filtrar, 1 a 9 vai direto, Delete fecha a janela e Esc cancela.¦While holding Alt: type to filter, 1 to 9 jumps there, Delete closes the window and Esc cancels.
+Caps Lock ligado¦Caps Lock on
+Caps Lock desligado¦Caps Lock off
+Num Lock ligado¦Num Lock on
+Num Lock desligado¦Num Lock off
+QR code do que você copiou¦QR code of what you copied
+Gerenciador de Dispositivos¦Device Manager
+drivers hardware¦drivers hardware devmgmt
+Gerenciamento de Disco¦Disk Management
+particao formatar¦partition format
+Serviços do Windows¦Windows Services
+Editor do Registro¦Registry Editor
+regedit registro¦regedit registry
+Visualizador de Eventos¦Event Viewer
+erros logs¦errors logs
+Agendador de Tarefas¦Task Scheduler
+agendadas¦scheduled
+Monitor de Recursos¦Resource Monitor
+desempenho uso¦performance usage
+Informações do Sistema¦System Information
+Configuração do Sistema¦System Configuration
+msconfig modo seguro¦msconfig safe mode
+Limpeza de Disco¦Disk Cleanup
+espaco temporarios¦space temporary
+Desfragmentar e Otimizar¦Defragment and Optimize
+disco trim¦disk trim
+Variáveis de Ambiente¦Environment Variables
+Conexões de Rede¦Network Connections
+adaptador placa ncpa¦adapter card ncpa
+Mapa de Caracteres¦Character Map
+simbolos¦symbols
+solida fundo opaco janela¦solid background opaque window
+brilho aurora liquido liquid glass¦shine aurora liquid glass
+numero contador bolinha badge¦number count dot badge
+maiusculas num lock teclado¦capitals num lock keyboard
+Arraste a ilha para deslizar pela borda. Clique de novo no lado escolhido para voltar ao meio.¦Drag the island to slide it along the edge. Click the chosen side again to return it to the middle.
+ilha dinamica lugar lado esquerda direita topo embaixo arrastar mover posicao¦island side left right top bottom drag move position

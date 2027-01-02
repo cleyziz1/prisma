@@ -3,7 +3,7 @@ use crate::idioma::tr;
 use crate::apps::{AppInst, simples};
 
 /// Nome, outras palavras que levam a ela e endereço.
-pub const AJUSTES: [(&str, &str, &str); 40] = [
+pub const AJUSTES: [(&str, &str, &str); 56] = [
     ("Tela e brilho", "resolucao monitor escala", "ms-settings:display"), ("Luz noturna", "azul noite tela", "ms-settings:nightlight"), ("Som", "audio volume alto-falante fone microfone", "ms-settings:sound"),
     ("Notificações", "avisos nao perturbe foco", "ms-settings:notifications"), ("Energia e bateria", "suspender economia", "ms-settings:powersleep"), ("Armazenamento", "disco espaco limpar", "ms-settings:storagesense"),
     ("Área de transferência", "copiar colar historico", "ms-settings:clipboard"), ("Sobre este computador", "nome do pc versao especificacoes", "ms-settings:about"), ("Bluetooth e dispositivos", "fone mouse parear", "ms-settings:bluetooth"),
@@ -15,6 +15,10 @@ pub const AJUSTES: [(&str, &str, &str); 40] = [
     ("Modo de jogo", "jogos fps", "ms-settings:gaming-gamemode"), ("Acessibilidade", "lupa narrador contraste", "ms-settings:easeofaccess"), ("Tamanho do texto", "letra maior", "ms-settings:easeofaccess-display"), ("Privacidade e segurança", "permissoes", "ms-settings:privacy"),
     ("Permissão do microfone", "privacidade", "ms-settings:privacy-microphone"), ("Permissão da câmera", "privacidade webcam", "ms-settings:privacy-webcam"), ("Segurança do Windows", "antivirus defender firewall virus", "windowsdefender:"),
     ("Windows Update", "atualizacao atualizar", "ms-settings:windowsupdate"), ("Recuperação", "restaurar formatar", "ms-settings:recovery"), ("Painel de Controle", "classico", "control.exe"),
+    ("Gerenciador de Dispositivos", "drivers hardware", "devmgmt.msc"), ("Gerenciamento de Disco", "particao formatar", "diskmgmt.msc"), ("Serviços do Windows", "services", "services.msc"), ("Editor do Registro", "regedit registro", "regedit.exe"),
+    ("Visualizador de Eventos", "erros logs", "eventvwr.msc"), ("Agendador de Tarefas", "agendadas", "taskschd.msc"), ("Monitor de Recursos", "desempenho uso", "resmon.exe"), ("Informações do Sistema", "msinfo", "msinfo32.exe"),
+    ("Configuração do Sistema", "msconfig modo seguro", "msconfig.exe"), ("Limpeza de Disco", "espaco temporarios", "cleanmgr.exe"), ("Desfragmentar e Otimizar", "disco trim", "dfrgui.exe"), ("Variáveis de Ambiente", "path", "SystemPropertiesAdvanced.exe"),
+    ("Conexões de Rede", "adaptador placa ncpa", "ncpa.cpl"), ("Teclado na tela", "virtual osk", "osk.exe"), ("Mapa de Caracteres", "simbolos", "charmap.exe"), ("Gerenciador de Tarefas", "processos", "taskmgr.exe"),
 ];
 
 /// Arquivos que executam algo ao abrir: a busca só mostra onde estão, porque podem ter vindo da internet.

@@ -23,6 +23,7 @@ O Prisma só fala com estes serviços, e eles veem o seu endereço de internet, 
 | Serviço | Quando | O que é enviado |
 | --- | --- | --- |
 | Open-Meteo | Com o widget de clima ou de ar em uso | A cidade que você escolheu |
+| GitHub | Com o widget do GitHub em uso | O nome do perfil que você escolheu |
 | Yahoo Finanças | Com um widget de cotação em uso | O código da cotação |
 | g1 e ge | Com um widget de notícias em uso | Nada além do pedido |
 | lrclib.net | Só se você ligar a letra das músicas pela internet | Título e artista |

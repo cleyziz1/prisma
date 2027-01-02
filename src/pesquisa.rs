@@ -54,7 +54,7 @@ impl App {
 
     pub fn abrir_escolhido(&mut self) {
         let Some(a) = self.lanc.itens.get(self.lanc.sel) else { return };
-        let acao = self.ao_abrir(a);
+        let acao = self.como_admin(a).unwrap_or_else(|| self.ao_abrir(a));
         self.executar(acao)
     }
 
@@ -160,6 +160,15 @@ impl App {
             let r = R::new(d.x + 14.0, d.y + d.h - 54.0, d.w - 28.0, 40.0);
             self.botao(3, r, 20.0, REALCE, LEVE, Acao::AbrirSel);
             t.texto(match a.que { Que::Conta => "Copiar o resultado", Que::Fechar => "Fechar as janelas", Que::Pedido => "Fazer", Que::Web => "Pesquisar", _ if executa => "Mostrar na pasta", _ => "Abrir" }, r, Fonte::Forte, 13.0, Lado::Centro, ESCURO);
+            if a.que == Que::Pedido && let Some((_, comandos::Pedido::Qr(s))) = comandos::entender(&a.caminho) && let Some(q) = qr::gerar(&s) {
+                let l = (d.w - 28.0).min(r.y - 12.0 - d.y - 168.0);
+                arte::desenhar_qr(t, &q, R::new(d.x + (d.w - l) / 2.0, d.y + 168.0, l, l));
+            }
+            if a.que == Que::App {
+                let r = R::new(r.x, r.y - 48.0, r.w, 40.0);
+                self.botao(3, r, 20.0, cor(0xFFFFFF, 0.10), LEVE, Acao::Admin(a.caminho.clone()));
+                t.texto("Executar como administrador", r, Fonte::Forte, 13.0, Lado::Centro, BRANCO);
+            }
             if pasta.is_some() && !executa {
                 let r = R::new(r.x, r.y - 48.0, r.w, 40.0);
                 self.botao(3, r, 20.0, cor(0xFFFFFF, 0.10), LEVE, Acao::Mostrar(a.caminho.clone()));

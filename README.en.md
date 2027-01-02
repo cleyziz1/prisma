@@ -14,13 +14,15 @@ A taskbar, launcher and panels for Windows 11, written in Rust.
 - Quick look: press Space on a file selected in File Explorer to see its picture, text or details
 - Its own tray under the bar's arrow: icons of background programs, with click, double-click and each one's menu, without bringing the Windows taskbar back
 - The music panel rises when you hover over music on the bar (can be turned off)
-- Dynamic island at the top, in the top corners or on the sides of the screen, in four styles (glass, black, colorful and neon), three shapes and three resting modes
+- Dynamic island at the top, bottom or sides of the screen; drag it to pick the spot along that edge, in four styles (glass, black, colorful and neon), three shapes and three resting modes
 - Without the island, the media card holds everything: music, timer, copied text, tasks, notifications, calendar and alerts
 - The customization center is an ordinary window: you can move and minimize it, and it only closes when you want
 - Call panel: time, sound levels, microphone, sound, open and hang up, and which devices to speak and listen through
 - Live previews when you click an app with several windows, and stacked icons showing who sent notifications
 - Tools: window snapping wheel (Win+Alt+J), copy text from the screen (Win+Alt+O), color picker (Win+Alt+P) and copy history (Win+Alt+V, off by default)
-- 114 widgets (clocks, weather, tasks, timer, system, markets, news...) and a hub that brings the main ones together
+- 141 widgets (clocks, weather, tasks, timer, system, markets, news...), 18 of them drawn right on the bar, and a hub that brings the main ones together
+- Widget stacks: several in the same spot, rotating on their own or with the mouse wheel
+- QR codes for any text, made on your PC (`qr` in the search), and icon badges with the number of notifications
 - 47 themes and any accent color, including colors taken from your wallpaper; panels with your choice of finish, outline and corners, and a family of 15 mouse pointers in four shapes
 - Shelf: drop files on the bar and drag them wherever you need; dropped on a program, they open in it
 - Pixel art pets that stroll along the bar: Kiko, Boba, Byte, Mochi and Puff, with your choice of number, size, walking and gestures. Click for the gesture, drag to move, right-click for the menu
@@ -32,7 +34,7 @@ A taskbar, launcher and panels for Windows 11, written in Rust.
 - Text clean-up for what you copy: strip spaces and lines, change case, clean links, tidy JSON and more
 - Downloads organizer by type, which shows what will change first, never replaces a file and can undo the last run
 - Look code: copy the look of your bar as a short text and share it with someone else
-- Alt+Tab in 9 styles, quick panel, and windows arranged in four layouts (repeat Ctrl+Alt+T) or automatically
+- Alt+Tab in 9 styles, filtered by what you type, quick panel, and windows arranged in four layouts (repeat Ctrl+Alt+T) or automatically
 - Spaces: Win+Ctrl+Alt+1 to 9 opens a set of programs and pages, each in its place; Win+Ctrl+Alt+0 brings back the last session
 - Notes in folders, notebooks with pages, a daily calendar with repeating reminders and a calculator
 - Bar at the bottom, at the top or upright on the left or right of the screen; when horizontal, it has draggable sections, per-app volume and downloads in progress

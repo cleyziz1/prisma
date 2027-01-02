@@ -395,7 +395,6 @@ impl Tela {
         let rr = D2D1_ROUNDED_RECT { rect: r.d2d(), radiusX: raio, radiusY: raio };
         if let Some(p) = self.faixa(a, b, paradas) { unsafe { let _ = self.rt.FillRoundedRectangle(&rr, &p); } }
     }
-    #[cfg(test)]
     pub fn contorno_faixa(&self, r: R, raio: f32, esp: f32, a: (f32, f32), b: (f32, f32), paradas: &[(f32, Cor)]) {
         let rr = D2D1_ROUNDED_RECT { rect: r.folga(-esp / 2.0).d2d(), radiusX: raio, radiusY: raio };
         if let Some(p) = self.faixa(a, b, paradas) { unsafe { let _ = self.rt.DrawRoundedRectangle(&rr, &p, esp, None); } }

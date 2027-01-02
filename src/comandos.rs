@@ -4,7 +4,7 @@ use super::*;
 use apps::simples;
 
 #[derive(Clone, PartialEq, Debug)]
-pub enum Pedido { Timer(i64), Foco(i64), Tarefa(String), Endereco(String) }
+pub enum Pedido { Timer(i64), Foco(i64), Tarefa(String), Endereco(String), Qr(String) }
 
 const SITES: [(&str, &str, &str); 9] = [("!g", "Google", "https://www.google.com/search?q="), ("!yt", "YouTube", "https://www.youtube.com/results?search_query="), ("!w", "Wikipédia", "https://pt.wikipedia.org/w/index.php?search="),
     ("!gh", "GitHub", "https://github.com/search?q="), ("!ml", "Mercado Livre", "https://lista.mercadolivre.com.br/"), ("!maps", "Google Maps", "https://www.google.com/maps/search/"),
@@ -37,6 +37,10 @@ pub fn entender(s: &str) -> Option<(String, Pedido)> {
         let p: u16 = p.trim().parse().ok().filter(|p| *p > 0)?;
         return Some((f!("Abrir localhost:{p} no navegador", "Open localhost:{p} in the browser"), Pedido::Endereco(format!("http://localhost:{p}"))));
     }
+    if q == "qr" || q == "qr code" || q == "qrcode" { return Some((tr("QR code do que você copiou").into(), Pedido::Qr(String::new()))); }
+    for p in ["qr code ", "qrcode ", "qr "] {
+        if let (Some(a), Some(x)) = (s.get(..p.len()), s.get(p.len()..).map(str::trim)) && a.eq_ignore_ascii_case(p) && !x.is_empty() { return Some((f!("QR code de {x}", "QR code for {x}"), Pedido::Qr(x.into()))); }
+    }
     if q == "foco" || (ingles() && q == "focus") { return Some((tr("Começar 25 min de foco").into(), Pedido::Foco(25))); }
     if let Some(m) = q.strip_prefix("foco ").or(q.strip_prefix("focus ")).and_then(|x| minutos(x, true)) && m <= 180 { return Some((f!("Começar {m} min de foco", "Start {m} min of focus"), Pedido::Foco(m))); }
     if let Some(m) = q.strip_prefix("timer ").map_or_else(|| minutos(&q, false), |x| minutos(x, true)) { return Some((f!("Timer de {}", "{} timer", widgets::duracao(m as u64)), Pedido::Timer(m))); }
@@ -55,6 +59,11 @@ impl App {
         let min = |m: i64| Duration::from_secs(60 * m as u64);
         match p {
             Pedido::Endereco(u) => sistema::abrir(&u),
+            Pedido::Qr(s) => {
+                self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Qr), self.meio_barra());
+                if !s.is_empty() { self.wd.campo = s; }
+                self.pedir(1);
+            }
             Pedido::Timer(m) => { self.wd.p.por("timer", m); self.wd.t.timer.preparar(min(m)); self.wd.t.timer.alternar(); self.recado_curto("\u{E916}", &f!("Timer de {}", "{} timer", widgets::duracao(m as u64))); }
             Pedido::Foco(m) => { self.wd.p.por("foco", m); self.wd.t.pausa = false; self.wd.t.pomo.preparar(min(m)); self.wd.t.pomo.alternar(); self.recado_curto("\u{E7BE}", &f!("{m} min de foco", "{m} min of focus")); }
             Pedido::Tarefa(s) => { let mut v = self.wd.p.tarefas(); v.push(pessoal::nova_tarefa(&s)); self.wd.p.por_tarefas(&v); self.recado_curto("\u{E73A}", "Tarefa anotada"); }

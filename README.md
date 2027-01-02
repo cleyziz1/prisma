@@ -12,13 +12,15 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - Olhada: espaço em um arquivo selecionado no Explorador mostra a imagem, o texto ou os detalhes dele
 - Bandeja própria na seta da barra: os ícones dos programas em segundo plano, com clique, clique duplo e o menu de cada um, sem trazer a barra do Windows de volta
 - O painel de música sobe só de passar o mouse por cima dela na barra (dá para desligar)
-- Ilha dinâmica no topo, nos cantos de cima ou nos lados da tela, em quatro estilos (vidro, preta, colorida e neon), três formas e três jeitos de repousar
+- Dynamic Island em cima, embaixo ou nos lados da tela; arraste para escolher o ponto da borda, em quatro estilos (vidro, preta, colorida e neon), três formas e três jeitos de repousar
 - Sem a ilha, o cartão de mídia fica com tudo: música, timer, copiados, tarefas, notificações, agenda e os avisos
 - A central de personalização é uma janela comum: dá para mover e minimizar, e só fecha quando você quiser
 - Painel de chamada: tempo, níveis de som, microfone, som, abrir e desligar, e por onde falar e ouvir
 - Prévias ao vivo ao clicar em um aplicativo com várias janelas, e ícones empilhados de quem mandou notificações
 - Ferramentas: roda que encaixa janelas (Win+Alt+J), copiar o texto da tela (Win+Alt+O), conta-gotas (Win+Alt+P) e histórico do que você copiou (Win+Alt+V, desligado de fábrica)
-- 114 widgets (relógios, clima, tarefas, timer, sistema, mercado, notícias...) e uma central que junta os principais
+- 141 widgets (relógios, clima, tarefas, timer, sistema, mercado, notícias...), 18 deles desenhados na própria barra, e uma central que junta os principais
+- Widgets em pilha: vários no mesmo lugar, trocando sozinhos ou com a roda do mouse
+- QR code de qualquer texto, feito no próprio PC (`qr` na pesquisa), e selos com o número de notificações nos ícones
 - 47 temas e cor de destaque livre, inclusive com as cores do papel de parede; painéis com acabamento, contorno e cantos à escolha, e uma família de 15 ponteiros do mouse, em quatro formas
 - Prateleira: solte arquivos na barra e arraste daí para onde precisar; soltos sobre um programa, abrem nele
 - Pets em pixel art que passeiam na barra: Kiko, Boba, Byte, Mochi e Puff, com quantidade, tamanho, passeio e gestos à escolha. Clique para o gesto, arraste para mudar de lugar e botão direito para o menu
@@ -31,7 +33,7 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - Copiados com arrumação de texto: tirar espaços e linhas, maiúsculas, limpar links, arrumar JSON e outros
 - Organizador de downloads por tipo, que mostra antes o que vai mudar, nunca substitui um arquivo e desfaz a última vez
 - Código do visual: copie a aparência da sua barra em um texto curto e passe para outra pessoa
-- Alt+Tab em 9 estilos, painel rápido, ilha dinâmica e janelas organizadas em quatro desenhos (repita Ctrl+Alt+T) ou sozinhas
+- Alt+Tab em 9 estilos, com filtro pelo que você escreve, painel rápido, ilha dinâmica e janelas organizadas em quatro desenhos (repita Ctrl+Alt+T) ou sozinhas
 - Espaços: Win+Ctrl+Alt+1 a 9 abre um conjunto de programas e páginas, cada um no seu lugar; Win+Ctrl+Alt+0 traz a última sessão
 - Notas em pastas, cadernos com páginas, agenda por dia com lembretes que se repetem e calculadora
 - Barra embaixo, em cima ou em pé, na esquerda ou na direita da tela; deitada, tem partes que se arrastam, volume por aplicativo e downloads em andamento

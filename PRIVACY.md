@@ -23,6 +23,7 @@ Prisma only talks to these services, and they see your internet address, as any 
 | Service | When | What is sent |
 | --- | --- | --- |
 | Open-Meteo | With a weather or air quality widget in use | The city you chose |
+| GitHub | With the GitHub widget in use | The profile name you chose |
 | Yahoo Finance | With a quotes widget in use | The quote's symbol |
 | g1 and ge | With a news widget in use | Nothing beyond the request |
 | lrclib.net | Only if you turn on song lyrics from the internet | Title and artist |

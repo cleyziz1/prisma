@@ -54,7 +54,7 @@ impl App {
         let e = self.botao(5, r, 8.0, VAZIA, hover, Acao::Launcher(0));
         for (dx, dy) in [(-5.5, -5.5), (0.5, -5.5), (-5.5, 0.5), (0.5, 0.5)] { t.caixa(R::new(r.x + r.w / 2.0 + dx * e, ALTO / 2.0 + dy * e, 5.0 * e, 5.0 * e), 1.4, REALCE); }
         // A ilha mora no meio do topo: os menus param antes dela.
-        let fim = if self.cfg.ilha && self.cfg.op(Op::IlhaLugar) == 0 { w / 2.0 - 110.0 } else { w - 260.0 };
+        let fim = if self.cfg.ilha && self.cfg.op(Op::IlhaLugar) == 0 && self.cfg.ponto_ilha[0] == 0.5 { w / 2.0 - 110.0 } else { w - 260.0 };
         let mut x = 42.0;
         let (nome, menus) = (self.menu_de.1.clone(), self.menu_de.2.clone());
         for (i, (s, f)) in std::iter::once((nome, Fonte::Forte)).chain(menus.into_iter().map(|m| (if m.1 == 0 && ingles() { idioma::em_ingles(&m.0).into() } else { m.0 }, Fonte::Normal))).enumerate() {

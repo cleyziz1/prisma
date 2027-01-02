@@ -1,10 +1,12 @@
 //! Dynamic Island: cápsula no topo que cresce com música, volume, energia e rede.
 //! Sem nada acontecendo ela some; com música tocando vira um fio fino (ou uma cápsula pequena).
-//! Fica no topo ou nos lados da tela, com estilo e forma à escolha.
+//! Fica em qualquer borda da tela e desliza por ela com o mouse, com estilo e forma à escolha.
 use super::*;
 
 pub const LARG: f32 = 480.0; // área máxima da janela
 pub const ALT: f32 = 200.0;
+/// Distância que ela guarda das pontas da borda.
+const PONTA: f32 = 12.0;
 const DURACAO_AVISO: Duration = Duration::from_millis(3200);
 const DURACAO_NOTIF: Duration = Duration::from_secs(5);
 const DURACAO_VERSAO: Duration = Duration::from_secs(20);
@@ -51,12 +53,16 @@ pub struct Ilha {
     pub versao: Option<Option<Instant>>,
     /// Com a ilha desligada, onde o aviso está dentro do cartão de mídia aberto.
     pub vaga: Option<R>,
+    /// Onde o mouse a pegou: o ponto da tela, a parte dela (0 a 1) e se já saiu do lugar.
+    pega: Option<(i32, f32, bool)>,
+    /// Onde a janela dela foi posta por último.
+    pos: (i32, i32),
 }
 
 impl Ilha {
     pub fn nova(sup: Superficie) -> Ilha {
         Ilha { sup, modo: Modo::Nada, aberta: false, aviso: None, dentro: None, fecha_em: Instant::now(),
-            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false, fila: Default::default(), borda: None, olhando: false, versao: None, vaga: None }
+            w: Mola { x: 60.0, v: 0.0 }, h: Mola::default(), y: Mola::default(), vidro: None, na_tela: false, fila: Default::default(), borda: None, olhando: false, versao: None, vaga: None, pega: None, pos: (0, 0) }
     }
     pub fn mostrar_versao(&mut self) { self.versao = Some(None); self.aberta = false; }
     /// Tira da ilha a notificação que está à mostra.
@@ -97,8 +103,12 @@ impl App {
         let (fora, no_cartao) = (self.sem_ilha(), self.cartao_midia_aberto());
         let dentro = self.mouse.is_some_and(|m| m.0 == 2 || no_cartao && m.0 == 1 && self.ilha.vaga.is_some_and(|r| r.contem((m.1, m.2)))) || self.ilha.borda.is_some();
         let (e, (x0, topo), repouso) = (self.esc_ilha(), self.ilha_canto(), self.cfg.op(Op::IlhaRepouso));
+        let (levando, escolhendo) = (self.ilha.pega.is_some_and(|p| p.2), self.lanc.aberto && self.pagina() == central::ILHA);
+        if self.ilha.na_tela && self.ilha.pos != (x0, topo) { self.pedir(2); }
         let i = &mut self.ilha;
-        if dentro {
+        // Enquanto é levada, ou com o mouse nela na página dos lugares, não some.
+        if (levando || dentro && escolhendo) && let Some((_, ate)) = &mut i.aviso { *ate = (*ate).max(agora + Duration::from_millis(1500)); }
+        if dentro || levando {
             let desde = *i.dentro.get_or_insert(agora);
             if agora - desde >= ESPERA_ABRIR || i.borda.is_some_and(|b| agora - b >= ESPERA_BORDA) { i.aberta = true; }
             if i.aberta { i.fecha_em = agora + ESPERA_FECHAR; }
@@ -148,7 +158,7 @@ impl App {
     fn divisa(&self) -> Option<i32> {
         if !self.cfg.ilha { return None; }
         let (x, fora) = match self.cfg.op(Op::IlhaLugar) { 3 => (0, -1), 4 => (self.sw, self.sw), _ => return None };
-        unsafe { !windows::Win32::Graphics::Gdi::MonitorFromPoint(POINT { x: fora, y: self.sh / 2 }, windows::Win32::Graphics::Gdi::MONITOR_DEFAULTTONULL).is_invalid() }.then_some(x)
+        unsafe { !windows::Win32::Graphics::Gdi::MonitorFromPoint(POINT { x: fora, y: self.meio_do_fio() }, windows::Win32::Graphics::Gdi::MONITOR_DEFAULTTONULL).is_invalid() }.then_some(x)
     }
     /// Só com a ilha em repouso, ou aberta, em uma divisa: olha onde o mouse está mais vezes.
     fn ligar_borda(&mut self) {
@@ -165,12 +175,72 @@ impl App {
         let mut p = POINT::default();
         let livre = unsafe { GetCursorPos(&mut p).is_ok() && GetAsyncKeyState(VK_LBUTTON.0 as i32) >= 0 };
         let e = self.esc_ilha();
-        let perto = livre && na_divisa((p.x, p.y), x, self.sh / 2, e);
+        let perto = livre && na_divisa((p.x, p.y), x, self.meio_do_fio(), e);
         if perto == self.ilha.borda.is_some() && !perto { return; }
         if !perto { self.ilha.borda = None; } else { self.ilha.borda.get_or_insert_with(Instant::now); }
         self.atualizar_ilha();
     }
-    /// Onde ela fica: 0 a 2 no topo, 3 e 4 nos lados. Desligada, os avisos saem de junto da barra, como o cartão de mídia; 5 é embaixo.
+    /// A altura do meio do fio, quando ela repousa em um dos lados.
+    fn meio_do_fio(&self) -> i32 {
+        let (e, (ini, tam)) = (self.esc_ilha(), self.trilho());
+        ini + ((no_trilho(self.ponto(), tam as f32 / e, 96.0) + 48.0) * e) as i32
+    }
+    /// A borda por onde ela desliza: começo e tamanho, em pixels, sem a barra nem os menus do topo.
+    fn trilho(&self) -> (i32, i32) {
+        let barra = self.visivel && !self.recolhida;
+        if matches!(self.lugar_ilha(), 3 | 4) {
+            let topo = self.topo_ilha() + if self.menus_na_tela { (self.alto_menus() * self.esc) as i32 } else { 0 };
+            return (topo, self.sh - topo - self.pe_ilha());
+        }
+        let (l, r) = if barra { self.lados() } else { (0.0, 0.0) };
+        ((l * self.esc) as i32, self.sw - ((l + r) * self.esc) as i32)
+    }
+    /// Em que ponto da borda ela está, de 0 a 1.
+    fn ponto(&self) -> f32 { if self.sem_ilha() { 0.5 } else { self.cfg.ponto_ilha[Config::lado_ilha(self.lugar_ilha())] } }
+    /// Onde o mouse está ao longo da borda, em pixels da tela.
+    fn mouse_no_trilho(&self, x: f32, y: f32) -> i32 {
+        let mut p = POINT::default();
+        // A janela anda junto com o mouse: a posição dentro dela chega atrasada.
+        if std::env::var_os("PRISMA_TESTE_MOUSE").is_some() || unsafe { GetCursorPos(&mut p) }.is_err() {
+            let e = self.esc_ilha();
+            p = POINT { x: self.ilha.pos.0 + (x * e) as i32, y: self.ilha.pos.1 + (y * e) as i32 };
+        }
+        if matches!(self.lugar_ilha(), 3 | 4) { p.y } else { p.x }
+    }
+    /// Começo e tamanho dela ao longo da borda, em pixels, como está agora.
+    fn na_borda(&self) -> (f32, f32) {
+        let (e, (ini, tam)) = (self.esc_ilha(), self.trilho());
+        let l = if matches!(self.lugar_ilha(), 3 | 4) { self.ilha.h.x } else { self.ilha.w.x };
+        (ini as f32 + no_trilho(self.ponto(), tam as f32 / e, l) * e, l * e)
+    }
+    pub fn pegar_ilha(&mut self, x: f32, y: f32) {
+        // Os controles que deslizam continuam sendo deles.
+        if self.sem_ilha() || matches!(self.apertado, None | Some((_, Acao::Posicao | Acao::Ajuste(_)))) { return; }
+        let (m, (c, l)) = (self.mouse_no_trilho(x, y), self.na_borda());
+        self.ilha.pega = Some((m, ((m as f32 - c) / l.max(1.0)).clamp(0.0, 1.0), false));
+    }
+    /// Desliza só ao longo da borda em que ela está.
+    pub fn levar_ilha(&mut self, x: f32, y: f32) {
+        let Some((m0, parte, ativo)) = self.ilha.pega else { return };
+        let m = self.mouse_no_trilho(x, y);
+        if !ativo {
+            if ((m - m0) as f32).abs() < 7.0 * self.esc { return; }
+            self.ilha.pega = Some((m0, parte, true));
+            // O vidro fotografado é o do lugar de onde ela saiu: daqui em diante vale o papel de parede.
+            self.ilha.vidro = None;
+        }
+        let (e, (ini, tam), (_, l)) = (self.esc_ilha(), self.trilho(), self.na_borda());
+        let k = Config::lado_ilha(self.lugar_ilha());
+        self.cfg.ponto_ilha[k] = ponto_do_trilho((m as f32 - parte * l - ini as f32) / e, tam as f32 / e, l / e);
+        self.pedir(2);
+    }
+    /// Verdadeiro se ela foi levada, e não só clicada.
+    pub fn largar_ilha(&mut self) -> bool {
+        let sim = self.ilha.pega.take().is_some_and(|p| p.2);
+        if sim { self.cfg.salvar(); self.pedir(2); self.pedir(3); self.pedir(5); }
+        sim
+    }
+    /// Onde ela fica: 0 em cima, 3 e 4 nos lados, 5 embaixo. Desligada, os avisos saem de junto da barra, como o cartão de mídia; 5 é embaixo.
     fn lugar_ilha(&self) -> u8 {
         if self.cfg.ilha { return self.cfg.op(Op::IlhaLugar); }
         match self.lateral() { 1 => 3, 2 => 4, _ if self.no_topo() => 0, _ => 5 }
@@ -215,19 +285,17 @@ impl App {
         // Entalhe: colada na borda, com os cantos só do outro lado. Os avisos do cartão usam o jeito dos painéis.
         let (entalhe, estilo) = if fora { (false, 0) } else { (self.cfg.op(Op::IlhaForma) == 1, self.cfg.op(Op::IlhaEstilo)) };
         let y = if entalhe { 0.0 } else { y };
-        let (n, mv, canto) = (self.dt, self.cfg.op(Op::Movimento), self.ilha_canto());
+        let (n, mv, canto, ponto) = (self.dt, self.cfg.op(Op::Movimento), self.ilha_canto(), self.ponto());
         let i = &mut self.ilha;
         if modo == Modo::Nada && !i.na_tela { return; }
         let _m = medir("desenho ilha");
         let mexe = i.w.passo(w, n, mv) | i.h.passo(h, n, mv) | i.y.passo(y, n, mv);
         let (w, h, y) = (i.w.x.max(0.0), i.h.x.max(0.0), i.y.x.max(0.0));
         let r = match lugar {
-            1 => R::new(12.0, y, w, h),
-            2 => R::new(LARG - 12.0 - w, y, w, h),
-            3 => R::new(y, (ALT - h) / 2.0, w, h),
-            4 => R::new(LARG - y - w, (ALT - h) / 2.0, w, h),
-            5 => R::new((LARG - w) / 2.0, ALT - y - h, w, h),
-            _ => R::new((LARG - w) / 2.0, y, w, h),
+            3 => R::new(y, no_trilho(ponto, ALT, h), w, h),
+            4 => R::new(LARG - y - w, no_trilho(ponto, ALT, h), w, h),
+            5 => R::new(no_trilho(ponto, LARG, w), ALT - y - h, w, h),
+            _ => R::new(no_trilho(ponto, LARG, w), y, w, h),
         };
         self.animando |= mexe;
         self.alvos[2].clear();
@@ -237,7 +305,8 @@ impl App {
             return;
         }
         let t = self.tela.clone();
-        let v = self.ilha.vidro.clone();
+        let mut v = self.ilha.vidro.clone();
+        if v.is_none() && !fora && let Some(m) = &self.mica { v = Some(Vidro { origem: (-canto.0 as f32 / self.esc_ilha(), -canto.1 as f32 / self.esc_ilha()), k: m.k * self.cfg.escala_ilha(), ..m.clone() }); }
         // Preta, colorida e neon são sempre escuras, com qualquer tema.
         let tema = t.tema_atual();
         let tom = if self.m.ativa { self.m.cor } else { tema.realce };
@@ -245,7 +314,7 @@ impl App {
         t.comecar(&self.ilha.sup, self.esc_ilha());
         let fina = r.h.min(r.w);
         let raio = (fina / 2.0).min(if self.cfg.op(Op::IlhaForma) == 2 { 11.0 } else { 32.0 });
-        let area = match lugar { _ if !entalhe => r, 3 => R::new(r.x - 40.0, r.y, r.w + 40.0, r.h), 4 => R::new(r.x, r.y, r.w + 40.0, r.h), _ => R::new(r.x, r.y - 40.0, r.w, r.h + 40.0) };
+        let area = match lugar { _ if !entalhe => r, 3 => R::new(r.x - 40.0, r.y, r.w + 40.0, r.h), 4 => R::new(r.x, r.y, r.w + 40.0, r.h), 5 => R::new(r.x, r.y, r.w, r.h + 40.0), _ => R::new(r.x, r.y - 40.0, r.w, r.h + 40.0) };
         if modo == Modo::Fio && !capsula && fina < 12.0 {
             t.caixa(r, raio, cor(0x222327, 0.9));
             t.caixa(r.folga(-1.5), raio, self.m.cor);
@@ -256,6 +325,7 @@ impl App {
             if estilo == 1 { t.caixa(area, raio, cor(0, 1.0)); }
             t.cru(false);
             if estilo != 1 { t.vidro(area, raio, v.as_ref(), cor(0x050506, [0.80, 1.0, 0.74, 0.88][estilo as usize & 3])); }
+            if estilo == 0 { self.liquido(&t, area, raio); }
             if estilo == 3 { t.cru(true); t.contorno(area, raio, 1.5, tom); t.cru(false); }
         }
         self.alvos[2].push((r, Acao::Ilha));
@@ -267,6 +337,7 @@ impl App {
         }
         t.terminar();
         t.tema(tema);
+        self.ilha.pos = canto;
         self.ilha.sup.mostrar(canto.0, canto.1, 1.0);
         if !self.ilha.na_tela {
             self.ilha.na_tela = true;
@@ -312,8 +383,14 @@ impl App {
         // A barra em pé e os menus do topo ficam com a borda; no meio, a ilha divide o topo com os menus.
         let (l, r) = if self.visivel && !self.recolhida { self.lados() } else { (0.0, 0.0) };
         let (l, r) = ((l * self.esc) as i32, self.sw - w - (r * self.esc) as i32);
-        let topo = self.topo_ilha() + if self.menus_na_tela { (self.alto_menus() * self.esc) as i32 } else { 0 };
-        match self.cfg.op(Op::IlhaLugar) { 1 => (l, topo), 2 => (r, topo), 3 => (l, (self.sh - h) / 2), 4 => (r, (self.sh - h) / 2), _ => ((self.sw - w) / 2, self.topo_ilha()) }
+        let (p, (ini, tam)) = (self.ponto(), self.trilho());
+        let em = |janela: i32| ini + (p * (tam - janela) as f32).round() as i32;
+        match self.lugar_ilha() {
+            3 => (l, em(h)),
+            4 => (r, em(h)),
+            5 => (em(w), self.sh - self.pe_ilha() - h),
+            _ => (em(w), self.topo_ilha() + if self.menus_na_tela && p != 0.5 { (self.alto_menus() * self.esc) as i32 } else { 0 }),
+        }
     }
     /// Mostra a ilha por alguns segundos, para ver como ficou.
     pub fn ver_ilha(&mut self) {
@@ -321,11 +398,17 @@ impl App {
         if !self.cfg.ilha { return self.pedir(2); }
         self.ilha.modo = Modo::Nada;
         self.ilha.aviso = None;
-        if self.m.ativa { self.abrir_ilha(Duration::from_millis(2600)); } else { self.avisar(Aviso::Volume); }
+        if self.m.ativa { self.abrir_ilha(Duration::from_secs(5)); } else {
+            self.avisar(Aviso::Volume);
+            // Um pouco mais de tempo, para dar para pegar e levar.
+            if let Some((_, ate)) = &mut self.ilha.aviso { *ate += Duration::from_secs(3); }
+        }
     }
 
     /// Com a barra em cima, a ilha fica logo abaixo dela.
     fn topo_ilha(&self) -> i32 { if self.no_topo() && self.visivel && !self.recolhida { (self.altura_barra() * self.esc) as i32 } else { 0 } }
+    /// Com a barra embaixo, a ilha de baixo fica logo acima dela.
+    fn pe_ilha(&self) -> i32 { if !self.no_topo() && self.visivel && !self.recolhida { (self.altura_barra() * self.esc) as i32 } else { 0 } }
     fn largura_pergunta(&self) -> f32 {
         let Some(p) = &self.wd.pergunta else { return 280.0 };
         let texto = self.tela.medir(&p.texto, Fonte::Forte, 13.0, 230.0).0;
@@ -514,6 +597,14 @@ impl App {
         t.icone(self.icone_volume(), b, 16.0 * e, if self.vol.1 { cor(0xFF5A52, 1.0) } else { BRANCO });
     }
 }
+/// Onde começa uma ilha de tamanho `l` no ponto `p` de um espaço: encostada nas pontas ela cresce para dentro,
+/// e no meio, para os dois lados. Vale para a borda inteira e para dentro da janela dela.
+fn no_trilho(p: f32, tudo: f32, l: f32) -> f32 { let m = PONTA.min((tudo - l) / 2.0); m + p * (tudo - 2.0 * m - l) }
+/// O contrário: o ponto em que ela começa em `x`. Perto do meio, encaixa nele.
+fn ponto_do_trilho(x: f32, tudo: f32, l: f32) -> f32 {
+    if (x + l / 2.0 - tudo / 2.0).abs() < 12.0 { return 0.5; }
+    ((x - PONTA) / (tudo - 2.0 * PONTA - l).max(1.0)).clamp(0.0, 1.0)
+}
 /// Dez pontos para cada lado da divisa, na altura do fio.
 fn na_divisa(p: (i32, i32), x: i32, meio: i32, e: f32) -> bool { ((p.0 - x) as f32).abs() <= 10.0 * e && ((p.1 - meio) as f32).abs() <= 54.0 * e }
 
@@ -525,6 +616,21 @@ mod testes {
         for x in [0, 1920] {
             assert!(na_divisa((x - 8, 540), x, 540, 1.0) && na_divisa((x + 8, 500), x, 540, 1.0));
             assert!(!na_divisa((x - 20, 540), x, 540, 1.0) && !na_divisa((x, 300), x, 540, 1.0));
+        }
+    }
+    #[test]
+    fn desliza_pela_borda() {
+        for (tudo, l) in [(1366.0, 96.0), (1366.0, 360.0), (718.0, 176.0)] {
+            // Nas pontas guarda a margem, no meio fica no meio, e nunca sai da tela.
+            assert_eq!([0.0, 0.5, 1.0].map(|p| no_trilho(p, tudo, l)), [12.0, (tudo - l) / 2.0, tudo - 12.0 - l]);
+            for x in (-200..1600).step_by(7) {
+                let p = ponto_do_trilho(x as f32, tudo, l);
+                let volta = no_trilho(p, tudo, l);
+                assert!((11.9..=tudo - 11.9 - l).contains(&volta));
+                if p != 0.5 && p > 0.0 && p < 1.0 { assert!((volta - x as f32).abs() < 0.1); }
+                // O lugar da janela somado ao lugar dentro dela dá o mesmo ponto da tela.
+                for janela in [LARG, ALT] { if janela >= l + 24.0 { assert!((p * (tudo - janela) + no_trilho(p, janela, l) - volta).abs() < 0.1); } }
+            }
         }
     }
     #[test]

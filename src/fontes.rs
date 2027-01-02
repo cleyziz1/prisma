@@ -37,6 +37,7 @@ pub const BRILHO: u32 = 256;
 pub const ARQUIVOS: u32 = 512;
 pub const CLIMA: u32 = 1024;
 pub const BAIXANDO: u32 = 2048;
+pub const GASTO: u32 = 4096;
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Pedido {
@@ -46,7 +47,12 @@ pub struct Pedido {
     pub cotas: Vec<String>,
     /// Editorias de `EDITORIAS`.
     pub noticias: Vec<usize>,
+    /// Perfil do GitHub a acompanhar; vazio quando não há.
+    pub github: String,
 }
+/// O que um perfil público do GitHub mostra a qualquer um.
+#[derive(Clone, Default, PartialEq)]
+pub struct Perfil { pub nome: String, pub seguidores: u64, pub repos: u64, pub estrelas: u64, pub achou: bool }
 
 #[derive(Clone, Default)]
 pub struct Dia { pub data: String, pub codigo: i32, pub max: f32, pub min: f32, pub nasce: u32, pub poe: u32, pub uv: f32 }
@@ -65,6 +71,7 @@ impl Cota { pub fn variacao(&self) -> f64 { if self.antes > 0.0 { (self.preco / 
 pub struct Leitura {
     pub cpu: f32, pub hist: Vec<f32>, pub ram: (u64, u64), pub gpu: Option<f32>, pub discos: Vec<(char, u64, u64)>, // livre e total
     pub rede: (f64, f64), pub hist_rede: Vec<f32>, pub ip: String, pub nome_rede: String, pub ping: Option<u32>,
+    pub gasto: Vec<(String, f32)>, pub github: Option<Perfil>,
     pub procs: Vec<(String, u64)>, pub n_procs: usize, pub lixo: u64, pub brilho: Option<u8>,
     pub recentes: Vec<(String, PathBuf)>, pub baixados: Vec<(String, PathBuf)>,
     /// Downloads em andamento e o último que terminou, numerado.
@@ -98,6 +105,7 @@ fn do_sistema(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn())
         let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     }
     let (mut tempos, mut bytes, mut gpu) = (None, None, None);
+    let mut gastos = Gastos::default();
     let mut antes = 0;
     let mut vigia = Vigia::default();
     for n in 0u32.. {
@@ -124,6 +132,8 @@ fn do_sistema(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn())
         } else if bits & BAIXANDO == 0 && antes & BAIXANDO != 0 { por(&mut |l| l.baixando.clear()); }
         if vez(GPU, 3) { let g = uso_gpu(&mut gpu); por(&mut |l| l.gpu = g); }
         if vez(PROCS, 6) { let p = processos(); por(&mut |l| (l.n_procs, l.procs) = p.clone()); }
+        if vez(GASTO, 4) && let Some(g) = gastos.ler() { por(&mut |l| l.gasto = g.clone()); }
+        if bits & GASTO == 0 { gastos = Gastos::default(); }
         if vez(DISCOS, 30) { let d = discos(); por(&mut |l| l.discos = d.clone()); }
         if vez(PING, 6) { let p = ping(); por(&mut |l| l.ping = p); }
         if vez(LIGACAO, 10) { let (i, r) = (ip_local(), nome_rede()); por(&mut |l| (l.ip, l.nome_rede) = (i.clone(), r.clone())); }
@@ -190,6 +200,45 @@ fn uso_gpu(q: &mut Option<(PDH_HQUERY, PDH_HCOUNTER)>) -> Option<f32> {
         if PdhGetFormattedCounterArrayW(c, PDH_FMT_DOUBLE, &mut tam, &mut n, Some(b.as_mut_ptr() as _)) != 0 { return None; }
         let itens = std::slice::from_raw_parts(b.as_ptr() as *const PDH_FMT_COUNTERVALUE_ITEM_W, n as usize);
         Some((itens.iter().map(|i| i.FmtValue.Anonymous.doubleValue).sum::<f64>() as f32 / 100.0).clamp(0.0, 1.0))
+    }
+}
+/// Quanto do processador cada programa usou desde a leitura anterior.
+#[derive(Default)]
+struct Gastos { antes: HashMap<u32, u64>, quando: Option<Instant> }
+impl Gastos {
+    fn ler(&mut self) -> Option<Vec<(String, f32)>> {
+        let (mut agora, mut soma) = (HashMap::new(), HashMap::<String, u64>::new());
+        unsafe {
+            let s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+            let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+            let mut ok = Process32FirstW(s, &mut e).is_ok();
+            while ok {
+                // O 0 é o tempo ocioso.
+                if e.th32ProcessID != 0 && let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, e.th32ProcessID) {
+                    let (mut c, mut f, mut k, mut u) = Default::default();
+                    if GetProcessTimes(p, &mut c, &mut f, &mut k, &mut u).is_ok() {
+                        let v = |f: FILETIME| (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64;
+                        let t = v(k) + v(u);
+                        // Um número de processo pode ser reaproveitado: aí o tempo anda para trás.
+                        if let Some(d) = self.antes.get(&e.th32ProcessID).and_then(|a| t.checked_sub(*a)).filter(|d| *d > 0) {
+                            let fim = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(0);
+                            *soma.entry(String::from_utf16_lossy(&e.szExeFile[..fim]).trim_end_matches(".exe").to_string()).or_default() += d;
+                        }
+                        agora.insert(e.th32ProcessID, t);
+                    }
+                    let _ = CloseHandle(p);
+                }
+                ok = Process32NextW(s, &mut e).is_ok();
+            }
+            let _ = CloseHandle(s);
+        }
+        self.antes = agora;
+        let t = self.quando.replace(Instant::now())?.elapsed().as_secs_f32().max(0.2);
+        let nucleos = std::thread::available_parallelism().map_or(1, |n| n.get()) as f32;
+        let mut v: Vec<_> = soma.into_iter().map(|(n, d)| (n, (d as f32 / 1e7 / t / nucleos).min(1.0))).collect();
+        v.sort_by(|a, b| b.1.total_cmp(&a.1));
+        v.truncate(8);
+        Some(v)
     }
 }
 fn processos() -> (usize, Vec<(String, u64)>) {
@@ -354,8 +403,25 @@ fn da_internet(pedido: &Mutex<Pedido>, saida: &Mutex<Leitura>, avisar: &dyn Fn()
         }
         for s in &p.cotas { fazer(format!("cota{s}"), 3, &mut || { let c = cota(s)?; saida.lock().unwrap().cotas.insert(s.clone(), c); Some(()) }); }
         for n in &p.noticias { fazer(format!("noticia{n}"), 15, &mut || { let v = noticias(EDITORIAS[*n].1)?; saida.lock().unwrap().noticias.insert(*n, v); Some(()) }); }
+        if !p.github.is_empty() {
+            fazer(format!("github{}", p.github), 30, &mut || {
+                let g = perfil(&p.github);
+                // Nome errado não é falha da internet: diz que não achou e espera.
+                let ok = g.is_some();
+                saida.lock().unwrap().github = Some(g.unwrap_or(Perfil { nome: p.github.clone(), ..Default::default() }));
+                ok.then_some(())
+            });
+        }
         std::thread::sleep(Duration::from_millis(1000));
     }
+}
+/// Dados públicos do perfil; as estrelas são as dos 100 repositórios mais recentes.
+fn perfil(nome: &str) -> Option<Perfil> {
+    let j = json(&format!("https://api.github.com/users/{}", codificar(nome)))?;
+    let n = |k: &str| j.em(k).num().map(|n| n as u64);
+    let (seguidores, repos) = (n("followers")?, n("public_repos")?);
+    let l = if repos > 0 { json(&format!("https://api.github.com/users/{}/repos?per_page=100&sort=updated", codificar(nome)))? } else { J::Lista(vec![]) };
+    Some(Perfil { nome: nome.into(), seguidores, repos, estrelas: l.lista().iter().filter_map(|r| r.em("stargazers_count").num()).sum::<f64>() as u64, achou: true })
 }
 
 /// Baixa um endereço https inteiro, até 4 MB.

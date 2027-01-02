@@ -248,7 +248,9 @@ impl App {
         }).collect();
         v.sort_by_key(|x| x.0);
         r.extend(v.into_iter().map(|x| x.1));
-        r.extend(busca::ajustes(&q).into_iter().map(|(n, u)| Achado { que: Que::Ajuste, nome: tr(n).into(), caminho: u.into(), chave: None }));
+        // Ferramenta do Windows que já apareceu como aplicativo não se repete.
+        let nomes: Vec<_> = r.iter().filter(|a| a.que == Que::App).map(|a| simples(&a.nome)).collect();
+        r.extend(busca::ajustes(&q).into_iter().filter(|x| !nomes.contains(&simples(tr(x.0)))).map(|(n, u)| Achado { que: Que::Ajuste, nome: tr(n).into(), caminho: u.into(), chave: None }));
         if self.cfg.op(Op::Arquivos) == 1 {
             let arqs = self.apps.arquivos.lock().unwrap();
             r.extend(busca::arquivos(&arqs, &q, 21).into_iter().map(|a| Achado { que: Que::Arquivo, nome: a.nome.clone(), caminho: a.caminho.clone(), chave: Some(a.caminho.clone()) }));
@@ -366,7 +368,7 @@ impl App {
             (0..l.v.len()).filter(|i| (l.lugar[*i].y - y).abs() < 1.0).min_by(|a, b| (l.lugar[*a].x - r.x).abs().total_cmp(&(l.lugar[*b].x - r.x).abs())).unwrap_or(s)
         };
         let novo = match k {
-            VK_RETURN => { let a = self.ao_abrir(&l.v[s]); return self.executar(a); }
+            VK_RETURN => { let a = self.como_admin(&l.v[s]).unwrap_or_else(|| self.ao_abrir(&l.v[s])); return self.executar(a); }
             VK_RIGHT => s + 1,
             VK_LEFT => s.saturating_sub(1),
             VK_DOWN => vizinha(true),
@@ -380,6 +382,11 @@ impl App {
         self.pedir_quadro();
     }
     pub fn ao_abrir(&self, a: &Achado) -> Acao { if a.que == Que::Pedido { comandos::entender(&a.caminho).map_or(Acao::FecharLauncher, |x| Acao::Pedir(x.1)) } else if a.que == Que::Conta { Acao::Copiar(self.lanc.busca.trim().into(), a.caminho.clone()) } else if a.que == Que::Fechar { Acao::FecharJanelas(a.caminho.clone()) } else if a.que == Que::Arquivo && busca::executa(&a.caminho) { Acao::Mostrar(a.caminho.clone()) } else { Acao::Abrir(a.caminho.clone()) } }
+    /// Com Ctrl + Shift o aplicativo abre como administrador; o Windows ainda pergunta.
+    pub fn como_admin(&self, a: &Achado) -> Option<Acao> {
+        let aperta = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
+        (a.que == Que::App && aperta(VK_CONTROL) && aperta(VK_SHIFT)).then(|| Acao::Admin(a.caminho.clone()))
+    }
     pub fn mostrar_atalhos(&mut self) {
         self.abrir_painel(Tipo::Cartao(cartoes::Cartao::Atalhos), self.meio_barra());
     }
@@ -598,7 +605,7 @@ impl App {
             *y += 8.0;
             t.deslocar(self.lanc.base);
         }
-        let linhas = match s { 0 => 9, 2 => 5, 5 => 5, 6 => if loja::empacotado() { 5 } else { 7 }, 9 => 5, 7 => 10, _ => 5 };
+        let linhas = match s { 0 => if self.cfg.op(Op::Barra) == 2 { 9 } else { 10 }, 2 => 5, 5 => 5, 6 => if loja::empacotado() { 5 } else { 7 }, 9 => 7, 7 => 10, _ => 5 };
         self.cfg_cartao(t, x, y, linhas);
         let y = &mut y;
         let nota = match s {
@@ -612,6 +619,9 @@ impl App {
                 self.cfg_mostra(t, y, x, "Música", "Cápsula com o que está tocando", Op::MostraMusica);
                 self.cfg_mostra(t, y, x, "Estado do PC", "Rede, volume e bateria", Op::MostraEstado);
                 self.cfg_mostra(t, y, x, "Relógio", "", Op::MostraRelogio);
+                if self.cfg.op(Op::Barra) != 2 {
+                    self.cfg_mostra(t, y, x, "Barra firme", "Fundo mais fechado quando uma janela encosta nela", Op::BarraCheia);
+                }
                 if self.cfg.op(Op::Barra) == 2 { "Para voltar aqui com a barra oculta, use Ctrl + Alt + Espaço." } else { "" }
             }
 
@@ -646,14 +656,16 @@ impl App {
 
                 self.cfg_mostra(t, y, x, "Abrir a música com o mouse", "Basta passar por cima dela na barra", Op::MusicaMouse);
                 self.cfg_op(t, y, x, "Fundo dos painéis", "Também vale para o launcher", Op::FundoPainel, &["Vidro", "Papel", "Música"]);
-                self.cfg_op(t, y, x, "Acabamento", "Luz por cima do fundo", Op::Acabamento, &["Liso", if ingles() { "Shine" } else { "Brilho" }, "Aurora", "Brasa"]);
+                self.cfg_op(t, y, x, "Acabamento", "Luz por cima do fundo", Op::Acabamento, &["Liso", if ingles() { "Shine" } else { "Brilho" }, "Aurora", "Brasa", "Líquido"]);
                 self.cfg_op(t, y, x, "Contorno", "Linha em volta", Op::Contorno, &["Nenhum", "Fino", "Destaque"]);
                 self.cfg_op(t, y, x, "Cantos", "", Op::Cantos, &["Redondos", "Discretos", "Retos"]);
-                "Vale para os painéis, o launcher e o Alt + Tab."
+                if self.cfg.op(Op::Acabamento) == 4 { "Vale para os painéis, o launcher e o Alt + Tab. O líquido vale também para a barra e a ilha." } else { "Vale para os painéis, o launcher e o Alt + Tab." }
             }
             9 => {
                 self.cfg_op(t, y, x, "Notificações", "E o calendário do relógio", Op::Avisos, &[if self.cfg.ilha { "Na ilha" } else { "No cartão" }, "Só no painel", "Windows"]);
                 self.cfg_mostra(t, y, x, "Ícones das notificações", "De quem são e quantas, na barra", Op::Pilha);
+                self.cfg_op(t, y, x, "Selos nos ícones", "Quantas notificações cada programa tem", Op::Selos, &["Nenhum", "Número", "Ponto"]);
+                self.cfg_mostra(t, y, x, "Aviso do Caps Lock", "E do Num Lock, ao ligar e desligar", Op::TravaAviso);
                 self.cfg_mostra(t, y, x, "Códigos de verificação", "Lê as notificações para achar o código", Op::Codigos);
                 self.cfg_mostra(t, y, x, "Prévias das janelas", "Ao clicar em um app com várias", Op::Previas);
                 self.cfg_mostra(t, y, x, "Histórico do que copiou", "40 textos, só na memória. Win + Alt + V", Op::Copias);
@@ -698,19 +710,22 @@ impl App {
         t.texto("Cada opção mostra como ela se move. Clique em uma para usar.", R::new(x + 16.0, *y + 4.0, 560.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
-    /// Os lugares da ilha, cada um em uma tela em miniatura, e o jeito dela.
+    /// Os lados da ilha, cada um em uma tela em miniatura, e o jeito dela.
     fn secao_ilha(&mut self, t: &Tela, x: f32, y0: f32, w: f32) {
         let atual = self.cfg.op(Op::IlhaLugar);
-        let l = (w - 32.0) / 5.0;
-        for (i, nome) in ["Topo", "Topo esquerdo", "Topo direito", "Lado esquerdo", "Lado direito"].into_iter().enumerate() {
+        let l = (w - 24.0) / 4.0;
+        for (i, (nome, lugar)) in [("Em cima", 0), ("Embaixo", 5), ("Lado esquerdo", 3), ("Lado direito", 4)].into_iter().enumerate() {
             let r = R::new(x + (l + 8.0) * i as f32, y0, l, 100.0);
             self.cascata(t, i);
-            let sel = i as u8 == atual;
-            self.botao(3, r, 16.0, if sel { com_alfa(REALCE, 0.20) } else { CARTAO }, LEVE, Acao::Opcao(Op::IlhaLugar, i as u8));
+            let sel = lugar == atual;
+            self.botao(3, r, 16.0, if sel { com_alfa(REALCE, 0.20) } else { CARTAO }, LEVE, Acao::Opcao(Op::IlhaLugar, lugar));
             t.texto(nome, R::new(r.x, r.y + 70.0, r.w, 22.0), Fonte::Forte, 12.0, Lado::Centro, BRANCO);
             let q = R::new(r.x + r.w / 2.0 - 45.0, r.y + 14.0, 90.0, 52.0);
             t.caixa(q, 8.0, cor(0xFFFFFF, 0.13));
-            let p = match i { 0 => R::new(q.x + 30.0, q.y + 5.0, 30.0, 8.0), 1 => R::new(q.x + 6.0, q.y + 5.0, 30.0, 8.0), 2 => R::new(q.x + 54.0, q.y + 5.0, 30.0, 8.0), 3 => R::new(q.x + 5.0, q.y + 14.0, 8.0, 24.0), _ => R::new(q.x + 77.0, q.y + 14.0, 8.0, 24.0) };
+            // Na miniatura ela está no ponto da borda em que você a deixou.
+            let p = self.cfg.ponto_ilha[Config::lado_ilha(lugar)];
+            let (px, py) = (q.x + 5.0 + p * (q.w - 40.0), q.y + 5.0 + p * (q.h - 34.0));
+            let p = match lugar { 0 => R::new(px, q.y + 5.0, 30.0, 8.0), 5 => R::new(px, q.y + q.h - 13.0, 30.0, 8.0), 3 => R::new(q.x + 5.0, py, 8.0, 24.0), _ => R::new(q.x + q.w - 13.0, py, 8.0, 24.0) };
             t.caixa(p, 4.0, if sel { REALCE } else { BRANCO });
         }
         let mut y = y0 + 112.0;
@@ -726,7 +741,7 @@ impl App {
         t.deslocar(self.lanc.base);
         self.cfg_fundo(t, x, *y, 1);
         self.cfg_previas(t, y, x, "Em repouso", Op::IlhaRepouso, &["Fio", "Cápsula", "Escondida"]);
-        t.texto(if ilha { "Cada mudança mostra a ilha por um instante no lugar dela." } else { "O cartão de mídia abre na música da barra, com avisos, tarefas e agenda." }, R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
+        t.texto(if ilha { "Arraste a ilha para deslizar pela borda. Clique de novo no lado escolhido para voltar ao meio." } else { "O cartão de mídia abre na música da barra, com avisos, tarefas e agenda." }, R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
     /// Os formatos da barra, cada um com um desenho em miniatura, e os ajustes de tamanho.
@@ -800,7 +815,7 @@ impl App {
         let auto = self.auto.ligado;
         self.cfg_chave(t, &mut y, x, "Janelas automáticas", "Arruma sozinho ao abrir e fechar", auto, Acao::Auto);
         self.cfg_op(t, &mut y, x, "Disposição das janelas", "Repetir Ctrl + Alt + T também troca", Op::Disposicao, &["Pilha", "Colunas", "Grade", "Em cima"]);
-        if atual > 0 { t.texto("Alt + Tab avança, com Shift volta, as setas andam e Esc cancela.", R::new(x + 16.0, y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE); }
+        if atual > 0 { t.texto("Com o Alt apertado: escreva para filtrar, 1 a 9 vai direto, Delete fecha a janela e Esc cancela.", R::new(x + 16.0, y + 4.0, 660.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE); }
     }
 
     /// Galeria de temas, com uma barrinha de exemplo em cada um, e os ajustes de aparência.
@@ -955,7 +970,7 @@ impl App {
         t.deslocar(base);
         let y = c.y + c.h - 50.0;
         t.caixa(R::new(c.x + 20.0, y, c.w - 40.0, 1.0), 0.0, LINHA);
-        let (n, cabem) = (self.cfg.widgets.len(), self.wd.cabem);
+        let (n, cabem) = (self.pilhas().len(), self.wd.cabem);
         let s = if self.cfg.op(Op::Barra) >= 2 { tr("A barra do Prisma está oculta; os widgets ficam nela.").to_string() }
             else if !self.mostra_widgets() { tr("Escondidos no formato compacto. Escolha ao lado como mostrar.").into() }
             else if n == 0 { tr("Clique em um widget para pôr na barra.").into() }
@@ -1093,6 +1108,7 @@ impl App {
         crate::teclado::BARRA_NATIVA.store(self.cfg.op(Op::Barra) == 3, std::sync::atomic::Ordering::Relaxed);
         self.aceitar_soltos();
         crate::teclado::OLHADA.store(self.cfg.op(Op::Olhada) == 1, std::sync::atomic::Ordering::Relaxed);
+        crate::teclado::TRAVAS.store(self.cfg.op(Op::TravaAviso) == 1, std::sync::atomic::Ordering::Relaxed);
         avisos::MODO.store(self.cfg.op(Op::Avisos), Ordering::Relaxed);
         self.ligar_teclado();
         if self.cfg.op(Op::Letras) == 0 && !self.letra.is_empty() { self.ver_letra = false; self.buscar_letra(); }

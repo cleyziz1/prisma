@@ -13,7 +13,8 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 /// Marca as teclas enviadas pelo próprio Prisma, para o gancho ignorá-las.
 pub const MARCA: usize = 0x5052_534D;
 /// Mensagens para a barra: wParam 0 confirma, 1 avança, 2 volta, 3 cancela, 4 abre ou fecha o
-/// launcher, 5 o menu Iniciar nativo apareceu, 6 abre o painel do relógio, 7 a pesquisa, 8 a olhada em um arquivo; de 20 em diante, os atalhos com Win+Alt.
+/// launcher, 5 o menu Iniciar nativo apareceu, 6 abre o painel do relógio, 7 a pesquisa, 8 a olhada em um arquivo,
+/// 9 uma tecla no Alt+Tab e 10 uma trava que mudou (o lParam diz qual); de 20 em diante, os atalhos com Win+Alt.
 pub const WM_TECLA: u32 = WM_APP + 4;
 const NEUTRA: VIRTUAL_KEY = VIRTUAL_KEY(0xE8); // código sem função, evita abrir menus
 
@@ -22,6 +23,8 @@ static WIN: AtomicBool = AtomicBool::new(false);
 static ATALHOS: AtomicBool = AtomicBool::new(false);
 static PESQUISA: AtomicBool = AtomicBool::new(false);
 pub static OLHADA: AtomicBool = AtomicBool::new(false);
+/// Avisar quando o Caps Lock ou o Num Lock mudam.
+pub static TRAVAS: AtomicBool = AtomicBool::new(false);
 static ESPACO: AtomicBool = AtomicBool::new(false);
 /// Só quando foi a última tecla, para o espaço no meio de um nome digitado não contar.
 static ULTIMA: AtomicU64 = AtomicU64::new(0);
@@ -79,7 +82,10 @@ unsafe extern "system" fn frente_mudou(_: HWINEVENTHOOK, _: u32, h: HWND, _: i32
     });
 }
 
-fn avisar(o_que: usize) { unsafe { let _ = PostMessageW(Some(HWND(BARRA.load(Relaxed) as *mut _)), WM_TECLA, WPARAM(o_que), LPARAM(0)); } }
+fn avisar(o_que: usize) { avisar_com(o_que, 0); }
+fn avisar_com(o_que: usize, vk: u16) { unsafe { let _ = PostMessageW(Some(HWND(BARRA.load(Relaxed) as *mut _)), WM_TECLA, WPARAM(o_que), LPARAM(vk as isize)); } }
+/// As que o Alt+Tab usa: letras e espaço filtram, números escolhem, Backspace apaga e Delete fecha.
+fn do_filtro(vk: VIRTUAL_KEY) -> bool { matches!(vk.0, 0x08 | 0x20 | 0x2E | 0x31..=0x39 | 0x41..=0x5A | 0x61..=0x69) }
 fn apertada(k: VIRTUAL_KEY) -> bool { unsafe { GetAsyncKeyState(k.0 as i32) < 0 } }
 
 /// Win+Alt com letras; Win+Ctrl+Alt com números e setas. Só combinações sem dono no Windows: com Win+Alt,
@@ -99,9 +105,12 @@ fn tratar(k: &KBDLLHOOKSTRUCT, desce: bool) -> bool {
     let vk = VIRTUAL_KEY(k.vkCode as u16);
     let e_alt = matches!(vk, VK_MENU | VK_LMENU | VK_RMENU);
     if OLHADA.load(Relaxed) { olhada(vk, desce); }
+    // Só ao soltar: aí a trava já mudou.
+    if !desce && matches!(vk, VK_CAPITAL | VK_NUMLOCK) && TRAVAS.load(Relaxed) { avisar_com(10, vk.0); }
     if TROCANDO.load(Relaxed) {
         if e_alt && !desce { TROCANDO.store(false, Relaxed); avisar(0); return false; }
         if !e_alt && !apertada(VK_MENU) { TROCANDO.store(false, Relaxed); avisar(3); return false; } // a soltura do Alt se perdeu
+        if do_filtro(vk) { if desce { avisar_com(9, vk.0); } return true; }
         let passo = match vk { VK_TAB if apertada(VK_SHIFT) => 2, VK_TAB | VK_RIGHT | VK_DOWN => 1, VK_LEFT | VK_UP => 2, VK_ESCAPE => 3, _ => return false };
         if desce { avisar(passo); }
         if passo == 3 { TROCANDO.store(false, Relaxed); }
@@ -195,7 +204,7 @@ pub fn iniciar(barra: HWND) {
             if m.message != WM_APP { continue; }
             if WIN.load(Relaxed) && f.is_none() { f = Some(SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(frente_mudou), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS)); }
             if !WIN.load(Relaxed) && let Some(h) = f.take() { let _ = UnhookWinEvent(h); }
-            let quer = ALTTAB.load(Relaxed) || WIN.load(Relaxed) || ATALHOS.load(Relaxed) || PESQUISA.load(Relaxed) || ESPACOS.load(Relaxed) || OLHADA.load(Relaxed) || crate::avisos::MODO.load(Relaxed) < 2;
+            let quer = ALTTAB.load(Relaxed) || WIN.load(Relaxed) || ATALHOS.load(Relaxed) || PESQUISA.load(Relaxed) || ESPACOS.load(Relaxed) || OLHADA.load(Relaxed) || TRAVAS.load(Relaxed) || crate::avisos::MODO.load(Relaxed) < 2;
             if quer && g.is_none() { g = SetWindowsHookExW(WH_KEYBOARD_LL, Some(gancho), None, 0).ok(); }
             if !quer && let Some(h) = g.take() { let _ = UnhookWindowsHookEx(h); }
         }

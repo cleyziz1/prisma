@@ -397,11 +397,8 @@ impl App {
         if e.pecas.len() > cabem { t.texto(&f!("e mais {}", "and {} more", e.pecas.len() - cabem), R::new(r.x + 4.0, r.y + 42.0 + 38.0 * cabem as f32 - 4.0, 200.0, 16.0), Fonte::Normal, 11.0, Lado::Esq, SUAVE); }
         let campo = R::new(r.x, r.y + r.h - 84.0, r.w, 36.0);
         t.caixa(campo, 12.0, if ren { com_alfa(REALCE, 0.18) } else { cor(0xFFFFFF, 0.09) });
-        let q = self.lanc.busca.clone();
         let a = R::new(campo.x + 14.0, campo.y, campo.w - 28.0, campo.h);
-        t.texto(if q.is_empty() { if ren { "Novo nome e Enter" } else { "Adicionar: nome do aplicativo ou endereço do site, e Enter" } } else { &q }, a, Fonte::Normal, 13.0, Lado::Esq, if q.is_empty() { SUAVE } else { BRANCO });
-        let lq = if q.is_empty() { -3.0 } else { t.medir(&q, Fonte::Normal, 13.0, a.w).0 };
-        t.caixa(R::new(a.x + lq + 1.0, a.y + 10.0, 1.5, 16.0), 0.0, REALCE);
+        self.caixa_busca(t, a, 13.0, if ren { "Novo nome e Enter" } else { "Adicionar: nome do aplicativo ou endereço do site, e Enter" });
         let yb = r.y + r.h - 36.0;
         botao(self, r.x, yb, 168.0, "Trocar pelo que está aberto", false, Acao::Faz("esp_refaz", 0));
         botao(self, r.x + 176.0, yb, 176.0, if e.sozinho { "Minimiza o resto: sim" } else { "Minimiza o resto: não" }, false, Acao::Faz("esp_so", 0));

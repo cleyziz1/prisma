@@ -241,7 +241,7 @@ pub struct Extra { pub cad: usize, pub pag: usize, pub nomeando: bool, pub apaga
 pub struct Widgets {
     pub pergunta: Option<Pergunta>, pub adiar: String, pub x: Extra,
     pub p: Pessoal, pub f: Fontes, pub l: Leitura, pub t: Tempos, pub sorte: HashMap<&'static str, String>, pub copiado: String, pub copia_n: u32,
-    pub campo: String, pub editando: bool, pub erro: bool, pub mes: i32, pub noticia: usize, resumo: String, pub cabem: usize, giro: HashMap<&'static str, usize>, pub recado: (&'static str, String), pub grupo: usize,
+    pub campo: String, pub caixa: campo::Campo, pub editando: bool, pub erro: bool, pub mes: i32, pub noticia: usize, resumo: String, pub cabem: usize, giro: HashMap<&'static str, usize>, pub recado: (&'static str, String), pub grupo: usize,
 }
 impl Widgets {
     pub fn resumo_limpo(&mut self) { self.resumo.clear(); }
@@ -250,7 +250,7 @@ impl Widgets {
         let mut t = Tempos::default();
         t.timer.preparar(Duration::from_secs(60 * p.n("timer", 10) as u64));
         t.pomo.preparar(Duration::from_secs(60 * p.n("foco", 25) as u64));
-        Widgets { pergunta: None, adiar: String::new(), x: Extra::default(), p, f, l: Default::default(), t, sorte: Default::default(), copiado: String::new(), copia_n: 0, campo: String::new(), editando: false, erro: false, mes: 0, noticia: 0, resumo: String::new(), cabem: 0, giro: Default::default(), recado: ("", String::new()), grupo: 0 }
+        Widgets { pergunta: None, adiar: String::new(), x: Extra::default(), p, f, l: Default::default(), t, sorte: Default::default(), copiado: String::new(), copia_n: 0, campo: String::new(), caixa: Default::default(), editando: false, erro: false, mes: 0, noticia: 0, resumo: String::new(), cabem: 0, giro: Default::default(), recado: ("", String::new()), grupo: 0 }
     }
 }
 

@@ -7,7 +7,8 @@ A taskbar, launcher and panels for Windows 11, written in Rust.
 > Prisma speaks English and Brazilian Portuguese. It follows Windows; to choose, go to Personalize, General, Language, or use the switch on the installer's first screen.
 
 - Capsule taskbar with music, PC status and clock; it can hide itself
-- Four bar formats, five sizes, and your choice of icon spacing and corners; icons swell in a wave under the mouse, as on macOS
+- Four bar formats, five sizes, and your choice of icon spacing and corners; icons swell in a wave under the mouse and reflect at the base, as on macOS
+- Each icon can be dragged to a new spot on its own, and the order is remembered
 - The bar comes and goes with animation: closing to the center and opening from it, sliding, cascading or fading
 - Groups: several apps in a single icon (right-click an app, Add to a group)
 - A Mac-style menu bar at the top with the menus of the program in use; programs without a classic menu get Edit, View and Window
@@ -18,7 +19,7 @@ A taskbar, launcher and panels for Windows 11, written in Rust.
 - Without the island, the media card holds everything: music, timer, copied text, tasks, notifications, calendar and alerts
 - The customization center is an ordinary window: you can move and minimize it, and it only closes when you want
 - Call panel: time, sound levels, microphone, sound, open and hang up, and which devices to speak and listen through
-- Live previews when you click an app with several windows, and stacked icons showing who sent notifications
+- Live window previews when you hover over an open app, and stacked icons showing who sent notifications
 - Tools: window snapping wheel (Win+Alt+J), copy text from the screen (Win+Alt+O), color picker (Win+Alt+P) and copy history (Win+Alt+V, off by default)
 - 141 widgets (clocks, weather, tasks, timer, system, markets, news...), 18 of them drawn right on the bar, and a hub that brings the main ones together
 - Widget stacks: several in the same spot, rotating on their own or with the mouse wheel
@@ -100,7 +101,7 @@ With Prisma open, `prisma.exe` accepts these, among others:
 
 ## Personal files
 
-`prisma.cfg` (settings), `prisma-dados.txt` (bar groups, tasks, reminders, notebooks, city and, with a screen time widget on the bar, today's minutes in each program), `prisma-notas` (your notes, as .txt) and `prisma-espacos.txt`, `prisma-sessao.txt` and `prisma-ontem.txt` (programs in your spaces and sessions) sit next to the executable (in the Store package, in the app's data folder) and are not part of the repository.
+`prisma.cfg` (settings), `prisma-dados.txt` (bar groups and icon order, tasks, reminders, notebooks, city and, with a screen time widget on the bar, today's minutes in each program), `prisma-notas` (your notes, as .txt) and `prisma-espacos.txt`, `prisma-sessao.txt` and `prisma-ontem.txt` (programs in your spaces and sessions) sit next to the executable (in the Store package, in the app's data folder) and are not part of the repository.
 
 ## Notifications
 

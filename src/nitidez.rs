@@ -5,19 +5,26 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use windows::Win32::Graphics::Direct2D::ID2D1Bitmap;
 
+/// Um tamanho pronto: o lado, o desenho e, se já foi pedido, o reflexo dele.
+type Pronto = (u32, ID2D1Bitmap, Option<ID2D1Bitmap>);
 #[derive(Clone)]
-pub struct Icone(Rc<(Imagem, RefCell<Vec<(u32, ID2D1Bitmap)>>)>);
+pub struct Icone(Rc<(Imagem, RefCell<Vec<Pronto>>)>);
 
 impl Icone {
     pub fn novo(i: Imagem) -> Icone { Icone(Rc::new((i, Default::default()))) }
-    fn em(&self, t: &Tela, n: u32) -> Option<ID2D1Bitmap> {
+    fn em(&self, t: &Tela, n: u32) -> Option<ID2D1Bitmap> { self.par(t, n, false).map(|p| p.1) }
+    fn par(&self, t: &Tela, n: u32, reflexo: bool) -> Option<Pronto> {
         let mut v = self.0.1.borrow_mut();
-        if let Some(x) = v.iter().find(|x| x.0 == n) { return Some(x.1.clone()); }
-        let b = t.bitmap(&reduzir(&self.0.0, n as usize))?;
+        if let Some(i) = v.iter().position(|x| x.0 == n) {
+            if !reflexo || v[i].2.is_some() { return Some(v[i].clone()); }
+            v.remove(i);
+        }
+        let i = reduzir(&self.0.0, n as usize);
+        let p = (n, t.bitmap(&i)?, if reflexo { t.bitmap(&refletir(&i)) } else { None });
         // Os tamanhos fixos são poucos; a onda da barra passa por todos entre o menor e o maior.
         if v.len() >= 48 { v.remove(0); }
-        v.push((n, b.clone()));
-        Some(b)
+        v.push(p.clone());
+        Some(p)
     }
 }
 
@@ -32,6 +39,28 @@ impl Tela {
     pub fn icone_vivo(&self, i: &Icone, r: R) {
         if let Some(b) = i.em(self, (r.w * self.escala_atual()).ceil().max(1.0) as u32) { self.imagem(&b, r); }
     }
+    /// O reflexo do ícone que está em `r`, espelhado na linha `chao`.
+    pub fn icone_reflexo(&self, i: &Icone, r: R, chao: f32, forca: f32, vivo: bool) {
+        let e = self.escala_atual();
+        let n = if vivo { (r.w * e).ceil() } else { (r.w * e).round() }.max(1.0);
+        let Some((_, _, Some(b))) = i.par(self, n as u32, true) else { return };
+        let alto = (n * crate::reflexo::ALCANCE).ceil() / n * r.w;
+        let y = 2.0 * chao - r.y - r.h;
+        // Parado, cai nos mesmos pixels do ícone.
+        let q = if vivo { R::new(r.x, y, r.w, alto) } else { R::new(((r.x + r.w / 2.0) * e - n / 2.0).round() / e, (y * e).round() / e, n / e, (n * crate::reflexo::ALCANCE).ceil() / e) };
+        self.imagem_fraca(&b, q, forca);
+    }
+}
+
+/// O pedaço de baixo da imagem de cabeça para baixo, sumindo para longe dela.
+fn refletir(i: &Imagem) -> Imagem {
+    let (w, h) = (i.w as usize, i.h as usize);
+    let n = ((h as f32 * crate::reflexo::ALCANCE).ceil() as usize).clamp(1, h);
+    let px = (0..n).flat_map(|y| {
+        let f = (1.0 - (y as f32 + 0.5) / n as f32).powf(1.3);
+        i.px[(h - 1 - y) * w * 4..][..w * 4].iter().map(move |v| (*v as f32 * f).round() as u8)
+    }).collect();
+    Imagem { w: i.w, h: n as u32, px }
 }
 
 /// Tira a margem vazia, que muda de programa para programa, e devolve um quadrado. Ícone que enche o
@@ -112,6 +141,15 @@ mod testes {
         // Quadrado cheio ganha uma folga; vazio não quebra.
         assert_eq!(aparar(desenho(50, |_, _| true)).w, 54);
         assert_eq!(aparar(desenho(8, |_, _| false)).w, 8);
+    }
+    #[test]
+    fn reflexo_some_para_baixo() {
+        // A metade de baixo é cheia; a de cima, vazia.
+        let r = refletir(&desenho(20, |_, y| y >= 10));
+        assert_eq!((r.w, r.h), (20, 10));
+        let a: Vec<u8> = (0..10).map(|y| r.px[y * 80 + 3]).collect();
+        assert!(a[0] > 220 && a[9] < 20 && a.windows(2).all(|p| p[0] > p[1]), "{a:?}");
+        assert!(r.px.chunks(4).all(|p| p[..3].iter().all(|c| *c <= p[3])));
     }
     #[test]
     fn reducao() {

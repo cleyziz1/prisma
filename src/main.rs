@@ -13,6 +13,7 @@ mod baixando;
 mod bandeja;
 mod busca;
 mod calc;
+mod campo;
 mod amostras;
 mod cartao_midia;
 mod cartoes;
@@ -36,6 +37,7 @@ mod espera;
 mod espacos;
 mod ferramentas;
 mod icones;
+mod fila;
 mod fontes;
 mod ilha;
 mod inicio;
@@ -59,6 +61,7 @@ mod pessoal;
 mod ponteiro;
 mod prateleira;
 mod previas;
+mod reflexo;
 mod sistema;
 mod som;
 mod teclado;
@@ -104,6 +107,8 @@ const ALTURA: f32 = 48.0; // faixa reservada no rodapé
 const PILULA: f32 = 38.0;
 const FOLGA: f32 = 26.0; // espaço transparente além da barra, para os ícones que crescem
 const VAO: f32 = 6.0;
+/// Quanto o maior ícone cresce em cada escolha da onda.
+const FORCAS: [f32; 4] = [0.0, 0.4, 0.75, 1.1];
 const CARTAO: Cor = cor(0xFFFFFF, 0.08);
 const BRANCO: Cor = cor(0xFFFFFF, 1.0);
 const SUAVE: Cor = cor(0xC4C4CC, 1.0);
@@ -118,6 +123,7 @@ const T_RITMO: usize = 2;
 const T_LEITURA: usize = 3;
 const T_BORDA: usize = 43; // o mouse na divisa entre dois monitores
 const T_SOBE: usize = 41; // o mouse parou na música da barra
+const T_PREVIA: usize = 44; // o mouse parou em um programa aberto
 const T_CENA: usize = 40; // quadros dos pets na central
 const WM_MIDIA: u32 = WM_APP + 1;
 const WM_COMANDO: u32 = WM_APP + 2;
@@ -147,8 +153,9 @@ enum Acao {
 #[derive(Clone, Copy, PartialEq, Default)]
 enum Onde { #[default] Barra, Topo, Centro }
 
-/// Parte da barra ou widget sendo arrastado: onde o mouse pegou e se já saiu do lugar.
-struct Arraste { parte: usize, widget: Option<&'static str>, x0: f32, pega: f32, ativo: bool }
+/// Parte da barra, widget ou ícone sendo arrastado: onde o mouse pegou e se já saiu do lugar.
+/// `icone` é o programa, e `casa`, onde ele está na fila.
+struct Arraste { parte: usize, widget: Option<&'static str>, icone: Option<String>, casa: f32, x0: f32, pega: f32, ativo: bool }
 
 #[derive(Clone, PartialEq)]
 enum Tipo { Musica, Rapido, Chamada, Menu(Vec<Item>), Cartao(cartoes::Cartao), Versao, Previas(String), Bandeja }
@@ -213,7 +220,9 @@ struct App {
     esp: espacos::Espacos, nt: notas::Notas, auto: mosaico::Auto,
     letra: String, ver_letra: bool, papel_img: Option<ID2D1Bitmap>, capa_fundo: Option<(usize, ID2D1Bitmap)>,
     vol_app: (String, String, f32), vol_tx: std::sync::mpsc::Sender<(String, String, f32)>,
-    previas: Vec<previas::Previa>, arr: Option<Arraste>, partes: Vec<(usize, f32, f32)>, mudou_ordem: Instant, usado_em: Option<Instant>,
+    previas: Vec<previas::Previa>, arr: Option<Arraste>,
+    /// Ordem dos ícones escolhida por você, onde a fila deles começa, a largura de cada casa e a última troca.
+    ordem_icones: Vec<String>, fila: (f32, f32), mudou_fila: Instant, partes: Vec<(usize, f32, f32)>, mudou_ordem: Instant, usado_em: Option<Instant>,
     nova: Option<(atualizar::Nova, bool)>, procurou: Option<Instant>, // versão nova e se já perguntou
     atras: bool, onda_x: f32, pets_img: HashMap<(usize, usize, usize), ID2D1Bitmap>,
     espera: Option<espera::Espera>, falta_icone: HashMap<String, Falta>, foco: HWND, visivel: bool, filtro: Option<String>, inicio: Instant, resumo: String, tinha_rede: bool,
@@ -364,7 +373,7 @@ impl App {
             dx += larguras[p] + VAO;
         }
         // Onda: os botões perto do mouse crescem, e o que está dos lados abre espaço.
-        let forca = [0.0, 0.4, 0.75, 1.1][self.cfg.op(Op::Onda) as usize & 3];
+        let forca = FORCAS[self.cfg.op(Op::Onda) as usize & 3];
         let segura = self.arr.as_ref().is_some_and(|a| a.ativo);
         let dentro = self.mouse.filter(|m| m.0 == 0 && !segura && !self.recolhida && forca > 0.0 && antes_apps.is_some_and(|p| (p.1..=p.1 + p.2).contains(&m.1)));
         if let Some(m) = dentro { self.onda_x = m.1; }
@@ -373,6 +382,7 @@ impl App {
         let k0 = lugar.iter().position(|l| l.0 == 0).unwrap_or(0);
         let px0 = ((lugar[k0].1 + 4.0) * eb).round() / eb;
         let casas: Vec<f32> = (0..botoes + vista.len()).map(|i| px0 + passo * i as f32 + if i >= botoes { risco } else { 0.0 }).collect();
+        self.fila = (px0 + passo * botoes as f32 + risco, passo);
         let fim = lugar.iter().map(|l| l.1 + l.2).fold(0.0, f32::max);
         let onda = onda::onda(&casas, passo, l_icone, forca, self.onda_x, ((lugar[0].1 - 4.0).max(0.0), (self.sw as f32 / eb - 4.0 - fim).max(0.0)));
         let cresceu = onda.total();
@@ -380,7 +390,7 @@ impl App {
         let (inicio, w_apps, dx) = (inicio + onda.desvio, w_apps + cresceu, dx + cresceu);
         self.partes = lugar.clone();
         // A que está sendo arrastada segue o mouse e fica por cima.
-        if let Some(a) = self.arr.as_ref().filter(|a| a.ativo && a.widget.is_none()) && let Some(i) = lugar.iter().position(|l| l.0 == a.parte) {
+        if let Some(a) = self.arr.as_ref().filter(|a| a.ativo && a.widget.is_none() && a.icone.is_none()) && let Some(i) = lugar.iter().position(|l| l.0 == a.parte) {
             let mut l = lugar.remove(i);
             if let Some((0, mx, _)) = self.mouse { l.1 = (mx - a.pega).clamp(4.0, (self.sw as f32 / eb - l.2 - 4.0).max(4.0)); }
             lugar.push(l);
@@ -431,48 +441,66 @@ impl App {
         // O recorte só limita os lados: os ícones da onda passam da borda da cápsula.
         t.recortar(R::new(x, -FOLGA, w_apps, ALTURA + 2.0 * FOLGA), 0.0);
         let (cima, viva) = (self.no_topo(), forca > 0.0);
+        let chao = R::new(x, y, w_apps, PILULA);
         let hover = if self.cfg.op(Op::Onda) > 0 { cor(0, 0.0) } else { hover };
         // Cada um cresce para dentro da tela, apoiado na linha dos outros.
         let cresce = |s: f32| (s - 1.0) * l_icone / 2.0 * if cima { 1.0 } else { -1.0 };
+        // Com reflexo os ícones ficam um pouco mais altos e aparecem espelhados no chão da cápsula.
+        let reflexo = self.com_reflexo();
+        let topo_r = topo;
+        let topo = if reflexo { topo - (reflexo::SOBE * eb).round() / eb } else { topo };
         let mut andou = onda.desvio;
         let mut bx = casas[0];
         for (i, (acao, g)) in [(Acao::Iniciar, ""), (Acao::Busca, "\u{E721}"), (Acao::Tarefas, "\u{E7C4}")].into_iter().take(botoes).enumerate() {
             let (s, sobra) = (onda.escala[i], onda.sobra[i]);
             bx = casas[i] + andou;
-            let r = R::new(bx + folga, topo, lado + sobra, lado);
+            let r = R::new(bx + folga, topo_r, lado + sobra, lado);
             let e = self.botao(0, r, 10.0, cor(0, 0.0), hover, acao);
             let s = if viva { s * e } else { s };
             let (mx, my, px) = (r.x + r.w / 2.0, topo + lado / 2.0 + cresce(s), |v: f32| if viva { v } else { (v * eb).round() / eb });
             if g.is_empty() {
                 let (l, m) = (px(7.0 * s), px(8.0 * s));
-                for (dx, dy) in [(-m, -m), (m - l, -m), (-m, m - l), (m - l, m - l)] { t.caixa(R::new(mx + dx, my + dy, l, l), 1.5 * s, REALCE); }
-            } else { t.icone(g, R::new(mx - 30.0, my - 30.0, 60.0, 60.0), 15.0 * s, BRANCO); }
+                let q = [(-m, -m), (m - l, -m), (-m, m - l), (m - l, m - l)].map(|(dx, dy)| R::new(mx + dx, my + dy, l, l));
+                if reflexo { t.recortar(chao, 0.0); Self::reflexo_caixas(&t, &q[2..], 1.5 * s, my + m + 0.5, 2.0 * m * reflexo::ALCANCE, REALCE); t.soltar(); }
+                for q in q { t.caixa(q, 1.5 * s, REALCE); }
+            } else {
+                let q = R::new(mx - 30.0, my - 30.0, 60.0, 60.0);
+                if reflexo { t.recortar(chao, 0.0); Self::reflexo_glifo(&t, g, q, 15.0 * s, my + 8.0 * s, 15.0 * s * reflexo::ALCANCE, BRANCO); t.soltar(); }
+                t.icone(g, q, 15.0 * s, BRANCO);
+            }
             andou += sobra;
             bx += passo + sobra;
         }
         t.caixa(R::new(bx + 5.0, cy - 8.0, 1.0, 16.0), 0.0, LINHA);
         let mut lugares = vec![];
-        for (k, i) in vista.iter().copied().enumerate() {
+        // Cada ícone anda sozinho: o que está na mão segue o mouse e os outros deslizam para o lugar novo.
+        let andou_ate: Vec<f32> = onda.sobra[botoes..].iter().map(|s| { let a = andou; andou += s; a }).collect();
+        for (k, i) in self.por_cima(&vista) {
             let (casa, s, sobra) = (casas[botoes + k], onda.escala[botoes + k], onda.sobra[botoes + k]);
+            let chave = self.grupos[i].chave.clone();
+            let (onde, leva) = self.casa_do(&chave, k);
+            let anda = (onde - k as f32) * passo;
             let js = self.janelas_de(i);
-            let r = R::new(casa + andou + folga, topo, lado + sobra, lado);
+            let r = R::new(casa + andou_ate[k] + anda + folga, topo_r, lado + sobra, lado);
             let meio = r.x + r.w / 2.0;
             let (px, py) = (((casa + folga + lado / 2.0) * eb) as i32, if cima { (ALTURA / 2.0 * eb) as i32 } else { self.sh - (ALTURA / 2.0 * eb) as i32 });
             lugares.extend(js.iter().map(|h| (h.0 as isize, px, py)));
             let e = self.botao(0, r, 10.0, cor(0, 0.0), hover, Acao::App(i));
             // O que passa da barra também é clicável.
             if s > 1.05 { let a = l_icone * s; self.alvos[0].push((R::new(r.x, if cima { topo } else { cy + l_icone / 2.0 - a }, r.w, a), Acao::App(i))); }
-            let s = if viva { s * e } else { s };
-            let chave = self.grupos[i].chave.clone();
+            // Na mão ele cresce e sai um pouco do chão.
+            let viva = viva || anda != 0.0 || leva > 0.0;
+            let s = if viva { s * e } else { s } * (1.0 + 0.14 * leva);
             let (n, ativo) = (js.len(), js.contains(&self.foco));
             let l = l_icone * s;
-            let c = R::new(meio - l / 2.0, topo + (lado - l) / 2.0 + cresce(s), l, l);
+            let pe = topo + (lado + l) / 2.0 + cresce(s);
+            let c = R::new(meio - l / 2.0, pe - l + 3.0 * leva * if cima { 1.0 } else { -1.0 }, l, l);
+            if reflexo { t.recortar(chao, 0.0); self.reflexo_do_grupo(&t, i, c, pe + 0.5 + if cima { 3.0 * leva } else { 0.0 }, 1.0 - 0.35 * leva, viva); t.soltar(); }
             self.icone_do_grupo(&t, i, c, viva);
             self.selo(&t, i, c);
             let w = self.suave(format!("i{chave}"), if n == 0 { 0.0 } else if ativo { 12.0 } else { 4.0 });
-            let marca = if cima { (topo + lado - 3.5).max(c.y + l + 1.0) } else { topo + lado - 3.5 };
+            let marca = if cima { (topo_r + lado - 3.5).max(c.y + l + 1.0) } else { topo_r + lado - 3.5 };
             if w > 0.5 { t.caixa(R::new(meio - w / 2.0, marca, w, 2.5), 1.25, if ativo { REALCE } else { SUAVE }); }
-            andou += sobra;
         }
         *animacao::ICONES.lock().unwrap() = lugares;
         t.soltar();
@@ -597,16 +625,37 @@ impl App {
 
     // ---------- Arrastar partes da barra ----------
 
-    fn pegar(&mut self, x: f32) {
+    /// `q` é a posição do mouse ao longo da barra, deitada ou em pé.
+    fn pegar(&mut self, q: f32) {
         self.arr = None;
-        if self.cfg.op(Op::Arrastar) == 0 || self.lateral() > 0 { return; }
+        if self.cfg.op(Op::Arrastar) == 0 { return; }
+        // Um ícone sai sozinho; o bloco inteiro vai pelos botões do começo dele.
+        if let Some((0, Acao::App(i))) = self.apertado && let Some(g) = self.grupos.get(i) {
+            let em_pe = self.lateral() > 0;
+            let meio = self.alvos[0].iter().find(|a| a.1 == Acao::App(i)).map_or(q, |(r, _)| if em_pe { r.y + r.h / 2.0 } else { r.x + r.w / 2.0 });
+            self.arr = Some(Arraste { parte: 0, widget: None, icone: Some(g.chave.clone()), casa: 0.0, x0: q, pega: q - meio, ativo: false });
+            return;
+        }
+        if self.lateral() > 0 { return; }
+        let x = q;
         let Some((parte, px, _)) = self.partes.iter().find(|p| x >= p.1 && x <= p.1 + p.2).copied() else { return };
         let widget = match &self.apertado { Some((0, Acao::Widget(id))) => Some(*id), _ => None };
-        self.arr = Some(Arraste { parte, widget, x0: x, pega: x - px, ativo: false });
+        self.arr = Some(Arraste { parte, widget, icone: None, casa: 0.0, x0: x, pega: x - px, ativo: false });
     }
     fn arrastar(&mut self, x: f32) {
         let Some(a) = &mut self.arr else { return };
-        if !a.ativo && (x - a.x0).abs() < 9.0 { return; }
+        if !a.ativo && (x - a.x0).abs() < if a.icone.is_some() { 6.0 } else { 9.0 } { return; }
+        if a.icone.is_some() {
+            if !a.ativo {
+                // Começa de onde o ícone está, sem salto, e a prévia dele sai do caminho.
+                a.pega += x - a.x0;
+                a.ativo = true;
+                self.apertado = None;
+                if matches!(self.painel, Some(Painel { tipo: Tipo::Previas(_), .. })) { self.por_mouse = None; self.fechar_painel(); }
+            }
+            self.arrastar_icone(x);
+            return self.pedir(0);
+        }
         a.ativo = true;
         let (parte, widget, pega) = (a.parte, a.widget, a.pega);
         if let Some(id) = widget {
@@ -638,7 +687,7 @@ impl App {
     /// Verdadeiro se foi um arraste, e não um clique.
     fn largar(&mut self) -> bool {
         let sim = self.arr.take().is_some_and(|a| a.ativo);
-        if sim { self.mudou_ordem = Instant::now(); self.cfg.salvar(); self.pedir(0); }
+        if sim { (self.mudou_ordem, self.mudou_fila) = (Instant::now(), Instant::now()); self.cfg.salvar(); self.pedir(0); }
         sim
     }
 
@@ -734,6 +783,8 @@ impl App {
             return self.fechar_painel();
         }
         let com_mouse = std::mem::take(&mut self.vem_do_mouse);
+        // De uma prévia para a do ícone vizinho a troca é direta, sem subir tudo de novo.
+        let troca = com_mouse && matches!((&tipo, &self.painel), (Tipo::Previas(_), Some(Painel { tipo: Tipo::Previas(_), fechando: None, .. })));
         self.por_mouse = com_mouse.then(Instant::now);
         if !matches!(tipo, Tipo::Menu(_)) { self.esconder_lancador(); }
         self.nt.guardar(true);
@@ -760,7 +811,7 @@ impl App {
             // Some com o painel atual antes de fotografar o fundo do novo.
             unsafe { let _ = ShowWindow(self.sup.hwnd, SW_HIDE); let _ = DwmFlush(); }
         }
-        let (x, y) = self.posicao_painel(onde, centro, w, h);
+        let (x, y) = self.posicao_painel(onde, centro, w, h, self.sobra_da_onda(&tipo));
         // O aviso de versão nova chega sozinho: não pode tirar o teclado do que você está usando.
         let quieto = tipo == Tipo::Versao || com_mouse;
         let vidro = vidro::capturar((x * self.esc) as i32, (y * self.esc) as i32, px(w), px(h)).and_then(|f| Vidro::novo(&self.tela, &f, self.esc, self.cfg.raio()));
@@ -772,7 +823,7 @@ impl App {
         if let Some(Tipo::Previas(c)) = self.painel.as_ref().map(|p| p.tipo.clone()) { self.registrar_previas(&c); }
         self.desenhar_painel();
         // Conta a partir de agora: com o painel pronto, o começo do movimento não se perde.
-        if let Some(p) = &mut self.painel { p.inicio = Instant::now(); }
+        if let Some(p) = &mut self.painel { p.inicio = Instant::now() - Duration::from_millis(if troca { 220 } else { 0 }); }
         self.mover_painel(true);
         self.pedir(1);
         unsafe {
@@ -781,7 +832,13 @@ impl App {
         }
         self.mover_painel(true); // as miniaturas voltam para cima do painel
     }
-    fn posicao_painel(&self, onde: Onde, centro: f32, w: f32, h: f32) -> (f32, f32) {
+    /// Na onda forte o ícone passa do alto da barra: a prévia dele fica acima disso.
+    fn sobra_da_onda(&self, tipo: &Tipo) -> f32 {
+        if !matches!(tipo, Tipo::Previas(_)) { return 0.0; }
+        let pe = 35.0 - if self.com_reflexo() && self.lateral() == 0 { reflexo::SOBE } else { 0.0 };
+        ((22.0 * (1.0 + FORCAS[self.cfg.op(Op::Onda) as usize & 3]) - pe) * self.cfg.escala_barra()).max(0.0)
+    }
+    fn posicao_painel(&self, onde: Onde, centro: f32, w: f32, h: f32, sobra: f32) -> (f32, f32) {
         let (larg, alt) = (self.sw as f32 / self.esc, self.sh as f32 / self.esc);
         let (esq, dir) = self.lados();
         if onde == Onde::Centro { return ((larg - w) / 2.0 - SOMBRA, (alt - h) / 2.0 - SOMBRA); }
@@ -789,9 +846,9 @@ impl App {
         if self.lateral() > 0 {
             // Em pé, o painel sai ao lado da barra, na altura do botão.
             let topo = self.alto_menus() + 8.0;
-            return (if self.lateral() == 1 { esq + 6.0 } else { larg - dir - 6.0 - w } - SOMBRA, (centro - h / 2.0).clamp(topo, (alt - h - 8.0).max(topo)) - SOMBRA);
+            return (if self.lateral() == 1 { esq + 6.0 + sobra } else { larg - dir - 6.0 - sobra - w } - SOMBRA, (centro - h / 2.0).clamp(topo, (alt - h - 8.0).max(topo)) - SOMBRA);
         }
-        let y = if self.no_topo() { self.altura_barra() + 6.0 } else { self.sh as f32 / self.esc - self.altura_barra() - 6.0 - h };
+        let y = if self.no_topo() { self.altura_barra() + 6.0 + sobra } else { self.sh as f32 / self.esc - self.altura_barra() - 6.0 - sobra - h };
         ((centro - w / 2.0).clamp(8.0, (larg - w - 8.0).max(8.0)) - SOMBRA, y - SOMBRA)
     }
     fn fechar_painel(&mut self) {
@@ -805,6 +862,8 @@ impl App {
         let (w, h, tipo, v) = (p.w, p.h, p.tipo.clone(), p.vidro.clone());
         let t = self.tela.clone();
         self.alvos[1].clear();
+        self.wd.caixa.sumir();
+        self.nt.caixa.sumir();
         let c = R::new(SOMBRA, SOMBRA, w, h);
         t.comecar(&self.sup, self.esc);
         let raio = if matches!(tipo, Tipo::Menu(_)) { 16.0 } else { 26.0 };
@@ -868,7 +927,7 @@ impl App {
         }
         let mexe = p.fechando.is_some() || p.inicio.elapsed().as_secs_f32() < dura;
         if mexe || p.mexia || desenhou {
-            let (x, y) = self.posicao_painel(p.onde, p.centro, p.w, p.h);
+            let (x, y) = self.posicao_painel(p.onde, p.centro, p.w, p.h, self.sobra_da_onda(&p.tipo));
             let (px, py) = (((x + dx) * self.esc) as i32, ((y + dy) * self.esc) as i32);
             self.sup.mostrar(px, py, alfa);
             self.mover_previas(px, py, p.fechando.is_none() && alfa > 0.6);
@@ -1398,6 +1457,9 @@ impl App {
     fn clicar_app(&mut self, i: usize) {
         let Some(g) = self.grupos.get(i) else { return };
         if !g.membros.is_empty() { return self.abrir_pasta(i); }
+        // Com uma janela só, o clique vai direto a ela e a prévia que o mouse abriu sai.
+        if g.janelas.len() < 2 && self.por_mouse.is_some() && matches!(self.painel, Some(Painel { tipo: Tipo::Previas(_), .. })) { self.por_mouse = None; self.fechar_painel(); }
+        let Some(g) = self.grupos.get(i) else { return };
         match g.janelas.as_slice() {
             [] => sistema::abrir(&g.abrir),
             [h] if *h == self.foco => unsafe { let _ = ShowWindowAsync(*h, SW_MINIMIZE); },
@@ -1409,8 +1471,13 @@ impl App {
 
     fn mouse_mexeu(&mut self, j: usize, x: f32, y: f32) {
         self.mouse = Some((j, x, y));
-        if j == 0 && self.arr.is_some() { self.arrastar(x); }
+        if j == 0 && self.arr.is_some() { self.arrastar(if self.lateral() > 0 { y } else { x }); }
         if j == 1 && self.pegar_da_prateleira(x, y) { return; }
+        if matches!(j, 1 | 3) {
+            // O botão foi solto fora da janela.
+            if !campo::apertada(VK_LBUTTON) { self.campo_soltar(); }
+            if self.campo_puxar(j, x, y) { return; }
+        }
         if j == 3 && self.levar_central() { return; }
         if j == 3 && self.lanc_arrastar(y) { self.apertado = None; return; }
         // Mover dentro do mesmo botão não muda nada na tela.
@@ -1419,6 +1486,8 @@ impl App {
         if let Some((k, _)) = &self.sob && *k != j { self.pedir(*k); }
         self.sob = sob;
         if self.sob == Some((0, Acao::Musica)) && self.cfg.op(Op::MusicaMouse) == 1 { unsafe { SetTimer(Some(self.barra.hwnd), T_SOBE, 110, None); } }
+        // Com uma prévia já aberta, passar para o ícone vizinho troca quase na hora.
+        if matches!(self.sob, Some((0, Acao::App(_)))) && self.cfg.op(Op::Previas) == 1 { unsafe { SetTimer(Some(self.barra.hwnd), T_PREVIA, if self.por_mouse.is_some() { 110 } else { 320 }, None); } }
         if let Some((q, a @ (Acao::Volume | Acao::Brilho | Acao::Posicao | Acao::Ajuste(_)))) = self.apertado.clone() {
             // Um controle em pé enche de baixo para cima.
             if let Some((r, _)) = self.alvos[q].iter().find(|(_, b)| *b == a) { self.arraste = if r.h > r.w * 1.5 { 1.0 - (y - r.y) / r.h } else { (x - r.x) / r.w }.clamp(0.0, 1.0); }
@@ -1431,16 +1500,35 @@ impl App {
     /// O mouse parou na música da barra: o painel dela sobe, sem tirar o foco do que está em uso.
     fn subir_musica(&mut self) {
         let em_cima = self.mouse.is_some_and(|m| m.0 == 0) && self.sob == Some((0, Acao::Musica));
-        if !em_cima || self.apertado.is_some() || self.painel.is_some() || self.lanc_por_cima() || !(self.m.ativa || self.sem_ilha()) || self.recolhida { return; }
+        if !em_cima || self.apertado.is_some() || self.painel.as_ref().is_some_and(|p| p.fechando.is_none() && (self.por_mouse.is_none() || p.tipo == Tipo::Musica)) || self.lanc_por_cima() || !(self.m.ativa || self.sem_ilha()) || self.recolhida { return; }
         self.vem_do_mouse = true;
         self.executar(Acao::Musica);
         self.vem_do_mouse = false;
     }
-    /// Fecha o que abriu com o mouse pouco depois de ele sair do painel e da música.
+    /// O mouse parou em um programa aberto: as janelas dele aparecem acima da barra, sem tirar o foco do que está em uso.
+    fn subir_previa(&mut self) {
+        let (Some((0, Acao::App(i))), Some((0, ..))) = (&self.sob, self.mouse) else { return };
+        let i = *i;
+        let Some(g) = self.grupos.get(i).filter(|g| g.membros.is_empty() && !g.janelas.is_empty()) else { return };
+        let tipo = Tipo::Previas(g.chave.clone());
+        // O que você abriu com um clique fica; o que abriu com o mouse dá lugar.
+        let ocupado = self.painel.as_ref().is_some_and(|p| p.fechando.is_none() && (self.por_mouse.is_none() || p.tipo == tipo));
+        if ocupado || self.apertado.is_some() || self.arr.is_some() || self.troca.aberto || self.lanc_por_cima() || self.recolhida || self.cfg.op(Op::Previas) == 0 { return; }
+        let c = self.centro(&Acao::App(i));
+        self.vem_do_mouse = true;
+        self.abrir_painel(tipo, c);
+        self.vem_do_mouse = false;
+    }
+    /// Fecha o que abriu com o mouse pouco depois de ele sair do painel e do botão de onde veio.
     fn conferir_mouse(&mut self) {
         let Some(t) = self.por_mouse else { return };
         if self.painel.as_ref().is_none_or(|p| p.fechando.is_some()) { self.por_mouse = None; return; }
-        let em_cima = self.apertado.is_some() || self.mouse.is_some_and(|m| m.0 == 1 || m.0 == 0 && self.sob == Some((0, Acao::Musica)));
+        let no_botao = match (self.painel.as_ref().map(|p| &p.tipo), &self.sob) {
+            (Some(Tipo::Previas(k)), Some((0, Acao::App(i)))) => self.grupos.get(*i).is_some_and(|g| g.chave == *k),
+            (Some(Tipo::Previas(_)), _) => false,
+            (_, s) => *s == Some((0, Acao::Musica)),
+        };
+        let em_cima = self.apertado.is_some() || self.mouse.is_some_and(|m| m.0 == 1 || m.0 == 0 && no_botao);
         if em_cima { self.por_mouse = Some(Instant::now()); } else if t.elapsed() > Duration::from_millis(320) { self.por_mouse = None; self.fechar_painel(); }
     }
     fn alvo(&self, j: usize, x: f32, y: f32) -> Option<Acao> {
@@ -1457,6 +1545,7 @@ impl App {
                 T_LEITURA => { self.ler_sistema(); ponteiro::conferir(); }
                 T_BORDA => self.olhar_borda(),
                 T_SOBE => { unsafe { let _ = KillTimer(Some(self.barra.hwnd), T_SOBE); } self.subir_musica(); }
+                T_PREVIA => { unsafe { let _ = KillTimer(Some(self.barra.hwnd), T_PREVIA); } self.subir_previa(); }
                 T_CENA => if self.central_viva() {
                     if self.lanc.fixo.is_some() { self.quente[3] = true; self.ligar(); } else if self.pagina() != 5 || self.folha_velha() { self.pedir(3); }
                 },
@@ -1581,10 +1670,17 @@ impl App {
             // Nos testes o mouse é simulado, e o Windows diria na hora que ele saiu.
             WM_MOUSELEAVE if std::env::var_os("PRISMA_TESTE_MOUSE").is_some() => {}
             WM_MOUSELEAVE => { if self.mouse.is_some_and(|m| m.0 == j) { self.mouse = None; self.sob = None; } self.pedir(j); }
+            WM_SETCURSOR if lp.0 & 0xFFFF == HTCLIENT as isize && self.mouse.is_some_and(|m| m.0 == j && self.no_campo(j, m.1, m.2)) => unsafe { SetCursor(LoadCursorW(None, IDC_IBEAM).ok()); },
+            WM_LBUTTONDOWN if self.campo_pegar(j, x, y) => {
+                // No cartão de mídia o clique também traz o teclado para ele.
+                self.apertado = if self.cartao_aberto() == Some(cartoes::Cartao::Midia) { self.alvo(j, x, y).map(|a| (j, a)) } else { None };
+                unsafe { SetCapture(h); }
+                self.pedir_quadro();
+            }
             WM_LBUTTONDOWN => {
                 self.apertado = self.alvo(j, x, y).map(|a| (j, a));
                 self.aperto = (x, y);
-                if j == 0 { self.pegar(x); }
+                if j == 0 { unsafe { let _ = KillTimer(Some(self.barra.hwnd), T_PREVIA); } self.pegar(if self.lateral() > 0 { y } else { x }); }
                 if j == 2 { self.pegar_ilha(x, y); }
                 if j == 3 { self.lanc_pegar(x, y); }
                 if j == 3 && self.lanc.aba == 1 && self.apertado.is_none() {
@@ -1601,6 +1697,7 @@ impl App {
                 if self.largar_ilha() { self.apertado = None; }
                 unsafe { let _ = ReleaseCapture(); }
                 if self.largar() { self.apertado = None; }
+                self.campo_soltar();
                 if j == 3 { self.lanc_soltar(); self.soltar_central(); }
                 if let Some((k, a)) = self.apertado.take() {
                     let arrasto = matches!(a, Acao::Volume | Acao::Brilho | Acao::Posicao | Acao::Ajuste(_));
@@ -1679,7 +1776,7 @@ impl App {
             WM_KEYDOWN if j == 1 => match VIRTUAL_KEY(wp.0 as u16) {
                 VK_ESCAPE => self.fechar_painel(),
                 VK_F1 => self.mostrar_atalhos(),
-                k => { if self.painel.as_ref().is_some_and(|p| p.tipo == Tipo::Cartao(cartoes::Cartao::Notas)) { self.nota_tecla(k); } return false; }
+                k => { if self.cartao_aberto() == Some(cartoes::Cartao::Notas) { self.nota_tecla(k); } else { self.cartao_tecla(k); } return false; }
             },
             WM_CHAR if j == 1 => if let Some(c) = char::from_u32(wp.0 as u32) { self.cartao_letra(c) },
             _ => return false,
@@ -1929,6 +2026,7 @@ fn main() -> Result<()> {
     avisos::iniciar(move || unsafe { let _ = PostMessageW(Some(HWND(alvo as *mut _)), WM_CODIGO, WPARAM(0), LPARAM(0)); });
     animacao::iniciar();
     let mut wd = wd;
+    let ordem_icones: Vec<String> = wd.p.s("ordem_icones").lines().map(String::from).collect();
     if wd.p.n("nativa_recolhida", 0) == 1 && sistema::recolher_nativa(false) { wd.p.tirar("nativa_recolhida"); wd.p.salvar(); }
     let mut nt = notas::Notas::nova();
     nt.ler(&wd.p.s("nota"));
@@ -1943,7 +2041,7 @@ fn main() -> Result<()> {
         lanc, apps, troca, anim_windows, livre: false, recolhida: false, recolher_em: Instant::now() + Duration::from_secs(2),
         alvos: Default::default(), mouse: None, apertado: None, aperto: (0.0, 0.0), arraste: 0.0, anim: Default::default(), animando: false,
         esp: espacos::Espacos::ler(), nt, auto: Default::default(), letra: Default::default(), ver_letra: false, papel_img: None, capa_fundo: None,
-        vol_app: Default::default(), vol_tx: som::volume_dos_apps(), previas: vec![], arr: None, partes: vec![], mudou_ordem: Instant::now() - Duration::from_secs(1), usado_em: None, nova: None, procurou: None,
+        vol_app: Default::default(), vol_tx: som::volume_dos_apps(), previas: vec![], arr: None, ordem_icones, fila: (0.0, 1.0), mudou_fila: Instant::now() - Duration::from_secs(1), partes: vec![], mudou_ordem: Instant::now() - Duration::from_secs(1), usado_em: None, nova: None, procurou: None,
         abre: 0.0, barra_na_tela: false, por_mouse: None, vem_do_mouse: false, espera: None, falta_icone: HashMap::new(), bandeja: Default::default(), bandeja_clique: None, mica: None,
         atras: false, onda_x: 0.0, pets_img: Default::default(), foco: HWND::default(), visivel: false,
         filtro: args.iter().position(|a| *a == "--filtro").and_then(|i| args.get(i + 1)).map(|s| s.to_string()), inicio: Instant::now(), resumo: String::new(), tinha_rede: true,

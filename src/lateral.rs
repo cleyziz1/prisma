@@ -69,15 +69,17 @@ impl App {
             if h > 1.0 { lugar.push((p, y0 + dy, h)); dy += h + VAO; }
         }
         // A onda dos ícones, de pé: os perto do mouse crescem para dentro da tela e o resto abre espaço.
-        let forca = [0.0, 0.4, 0.75, 1.1][self.cfg.op(Op::Onda) as usize & 3];
+        let forca = FORCAS[self.cfg.op(Op::Onda) as usize & 3];
         let (de, ate) = (self.anim.get("lat_de").copied().unwrap_or(0.0), self.anim.get("lat_ate").copied().unwrap_or(0.0));
-        let dentro = self.mouse.filter(|m| m.0 == 0 && !self.recolhida && forca > 0.0 && (de..=ate).contains(&m.2));
+        let segura = self.arr.as_ref().is_some_and(|a| a.ativo);
+        let dentro = self.mouse.filter(|m| m.0 == 0 && !segura && !self.recolhida && forca > 0.0 && (de..=ate).contains(&m.2));
         if let Some(m) = dentro { self.onda_x = m.2; }
         let forca = forca * self.suave("onda".into(), if dentro.is_some() { 1.0 } else { 0.0 });
         let risco = (11.0 * eb).round() / eb;
         let k0 = lugar.iter().position(|l| l.0 == 0).unwrap_or(0);
         let py0 = ((lugar[k0].1 + 4.0) * eb).round() / eb;
         let casas: Vec<f32> = (0..botoes.len() + vista.len()).map(|i| py0 + passo * i as f32 + if i >= botoes.len() { risco } else { 0.0 }).collect();
+        self.fila = (py0 + passo * botoes.len() as f32 + risco, passo);
         let fim = lugar.iter().map(|l| l.1 + l.2).fold(0.0, f32::max);
         let onda = onda::onda(&casas, passo, l_icone, forca, self.onda_x, ((lugar[0].1 - topo - 4.0).max(0.0), (tudo - 4.0 - fim).max(0.0)));
         let cresceu = onda.total();
@@ -140,10 +142,14 @@ impl App {
                     }
                     t.caixa(R::new(cx - 8.0, by + 5.0, 16.0, 1.0), 0.0, LINHA);
                     let mut lugares = vec![];
-                    for (k, i) in vista.iter().copied().enumerate() {
+                    let andou_ate: Vec<f32> = onda.sobra[botoes.len()..].iter().map(|s| { let a = andou; andou += s; a }).collect();
+                    for (k, i) in self.por_cima(&vista) {
                         let n = botoes.len() + k;
                         let (s, sobra) = (onda.escala[n], onda.sobra[n]);
-                        let r = R::new(x0, casas[n] + andou + folga, lado, lado + sobra);
+                        let chave = self.grupos[i].chave.clone();
+                        let (onde, leva) = self.casa_do(&chave, k);
+                        let anda = (onde - k as f32) * passo;
+                        let r = R::new(x0, casas[n] + andou_ate[k] + anda + folga, lado, lado + sobra);
                         let my = r.y + r.h / 2.0;
                         let js = self.janelas_de(i);
                         let px = (cx * eb) as i32;
@@ -151,16 +157,16 @@ impl App {
                         let e = self.botao(0, r, 10.0, VAZIA, hover, Acao::App(i));
                         // O que passa da barra também é clicável.
                         if s > 1.05 { let a = l_icone * s; self.alvos[0].push((R::new(if direita { x0 + (lado + l_icone) / 2.0 - a } else { x0 }, r.y, a, r.h), Acao::App(i))); }
-                        let s = if viva { s * e } else { s };
+                        let viva = viva || anda != 0.0 || leva > 0.0;
+                        let s = if viva { s * e } else { s } * (1.0 + 0.14 * leva);
                         let l = l_icone * s;
-                        let c = R::new(x0 + (lado - l) / 2.0 + cresce(s), my - l / 2.0, l, l);
+                        let c = R::new(x0 + (lado - l) / 2.0 + cresce(s) + 3.0 * leva * if direita { -1.0 } else { 1.0 }, my - l / 2.0, l, l);
                         self.icone_do_grupo(&t, i, c, viva);
                         self.selo(&t, i, c);
                         // A marca fica do lado da borda da tela.
                         let ativo = js.contains(&self.foco);
                         let m = self.suave(format!("i{}", self.grupos[i].chave), if js.is_empty() { 0.0 } else if ativo { 12.0 } else { 4.0 });
                         if m > 0.5 { t.caixa(R::new(if direita { x0 + lado - 1.0 } else { x0 - 1.5 }, my - m / 2.0, 2.5, m), 1.25, if ativo { REALCE } else { SUAVE }); }
-                        andou += sobra;
                     }
                     *animacao::ICONES.lock().unwrap() = lugares;
                 }

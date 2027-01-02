@@ -16,7 +16,7 @@ pub const SECOES: [(&str, &str); 15] = [("\u{E90E}", "Barra de tarefas"), ("\u{E
 pub struct Lancador {
     pub sup: Superficie, pub aberto: bool, mexia: bool, inicio: Instant, pub fechando: Option<Instant>, vidro: Option<Vidro>,
     /// 0 aplicativos, 1 central de personalização, 3 espaços e 4 a pesquisa. A 1 e a 4 têm janela própria.
-    pub aba: usize, pub secao: usize, pub busca: String, pub sel: usize, confirmar: Option<(u8, Instant)>, achados: Option<(String, Rc<Lista>)>,
+    pub aba: usize, pub secao: usize, pub busca: String, pub campo: campo::Campo, pub sel: usize, confirmar: Option<(u8, Instant)>, achados: Option<(String, Rc<Lista>)>,
     /// Rolagem: aonde vai, onde está e a velocidade.
     pub rol: f32, rol_x: f32, rol_v: f32, pega: Option<Pega>,
     /// Aplicativos que você usa, do mais para o menos, e se a lista completa foi pedida.
@@ -38,7 +38,7 @@ pub struct Lancador {
 struct Pega { y: f32, rol: f32, barra: bool, anda: bool, antes: (f32, Instant), vel: f32 }
 impl Lancador {
     pub fn novo(sup: Superficie) -> Lancador {
-        Lancador { sup, velha: Default::default(), ponto: (0.0, 0.0), quadro: None, cenas: vec![], fixo: None, folha: None, cheia: true, grupo_tema: None, ponteiros: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
+        Lancador { sup, velha: Default::default(), ponto: (0.0, 0.0), quadro: None, cenas: vec![], fixo: None, folha: None, cheia: true, grupo_tema: None, ponteiros: None, aberto: false, lugar: None, leva: None, volta: None, quieta: false, mexia: false, inicio: Instant::now(), fechando: None, vidro: None, aba: 0, secao: central::INICIO, busca: String::new(), campo: Default::default(), sel: 0, confirmar: None, achados: None, rol: 0.0, rol_x: 0.0, rol_v: 0.0, pega: None, usados: vec![], todos: false, itens: vec![], rato: None, passa: Default::default(), entrou: None, base: (0.0, 0.0), n_linha: 0, grupo_antes: 0, dir_grupo: 1.0, fim: 0.0, achou: vec![], destaque: None }
     }
 }
 
@@ -328,14 +328,13 @@ impl App {
 
     pub fn lanc_letra(&mut self, c: char) {
         if !matches!(self.lanc.aba, 0 | 1 | 3 | 4) { return; }
-        match c {
-            '\u{16}' => if let Some(s) = widgets::colado() { self.lanc.busca.extend(s.trim().chars().filter(|c| !c.is_control()).take(300)); },
-            // Sem nada escrito, voltar leva ao início da central.
-            '\u{8}' => if self.lanc.busca.pop().is_none() && self.lanc.aba == 1 { self.lanc.secao = central::INICIO; },
-            '\u{7f}' => self.lanc.busca.clear(), // Ctrl+Backspace
-            c if !c.is_control() && self.lanc.busca.chars().count() < 60 => self.lanc.busca.push(c),
-            _ => return,
-        }
+        // Sem nada escrito, voltar leva ao início da central.
+        if c == '\u{8}' && self.lanc.busca.is_empty() && self.lanc.aba == 1 { self.lanc.secao = central::INICIO; return self.pedir_quadro(); }
+        if self.campo_letra(c) { self.texto_mudou(); }
+    }
+    /// O que está escrito mudou: a lista volta ao começo.
+    pub fn texto_mudou(&mut self) {
+        self.anim.remove("p3_sel"); // lista nova: o destaque já nasce no primeiro
         (self.lanc.sel, self.lanc.rol) = (0, 0.0);
         (self.lanc.rol_x, self.lanc.rol_v) = (0.0, 0.0);
         if self.lanc.aba == 4 { self.pesquisar(); }
@@ -349,6 +348,7 @@ impl App {
             return self.fechar_mesmo();
         }
         if k == VK_F1 { return self.mostrar_atalhos(); }
+        if matches!(self.lanc.aba, 0 | 1 | 3 | 4) && self.campo_tecla(k) { return; }
         if self.lanc.aba == 4 { return self.pesquisa_tecla(k); }
         if self.lanc.aba == 1 { return self.central_tecla(k); }
         if k == VK_TAB { self.ir_para_aba(3 - self.lanc.aba); return self.pedir_quadro(); }
@@ -420,9 +420,7 @@ impl App {
         t.icone("\u{E721}", R::new(b.x + 8.0, b.y, 32.0, b.h), 15.0, SUAVE);
         let area = R::new(b.x + 46.0, b.y, b.w - 66.0, b.h);
         let q = self.lanc.busca.clone();
-        t.texto(if q.is_empty() { "Busque aplicativos, arquivos e ajustes, ou digite uma conta" } else { &q }, area, Fonte::Normal, 14.0, Lado::Esq, if q.is_empty() { SUAVE } else { BRANCO });
-        let lq = if q.is_empty() { -3.0 } else { t.medir(&q, Fonte::Normal, 14.0, area.w).0 };
-        t.caixa(R::new(area.x + lq + 1.0, b.y + 13.0, 1.5, 16.0), 0.0, REALCE);
+        self.caixa_busca(t, area, 14.0, "Busque aplicativos, arquivos e ajustes, ou digite uma conta");
 
         let l = self.achados();
         let v = &l.v;
@@ -642,7 +640,7 @@ impl App {
             7 => {
                 self.cfg_mostra(t, y, x, "Atalhos com Win + Alt", "Notas, agenda, espaços e outros", Op::Atalhos);
                 self.cfg_mostra(t, y, x, "Volume por aplicativo", "Roda do mouse sobre o ícone dele", Op::VolumeApp);
-                self.cfg_mostra(t, y, x, "Arrastar partes da barra", "Mudam de ordem ao segurar e mover", Op::Arrastar);
+                self.cfg_mostra(t, y, x, "Arrastar partes da barra", "E os ícones, um por um: segure e mova", Op::Arrastar);
                 self.cfg_mostra(t, y, x, "Downloads na barra", "Aparecem enquanto algo baixa", Op::Downloads);
                 self.cfg_mostra(t, y, x, "Continuar de onde parou", "Pergunta depois de reiniciar o PC", Op::Retomar);
                 self.cfg_mostra(t, y, x, "Arquivos na busca", "Só os nomes, e só neste PC", Op::Arquivos);
@@ -667,7 +665,7 @@ impl App {
                 self.cfg_op(t, y, x, "Selos nos ícones", "Quantas notificações cada programa tem", Op::Selos, &["Nenhum", "Número", "Ponto"]);
                 self.cfg_mostra(t, y, x, "Aviso do Caps Lock", "E do Num Lock, ao ligar e desligar", Op::TravaAviso);
                 self.cfg_mostra(t, y, x, "Códigos de verificação", "Lê as notificações para achar o código", Op::Codigos);
-                self.cfg_mostra(t, y, x, "Prévias das janelas", "Ao clicar em um app com várias", Op::Previas);
+                self.cfg_mostra(t, y, x, "Prévias das janelas", "Ao passar o mouse em um app aberto", Op::Previas);
                 self.cfg_mostra(t, y, x, "Histórico do que copiou", "40 textos, só na memória. Win + Alt + V", Op::Copias);
                 ""
             }
@@ -749,12 +747,12 @@ impl App {
         let atual = self.cfg.op(Op::Formato);
         let l = (w - 24.0) / 4.0;
         for (i, nome) in ["Cápsulas", "Unida", "Compacta", "Inteira"].into_iter().enumerate() {
-            let r = R::new(x + (l + 8.0) * i as f32, y0, l, 94.0);
+            let r = R::new(x + (l + 8.0) * i as f32, y0, l, 78.0);
             self.cascata(t, i);
             let sel = i as u8 == atual;
             self.botao(3, r, 16.0, if sel { com_alfa(REALCE, 0.20) } else { CARTAO }, LEVE, Acao::Opcao(Op::Formato, i as u8));
-            t.texto(nome, R::new(r.x, r.y + 64.0, r.w, 22.0), Fonte::Forte, 12.5, Lado::Centro, BRANCO);
-            let (cx, cy, f, c) = (r.x + r.w / 2.0, r.y + 38.0, if sel { REALCE } else { BRANCO }, cor(0xFFFFFF, 0.28));
+            t.texto(nome, R::new(r.x, r.y + 50.0, r.w, 22.0), Fonte::Forte, 12.5, Lado::Centro, BRANCO);
+            let (cx, cy, f, c) = (r.x + r.w / 2.0, r.y + 30.0, if sel { REALCE } else { BRANCO }, cor(0xFFFFFF, 0.28));
             let p = |dx: f32, w: f32| t.caixa(R::new(cx + dx - w / 2.0, cy - 8.0, w, 16.0), 8.0, c);
             let o = |dx: f32| t.caixa(R::new(cx + dx - 3.0, cy - 3.0, 6.0, 6.0), 2.0, f);
             match i {
@@ -764,9 +762,9 @@ impl App {
                 _ => { t.caixa(R::new(r.x + 6.0, cy - 8.0, r.w - 12.0, 16.0), 1.0, c); for d in [-26.0, -13.0, 0.0, 13.0, 26.0] { o(d); } }
             }
         }
-        let mut y = y0 + 106.0;
+        let mut y = y0 + 86.0;
         t.deslocar(self.lanc.base);
-        self.cfg_cartao(t, x, y, if atual == 2 { 6 } else { 5 });
+        self.cfg_cartao(t, x, y, if atual == 2 { 7 } else { 6 });
         let y = &mut y;
         if atual == 2 {
             self.cfg_op(t, y, x, "Widgets na barra compacta", "Curtos: o ícone e o valor", Op::WidCompacta, &["Sem", "Curtos", "Completos"]);
@@ -774,13 +772,13 @@ impl App {
         self.cfg_op(t, y, x, "Tamanho", "", Op::Tamanho, &["Mini", "Pequena", "Média", "Grande", "Enorme"]);
         self.cfg_op(t, y, x, "Espaço entre os ícones", "", Op::Espaco, &["Juntos", "Normal", "Soltos"]);
         self.cfg_op(t, y, x, "Cantos da barra", "", Op::BarraCantos, &["Redondos", "Suaves", "Retos"]);
-        self.cfg_mostra(t, y, x, "Imagem do vídeo", "Quando o site não envia uma capa", Op::Video);
+        self.cfg_mostra(t, y, x, "Reflexo dos ícones", "Espelhados na base, como no macOS", Op::Reflexo);
+        self.cfg_mostra(t, y, x, "Imagem do vídeo", "Sem capa no site: lida da janela e só na memória", Op::Video);
         self.cfg_mostra(t, y, x, "Capa em HD", "Envia o título do vídeo ao YouTube", Op::CapaHd);
-        *y += 8.0;
+        *y += 6.0;
         t.deslocar(self.lanc.base);
         self.cfg_fundo(t, x, *y, 1);
         self.cfg_previas(t, y, x, "Onda dos ícones", Op::Onda, &["Nenhuma", "Leve", "Média", "Forte"]);
-        t.texto("A imagem do vídeo é lida da janela dele e fica só na memória.", R::new(x + 16.0, *y + 4.0, 500.0, 26.0), Fonte::Normal, 12.0, Lado::Esq, SUAVE);
     }
 
     /// Os estilos do Alt+Tab, cada um com um desenho em miniatura.
@@ -1018,6 +1016,7 @@ impl App {
         self.alvos[3].clear();
         self.lanc.cenas.clear();
         self.lanc.fixo = None;
+        self.lanc.campo.sumir();
         self.fotografar_troca(&t); // antes das miniaturas, que usam a mesma janela de rascunho
         if self.lanc.aba == 1 { self.fazer_folha(&t); }
         let (w, h) = self.lanc_tam();

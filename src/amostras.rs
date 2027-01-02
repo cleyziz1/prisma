@@ -13,8 +13,8 @@ const MINI: (f32, f32) = (148.0, 86.0);
 /// Uma prévia em movimento, guardada para ser desenhada por cima da página pronta.
 #[derive(Clone, Copy)]
 pub struct Cena { op: Op, i: u8, s: R, sel: bool }
-/// Os seis painéis em miniatura, refeitos uma vez por segundo.
-pub struct Folha { quando: Instant, chave: (temas::Paleta, u8, f32), img: ID2D1Bitmap }
+/// Os seis painéis em miniatura, renovados um por vez.
+pub struct Folha { quando: Instant, vez: u8, chave: (temas::Paleta, u8, f32), img: ID2D1Bitmap }
 
 fn ritmo(op: Op, i: u8) -> f32 { if op == Op::Velocidade { [0.45, 0.8, 1.27][i as usize % 3] } else { 1.0 } }
 
@@ -162,21 +162,27 @@ impl App {
         self.lanc.fixo = if self.animando { None } else { t.guardar(&self.lanc.sup) };
         self.desenhar_cenas(t, None);
     }
-    pub fn folha_velha(&self) -> bool { self.lanc.folha.as_ref().is_none_or(|f| f.quando.elapsed() > Duration::from_secs(1)) }
+    pub fn folha_velha(&self) -> bool { self.lanc.folha.as_ref().is_none_or(|f| f.quando.elapsed() > Duration::from_millis(500)) }
     /// Desenha os painéis em miniatura antes da página, na mesma janela, e guarda a imagem.
     pub fn fazer_folha(&mut self, t: &Tela) {
         if self.pagina() != 5 { return; }
         let chave = (t.tema_atual(), self.cfg.op(Op::Cantos), self.esc);
-        if !self.folha_velha() && self.lanc.folha.as_ref().is_some_and(|f| f.chave == chave) { return; }
+        // Com a folha pronta, só uma miniatura por vez, e nunca com a página ainda chegando: seis juntas dariam um tranco.
+        let antes = self.lanc.folha.take_if(|f| f.chave == chave);
+        if antes.is_some() && (!self.folha_nova_ja(&antes)) { self.lanc.folha = antes; return; }
         let _m = medir("desenho miniaturas");
         // Os valores saem prontos: aqui não há quadros para eles chegarem aos poucos.
         let (passo, animando) = (std::mem::replace(&mut self.passo, 1.0), self.animando);
         t.comecar(&self.lanc.sup, self.esc);
-        for i in 0..6u8 { self.mini_painel(t, if i < 3 { Op::Rapido } else { Op::PainelMusica }, i % 3, self.casa(i)); }
-        self.lanc.folha = t.guardar(&self.lanc.sup).map(|img| Folha { quando: Instant::now(), chave, img });
+        let vez = antes.as_ref().map_or(0, |f| f.vez);
+        if let Some(f) = &antes { t.colar(&f.img); t.recortar(self.casa(vez), 0.0); t.limpar(); }
+        for i in if antes.is_some() { vez..vez + 1 } else { 0..6u8 } { self.mini_painel(t, if i < 3 { Op::Rapido } else { Op::PainelMusica }, i % 3, self.casa(i)); }
+        if antes.is_some() { t.soltar(); }
+        self.lanc.folha = t.guardar(&self.lanc.sup).map(|img| Folha { quando: Instant::now(), vez: (vez + 1) % 6, chave, img });
         t.terminar();
         (self.passo, self.animando) = (passo, animando);
     }
+    fn folha_nova_ja(&self, f: &Option<Folha>) -> bool { self.lanc.passa[0].inicio.elapsed().as_secs_f32() > 0.9 && f.as_ref().is_some_and(|f| f.quando.elapsed() > Duration::from_millis(500)) }
     /// O lugar da miniatura `i` na folha.
     fn casa(&self, i: u8) -> R { R::new((i % 3) as f32 * (MINI.0 + 4.0), (i / 3) as f32 * (MINI.1 + 4.0), MINI.0, MINI.1) }
     /// O painel de verdade, encolhido até caber em `s`, no desenho `i`.

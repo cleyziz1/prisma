@@ -5,7 +5,8 @@
 Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 
 - Barra em cápsulas, com música, estado do PC e relógio; pode se esconder sozinha
-- Quatro formatos de barra, cinco tamanhos, espaço entre os ícones e cantos à escolha; os ícones crescem em onda sob o mouse, como no macOS
+- Quatro formatos de barra, cinco tamanhos, espaço entre os ícones e cantos à escolha; os ícones crescem em onda sob o mouse e têm reflexo na base, como no macOS
+- Cada ícone se arrasta sozinho para outro lugar, e a ordem fica guardada
 - A barra some e volta com animação: fecha no centro e se abre dele, desliza, em cascata ou suave
 - Grupos: vários aplicativos em um ícone só (botão direito em um aplicativo, Colocar em um grupo)
 - Barra de menus no topo, como no Mac, com os menus do programa em uso; quem não tem menu clássico ganha Editar, Exibir e Janela
@@ -16,7 +17,7 @@ Barra de tarefas, launcher e painéis para o Windows 11, escritos em Rust.
 - Sem a ilha, o cartão de mídia fica com tudo: música, timer, copiados, tarefas, notificações, agenda e os avisos
 - A central de personalização é uma janela comum: dá para mover e minimizar, e só fecha quando você quiser
 - Painel de chamada: tempo, níveis de som, microfone, som, abrir e desligar, e por onde falar e ouvir
-- Prévias ao vivo ao clicar em um aplicativo com várias janelas, e ícones empilhados de quem mandou notificações
+- Prévias ao vivo das janelas ao passar o mouse em um aplicativo aberto, e ícones empilhados de quem mandou notificações
 - Ferramentas: roda que encaixa janelas (Win+Alt+J), copiar o texto da tela (Win+Alt+O), conta-gotas (Win+Alt+P) e histórico do que você copiou (Win+Alt+V, desligado de fábrica)
 - 141 widgets (relógios, clima, tarefas, timer, sistema, mercado, notícias...), 18 deles desenhados na própria barra, e uma central que junta os principais
 - Widgets em pilha: vários no mesmo lugar, trocando sozinhos ou com a roda do mouse
@@ -72,7 +73,7 @@ Com o Prisma aberto, `prisma.exe` aceita `--rapido`, `--organizar`, `--launcher`
 
 ## Arquivos pessoais
 
-`prisma.cfg` (ajustes), `prisma-dados.txt` (grupos da barra, tarefas, lembretes, cadernos, cidade e, com um widget de tempo de tela na barra, os minutos de hoje em cada programa), `prisma-notas` (suas notas, em .txt) e `prisma-espacos.txt`, `prisma-sessao.txt` e `prisma-ontem.txt` (programas dos espaços e das sessões) ficam ao lado do executável (no pacote da loja, na pasta de dados do aplicativo) e não entram no repositório.
+`prisma.cfg` (ajustes), `prisma-dados.txt` (grupos e ordem dos ícones da barra, tarefas, lembretes, cadernos, cidade e, com um widget de tempo de tela na barra, os minutos de hoje em cada programa), `prisma-notas` (suas notas, em .txt) e `prisma-espacos.txt`, `prisma-sessao.txt` e `prisma-ontem.txt` (programas dos espaços e das sessões) ficam ao lado do executável (no pacote da loja, na pasta de dados do aplicativo) e não entram no repositório.
 
 ## Notificações
 

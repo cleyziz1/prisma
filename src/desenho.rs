@@ -56,7 +56,7 @@ pub struct Tela {
     pincel: ID2D1SolidColorBrush,
     ponta: ID2D1StrokeStyle, // linhas com pontas e curvas redondas
     tema: Cell<Paleta>,
-    cru: Cell<bool>,
+    cru: Cell<bool>, espelho: Cell<Option<f32>>,
     escala: Cell<f32>, desvio: Cell<(f32, f32)>,
     cortes: RefCell<Vec<bool>>, // cada recorte aberto: camada (true) ou corte simples
     formatos: RefCell<HashMap<(Fonte, u32, Lado), IDWriteTextFormat>>,
@@ -82,7 +82,7 @@ impl Tela {
             let pincel = rt.CreateSolidColorBrush(&d2([1.0; 4]), None)?;
             let redonda = D2D1_STROKE_STYLE_PROPERTIES { startCap: D2D1_CAP_STYLE_ROUND, endCap: D2D1_CAP_STYLE_ROUND, lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 1.0, ..Default::default() };
             let ponta = fab.CreateStrokeStyle(&redonda, None)?;
-            Ok(Tela { fab, dw, rt, pincel, ponta, tema: Cell::new(paleta(0, None, false)), cru: Cell::new(false), escala: Cell::new(1.0), desvio: Default::default(), cortes: Default::default(), formatos: Default::default(), textos: Default::default() })
+            Ok(Tela { fab, dw, rt, pincel, ponta, tema: Cell::new(paleta(0, None, false)), cru: Cell::new(false), espelho: Cell::new(None), escala: Cell::new(1.0), desvio: Default::default(), cortes: Default::default(), formatos: Default::default(), textos: Default::default() })
         }
     }
 
@@ -103,8 +103,12 @@ impl Tela {
     pub fn limpar(&self) { unsafe { self.rt.Clear(Some(&d2([0.0; 4]))); } }
     fn base(&self) -> Matrix3x2 {
         let (e, (x, y)) = (self.escala.get(), self.desvio.get());
-        Matrix3x2 { m11: e, m12: 0.0, m21: 0.0, m22: e, m31: x * e, m32: y * e }
+        // De cabeça para baixo, a linha do espelho fica onde está.
+        let (m22, y) = match self.espelho.get() { Some(l) => (-e, y + 2.0 * l), None => (e, y) };
+        Matrix3x2 { m11: e, m12: 0.0, m21: 0.0, m22, m31: x * e, m32: y * e }
     }
+    /// O que for desenhado em seguida sai espelhado na linha `y`; `None` volta ao normal.
+    pub fn espelhar(&self, y: Option<f32>) { self.espelho.set(y); unsafe { self.rt.SetTransform(&self.base()); } }
     /// Desloca tudo o que for desenhado em seguida, até a próxima chamada.
     pub fn deslocar(&self, d: (f32, f32)) { self.desvio.set(d); unsafe { self.rt.SetTransform(&self.base()); } }
     pub fn desvio(&self) -> (f32, f32) { self.desvio.get() }
@@ -162,7 +166,7 @@ impl Tela {
     /// Enquanto ligado, as cores saem exatamente como pedidas, sem passar pelo tema.
     pub fn cru(&self, sim: bool) { self.cru.set(sim); }
     /// Todo o visual é escrito para o tema escuro; aqui os tons neutros se invertem no claro.
-    fn tom(&self, c: Cor) -> Cor {
+    pub fn tom(&self, c: Cor) -> Cor {
         if self.cru.get() { return c; }
         let Paleta { claro, realce, sobre, painel, .. } = self.tema.get();
         for (de, para) in [(REALCE, realce), (TINTA, sobre), (GRAFITE, painel)] { if c[..3] == de[..3] { return [para[0], para[1], para[2], c[3]]; } }
@@ -286,6 +290,26 @@ impl Tela {
         self.traco(&p, esp, c);
     }
 
+    // Uma linha só, sem limite de largura: a caixa de texto do launcher rola quando não cabe.
+    fn corrida(&self, s: &str, tam: f32, h: f32) -> Option<IDWriteTextLayout> { self.montado(s, 8000.0, h, Fonte::Normal, tam, Lado::Esq) }
+    pub fn linha(&self, s: &str, x: f32, y: f32, h: f32, tam: f32, c: Cor) {
+        if let Some(l) = self.corrida(s, tam, h) { unsafe { self.rt.DrawTextLayout(Vector2 { x, y }, &l, self.tinta(c), D2D1_DRAW_TEXT_OPTIONS_CLIP); } }
+    }
+    /// Distância do começo do texto até antes da letra `n`.
+    pub fn x_da_letra(&self, s: &str, tam: f32, n: usize) -> f32 {
+        let u: usize = s.chars().take(n).map(char::len_utf16).sum();
+        let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
+        if let Some(l) = self.corrida(s, tam, 40.0) { unsafe { let _ = l.HitTestTextPosition(u as u32, false, &mut x, &mut y, &mut m); } }
+        x
+    }
+    /// A letra mais perto da distância `x`.
+    pub fn letra_em(&self, s: &str, tam: f32, x: f32) -> usize {
+        let (mut fim, mut dentro, mut m) = (windows::core::BOOL(0), windows::core::BOOL(0), DWRITE_HIT_TEST_METRICS::default());
+        if let Some(l) = self.corrida(s, tam, 40.0) { unsafe { let _ = l.HitTestPoint(x, 20.0, &mut fim, &mut dentro, &mut m); } }
+        let u = m.textPosition as usize + if fim.as_bool() { m.length as usize } else { 0 };
+        s.chars().scan(0, |a, c| { *a += c.len_utf16(); Some(*a) }).take_while(|a| *a <= u).count()
+    }
+
     /// Largura e altura que o texto ocupa dentro de `max`.
     pub fn medir(&self, s: &str, f: Fonte, tam: f32, max: f32) -> (f32, f32) {
         let s = tr(s);
@@ -319,6 +343,19 @@ impl Tela {
         let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
         if let Some(l) = self.bloco(s, tam, w) { unsafe { let _ = l.HitTestTextPosition(pos as u32, false, &mut x, &mut y, &mut m); } }
         (x, y, if m.height > 0.0 { m.height } else { tam * 1.35 })
+    }
+    /// Pinta o fundo do trecho entre as posições `de` e `ate` de um texto de várias linhas.
+    pub fn marcar(&self, s: &str, tam: f32, w: f32, (de, ate): (usize, usize), (x, y): (f32, f32), c: Cor) {
+        let Some(l) = self.bloco(s, tam, w) else { return };
+        let (mut v, mut n) = (vec![DWRITE_HIT_TEST_METRICS::default(); 64], 0);
+        unsafe {
+            // Pede mais espaço quando as linhas selecionadas não cabem.
+            if l.HitTestTextRange(de as u32, (ate - de) as u32, x, y, Some(&mut v), &mut n).is_err() && n as usize > v.len() {
+                v = vec![Default::default(); n as usize];
+                if l.HitTestTextRange(de as u32, (ate - de) as u32, x, y, Some(&mut v), &mut n).is_err() { return; }
+            }
+        }
+        for m in v.iter().take(n as usize) { self.caixa(R::new(m.left, m.top, m.width.max(4.0), m.height), 2.0, c); }
     }
     pub fn posicao_no_texto(&self, s: &str, tam: f32, w: f32, x: f32, y: f32) -> usize {
         let (mut fim, mut dentro, mut m) = (windows::core::BOOL(0), windows::core::BOOL(0), DWRITE_HIT_TEST_METRICS::default());
@@ -359,6 +396,9 @@ impl Tela {
     }
     pub fn imagem(&self, b: &ID2D1Bitmap, r: R) {
         unsafe { let _ = self.rt.DrawBitmap(b, Some(&r.d2d()), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None); }
+    }
+    pub fn imagem_fraca(&self, b: &ID2D1Bitmap, r: R, alfa: f32) {
+        unsafe { let _ = self.rt.DrawBitmap(b, Some(&r.d2d()), alfa, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None); }
     }
     /// Imagem cobrindo toda a área, com cantos redondos; o que sobra é cortado.
     pub fn imagem_redonda(&self, b: &ID2D1Bitmap, r: R, raio: f32) {
@@ -406,9 +446,14 @@ impl Tela {
         if let (Some(g), Some(c)) = (self.caminho(p, true), self.faixa(a, b, paradas)) { unsafe { let _ = self.rt.FillGeometry(&g, &c, None); } }
     }
     pub fn texto_faixa(&self, s: &str, r: R, f: Fonte, tam: f32, lado: Lado, paradas: &[(f32, Cor)]) {
+        self.texto_em_faixa(s, r, f, tam, lado, (r.x, r.y), (r.x + r.w, r.y), paradas);
+    }
+    /// Texto com a cor mudando de `a` até `b`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn texto_em_faixa(&self, s: &str, r: R, f: Fonte, tam: f32, lado: Lado, a: (f32, f32), b: (f32, f32), paradas: &[(f32, Cor)]) {
         let s = tr(s);
         let u: Vec<u16> = s.encode_utf16().collect();
-        if let Some(p) = self.faixa((r.x, r.y), (r.x + r.w, r.y), paradas) { unsafe { let _ = self.rt.DrawText(&u, &self.formato(f, tam, lado), &r.d2d(), &p, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL); } }
+        if let Some(p) = self.faixa(a, b, paradas) { unsafe { let _ = self.rt.DrawText(&u, &self.formato(f, tam, lado), &r.d2d(), &p, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL); } }
     }
     /// Mancha de luz: a cor no centro, sumindo até a borda.
     pub fn brilho(&self, (x, y): (f32, f32), rx: f32, ry: f32, c: Cor) {

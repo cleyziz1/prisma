@@ -1,6 +1,7 @@
 //! Notas em cadernos: cada nota é um arquivo .txt comum em `prisma-notas`, ao lado do programa.
 use super::*;
 use std::path::PathBuf;
+use windows::Win32::System::SystemInformation::GetTickCount64;
 
 #[derive(Clone, PartialEq)]
 pub struct Info { pub arq: PathBuf, pub titulo: String, pub trecho: String, pub feitas: (usize, usize), pub texto: String }
@@ -10,6 +11,8 @@ pub enum Foco { Busca, Texto, Caderno }
 pub struct Notas {
     pub cadernos: Vec<String>, pub cad: usize, pub lista: Vec<Info>, pub aberta: Option<PathBuf>, pub texto: Vec<u16>, pub pos: usize,
     pub busca: String, pub novo: String, pub foco: Foco, pub sujo: bool, pub apagar: Option<Instant>, pub area: R, pub rol: f32, pub rol_lista: usize, seguir: bool,
+    /// Onde a seleção começou, o que o Ctrl + Z traz de volta e a caixa de buscar ou de dar nome ao caderno.
+    anc: usize, voltas: Vec<(Vec<u16>, usize)>, seguida: bool, arrasta: bool, clique: (u64, f32, u32), pub caixa: campo::Campo,
 }
 pub const VAZIA: &str = "☐ ";
 pub const FEITA: &str = "☑ ";
@@ -37,7 +40,7 @@ fn info(arq: PathBuf, texto: String) -> Info {
 }
 
 impl Notas {
-    pub fn nova() -> Notas { Notas { cadernos: vec![], cad: 0, lista: vec![], aberta: None, texto: vec![], pos: 0, busca: String::new(), novo: String::new(), foco: Foco::Texto, sujo: false, apagar: None, area: R::new(0.0, 0.0, 0.0, 0.0), rol: 0.0, rol_lista: 0, seguir: true } }
+    pub fn nova() -> Notas { Notas { cadernos: vec![], cad: 0, lista: vec![], aberta: None, texto: vec![], pos: 0, busca: String::new(), novo: String::new(), foco: Foco::Texto, sujo: false, apagar: None, area: R::new(0.0, 0.0, 0.0, 0.0), rol: 0.0, rol_lista: 0, seguir: true, anc: 0, voltas: vec![], seguida: false, arrasta: false, clique: (0, 0.0, 0), caixa: Default::default() } }
     fn pasta(&self) -> Option<PathBuf> { Some(raiz()?.join(self.cadernos.get(self.cad)?)) }
     /// Lê os cadernos. A nota única das versões antigas vira a primeira do caderno Geral.
     pub fn ler(&mut self, antiga: &str) {
@@ -57,11 +60,11 @@ impl Notas {
             .filter_map(|e| { let m = e.metadata().ok()?; if m.len() > 1 << 20 { return None; } Some((m.modified().ok()?, e.path(), std::fs::read_to_string(e.path()).ok()?)) }).collect();
         v.sort_by(|a, b| b.0.cmp(&a.0));
         self.lista = v.into_iter().map(|(_, a, t)| info(a, t.replace('\r', ""))).collect();
-        if self.aberta.as_ref().is_none_or(|a| !self.lista.iter().any(|i| i.arq == *a)) { self.aberta = None; self.texto.clear(); self.pos = 0; if let Some(i) = self.lista.first() { let a = i.arq.clone(); self.abrir(a); } }
+        if self.aberta.as_ref().is_none_or(|a| !self.lista.iter().any(|i| i.arq == *a)) { self.aberta = None; self.texto.clear(); self.pos = 0; self.outra(); if let Some(i) = self.lista.first() { let a = i.arq.clone(); self.abrir(a); } }
     }
     pub fn abrir(&mut self, a: PathBuf) {
         self.guardar(true);
-        if let Some(i) = self.lista.iter().find(|i| i.arq == a) { self.texto = i.texto.encode_utf16().collect(); self.pos = self.texto.len(); self.aberta = Some(a); self.rol = 0.0; self.seguir = true; }
+        if let Some(i) = self.lista.iter().find(|i| i.arq == a) { self.texto = i.texto.encode_utf16().collect(); self.pos = self.texto.len(); self.outra(); self.aberta = Some(a); self.rol = 0.0; self.seguir = true; }
         self.apagar = None;
     }
     pub fn string(&self) -> String { String::from_utf16_lossy(&self.texto) }
@@ -109,9 +112,28 @@ impl Notas {
         if q > 0 && q < self.texto.len() && (0xDC00..0xE000).contains(&self.texto[q]) { q = if d < 0 { q - 1 } else { q + 1 }; }
         q
     }
+    /// Outra nota na tela: nada selecionado e nada para desfazer.
+    fn outra(&mut self) { (self.anc, self.seguida, self.arrasta) = (self.pos, false, false); self.voltas.clear(); }
+    fn faixa(&self) -> (usize, usize) { (self.pos.min(self.anc), self.pos.max(self.anc)) }
+    fn lembrar(&mut self, digitando: bool) {
+        if digitando && self.seguida && self.pos == self.anc { return; }
+        self.voltas.push((self.texto.clone(), self.pos));
+        if self.voltas.len() > 60 { self.voltas.remove(0); }
+        self.seguida = digitando;
+    }
+    fn tirar(&mut self) { let (a, b) = self.faixa(); if a != b { self.texto.drain(a..b); self.sujo = true; } (self.pos, self.anc) = (a, a); }
+    pub fn soltar(&mut self) { self.arrasta = false; }
+    /// Do ponto `p`, a palavra de antes ou a de depois.
+    fn palavra(&self, mut p: usize, frente: bool) -> usize {
+        let (t, vazio) = (&self.texto, |c: u16| matches!(c, 32 | 10));
+        if frente { while p < t.len() && vazio(t[p]) { p += 1; } while p < t.len() && !vazio(t[p]) { p += 1; } }
+        else { while p > 0 && vazio(t[p - 1]) { p -= 1; } while p > 0 && !vazio(t[p - 1]) { p -= 1; } }
+        p
+    }
+    fn fim_da_linha(&self, p: usize) -> usize { self.texto[p..].iter().position(|c| *c == 10).map_or(self.texto.len(), |x| p + x) }
     pub fn letra(&mut self, ch: char) {
         let campo = match self.foco { Foco::Busca => &mut self.busca, Foco::Caderno => &mut self.novo, Foco::Texto => { return self.letra_no_texto(ch); } };
-        match ch { '\u{8}' => { campo.pop(); } '\u{7f}' => campo.clear(), c if !c.is_control() && campo.chars().count() < 40 => campo.push(c), _ => {} }
+        self.caixa.letra(campo, ch, (40, 40), &|c| !c.is_control());
         if ch == '\r' && self.foco == Foco::Caderno {
             let n = nome_de_arquivo(self.novo.trim());
             if !self.novo.trim().is_empty() && let Some(r) = raiz() && std::fs::create_dir_all(r.join(&n)).is_ok() { self.guardar(true); if !self.cadernos.contains(&n) { self.cadernos.push(n.clone()); } self.cad = self.cadernos.iter().position(|c| *c == n).unwrap_or(0); self.ler(""); }
@@ -123,6 +145,20 @@ impl Notas {
     fn letra_no_texto(&mut self, ch: char) {
         self.seguir = true;
         if self.aberta.is_none() { if ch.is_control() { return; } self.criar(""); }
+        let (a, b) = self.faixa();
+        match ch {
+            '\u{1}' => { (self.anc, self.pos, self.seguir) = (0, self.texto.len(), false); return; }
+            '\u{1a}' => { if let Some((t, p)) = self.voltas.pop() { (self.texto, self.pos, self.anc, self.sujo) = (t, p, p, true); } self.seguida = false; return; }
+            '\u{3}' | '\u{18}' => {
+                if a != b && widgets::copiar(&String::from_utf16_lossy(&self.texto[a..b]).replace('\n', "\r\n")) && ch == '\u{18}' { self.lembrar(false); self.tirar(); }
+                return;
+            }
+            '\u{8}' | '\u{7f}' | '\u{16}' | '\r' | '\t' => self.lembrar(false),
+            c if !c.is_control() => self.lembrar(true),
+            _ => return,
+        }
+        self.tirar();
+        if a != b && matches!(ch, '\u{8}' | '\u{7f}') { return; }
         match ch {
             '\u{8}' if self.pos > 0 => {
                 let i = self.inicio_da_linha(self.pos);
@@ -151,12 +187,17 @@ impl Notas {
             c if !c.is_control() => self.por(c.encode_utf8(&mut [0; 4])),
             _ => {}
         }
+        self.anc = self.pos;
+        // Apagar no começo não muda nada, e não conta para desfazer.
+        if self.voltas.last().is_some_and(|v| v.0 == self.texto) { self.voltas.pop(); self.seguida = false; }
     }
     /// Põe ou tira a caixinha da linha do cursor.
     fn item(&mut self) {
+        self.lembrar(false);
         let i = self.inicio_da_linha(self.pos);
         if self.texto.get(i).is_some_and(|c| matches!(c, 0x2610 | 0x2611)) { let fim = (i + 2).min(self.texto.len()); self.texto.drain(i..fim); self.pos = self.pos.saturating_sub(2).max(i); }
         else { let n = self.pos; self.pos = i; self.por(VAZIA); self.pos = n + 2; }
+        self.anc = self.pos;
         self.sujo = true;
     }
 }
@@ -226,6 +267,8 @@ impl App {
         self.alvos[1].push((R::new(d.x, d.y, d.w, d.h - 48.0), Acao::Faz("nota_clica", 0)));
         t.recortar(a, 0.0);
         if s.is_empty() { t.texto("Escreva aqui. Salva sozinho.", R::new(a.x, a.y, a.w, 20.0), Fonte::Normal, 13.5, Lado::Esq, SUAVE); }
+        let (i, f) = self.nt.faixa();
+        if i != f { t.marcar(&visto, 13.5, a.w, (i, f), (a.x, a.y - self.nt.rol), com_alfa(REALCE, 0.45)); }
         t.texto(&visto, R::new(a.x, a.y - self.nt.rol, a.w, alt + 6.0), Fonte::Corrido, 13.5, Lado::Esq, BRANCO);
         if self.nt.foco == Foco::Texto { t.caixa(R::new(a.x + cx, a.y + cy - self.nt.rol + 1.0, 1.5, ch - 2.0), 0.0, REALCE); }
         t.soltar();
@@ -237,11 +280,11 @@ impl App {
         let e = self.botao(1, q, 16.0, if conf { cor(0xE5484D, 0.9) } else { cor(0, 0.0) }, cor(0xFFFFFF, 0.12), Acao::Faz("nota_apaga", 0));
         if conf { t.texto("Apagar?", q, Fonte::Forte, 12.0, Lado::Centro, BRANCO); } else { t.icone("\u{E74D}", q, 13.0 * e, SUAVE); }
     }
-    pub fn linha_de_texto(&self, t: &Tela, r: R, s: &str, dica: &str, foco: bool) {
+    pub fn linha_de_texto(&mut self, t: &Tela, r: R, s: &str, dica: &str, foco: bool) {
         t.caixa(r, 11.0, cor(0xFFFFFF, if foco { 0.14 } else { 0.08 }));
         let a = R::new(r.x + 11.0, r.y, r.w - 20.0, r.h);
+        if foco { return self.nt.caixa.pintar(t, s, a, 12.5, dica); }
         t.texto(if s.is_empty() { dica } else { s }, a, Fonte::Normal, 12.5, Lado::Esq, if s.is_empty() { SUAVE } else { BRANCO });
-        if foco { let l = if s.is_empty() { -2.0 } else { t.medir(s, Fonte::Normal, 12.5, a.w).0 + 1.0 }; t.caixa(R::new(a.x + l, r.y + r.h / 2.0 - 7.5, 1.5, 15.0), 0.0, REALCE); }
     }
     pub fn fazer_nota(&mut self, cmd: &str, n: i32) {
         let k = n.max(0) as usize;
@@ -257,32 +300,81 @@ impl App {
             "nota_apaga" => {
                 if self.nt.apagar.is_none_or(|t| t.elapsed() > Duration::from_secs(4)) { self.nt.apagar = Some(Instant::now()); return; }
                 self.nt.guardar(false);
-                if let Some(a) = self.nt.aberta.take() && sistema::para_lixeira(&a) { self.nt.texto.clear(); self.nt.pos = 0; self.nt.sujo = false; }
+                if let Some(a) = self.nt.aberta.take() && sistema::para_lixeira(&a) { self.nt.texto.clear(); self.nt.pos = 0; self.nt.outra(); self.nt.sujo = false; }
                 self.nt.apagar = None;
                 self.nt.listar();
             }
             "nota_clica" => {
                 self.nt.foco = Foco::Texto;
+                // Clicar na caixinha marca ou desmarca o item; o resto é com `nota_pegar`.
                 let Some((_, x, y)) = self.mouse else { return };
-                let (a, s) = (self.nt.area, self.nt.string());
-                let p = self.tela.posicao_no_texto(&s, 13.5, a.w, x - a.x, y - a.y + self.nt.rol).min(self.nt.texto.len());
-                let i = self.nt.inicio_da_linha(p);
-                // Clicar na caixinha marca ou desmarca o item.
-                if p <= i + 1 && x - a.x < 18.0 && let Some(c) = self.nt.texto.get_mut(i) && matches!(*c, 0x2610 | 0x2611) { *c ^= 1; self.nt.sujo = true; } else { self.nt.pos = p; }
+                if let Some(i) = self.nota_caixinha(x, y) { self.nt.lembrar(false); self.nt.texto[i] ^= 1; self.nt.sujo = true; }
             }
             _ => {}
         }
     }
-    pub fn nota_tecla(&mut self, k: VIRTUAL_KEY) {
-        if self.nt.foco != Foco::Texto { return; }
+    fn nota_letra_em(&self, x: f32, y: f32) -> usize {
+        let a = self.nt.area;
+        self.tela.posicao_no_texto(&self.nt.string(), 13.5, a.w, x - a.x, y - a.y + self.nt.rol).min(self.nt.texto.len())
+    }
+    /// A caixinha de um item sob o ponto: onde ela está no texto.
+    fn nota_caixinha(&self, x: f32, y: f32) -> Option<usize> {
+        let p = self.nota_letra_em(x, y);
+        let i = self.nt.inicio_da_linha(p);
+        (p <= i + 1 && x - self.nt.area.x < 18.0 && matches!(self.nt.texto.get(i), Some(0x2610 | 0x2611))).then_some(i)
+    }
+    pub fn nota_dentro(&self, x: f32, y: f32) -> bool {
+        self.cartao_aberto() == Some(cartoes::Cartao::Notas) && (self.nt.caixa.dentro(x, y) || self.nt.aberta.is_some() && self.nt.area.folga(8.0).contem((x, y)))
+    }
+    /// Clique no texto da nota: cursor, palavra (dois) ou linha (três). A caixinha dos itens fica de fora.
+    pub fn nota_pegar(&mut self, x: f32, y: f32) -> bool {
+        if !self.nota_dentro(x, y) { return false; }
+        let t = self.tela.clone();
         let n = &mut self.nt;
+        if n.caixa.dentro(x, y) { return n.caixa.pegar(&t, if n.foco == Foco::Busca { &n.busca } else { &n.novo }, x, y); }
+        if self.nota_caixinha(x, y).is_some() { return false; }
+        let (p, agora) = (self.nota_letra_em(x, y), unsafe { GetTickCount64() });
+        let n = &mut self.nt;
+        let seguido = agora.saturating_sub(n.clique.0) <= unsafe { GetDoubleClickTime() } as u64 && (x - n.clique.1).abs() < 5.0;
+        n.clique = (agora, x, if seguido { n.clique.2 % 3 + 1 } else { 1 });
+        match n.clique.2 {
+            1 => { n.pos = p; if !campo::apertada(VK_SHIFT) { n.anc = p; } }
+            2 => { let a = n.palavra((p + 1).min(n.texto.len()), false).min(p); (n.anc, n.pos) = (a, n.palavra(a, true)); }
+            _ => (n.anc, n.pos) = (n.inicio_da_linha(p), n.fim_da_linha(p)),
+        }
+        (n.foco, n.arrasta, n.seguida) = (Foco::Texto, n.clique.2 == 1, false);
+        true
+    }
+    pub fn nota_puxar(&mut self, x: f32, y: f32) -> Option<bool> {
+        let t = self.tela.clone();
+        let n = &mut self.nt;
+        let r = n.caixa.puxar(&t, if n.foco == Foco::Busca { &n.busca } else { &n.novo }, x, y);
+        if r.is_some() || !n.arrasta { return r; }
+        let p = self.nota_letra_em(x, y);
+        let mudou = p != self.nt.pos;
+        if mudou { (self.nt.pos, self.nt.seguir) = (p, true); }
+        Some(mudou)
+    }
+    pub fn nota_tecla(&mut self, k: VIRTUAL_KEY) {
+        let t = self.tela.clone();
+        let n = &mut self.nt;
+        if n.foco != Foco::Texto {
+            let s = if n.foco == Foco::Busca { &mut n.busca } else { &mut n.novo };
+            if n.caixa.tecla(&t, s, k, false) != campo::Fez::Nada { self.pedir(1); }
+            return;
+        }
         let i = n.inicio_da_linha(n.pos);
+        let (ctrl, shift, (a, b)) = (campo::apertada(VK_CONTROL), campo::apertada(VK_SHIFT), n.faixa());
         match k {
+            VK_LEFT | VK_RIGHT if ctrl => n.pos = n.palavra(n.pos, k == VK_RIGHT),
+            // Sem Shift, a seta desfaz a seleção na ponta dela.
+            VK_LEFT if !shift && a != b => n.pos = a,
+            VK_RIGHT if !shift && a != b => n.pos = b,
             VK_LEFT => n.pos = n.vizinho(n.pos, -1),
             VK_RIGHT => n.pos = n.vizinho(n.pos, 1),
-            VK_HOME => n.pos = i,
-            VK_END => n.pos = n.texto[n.pos..].iter().position(|c| *c == 10).map_or(n.texto.len(), |x| n.pos + x),
-            VK_DELETE if n.pos < n.texto.len() => { let f = n.vizinho(n.pos, 1); n.texto.drain(n.pos..f); n.sujo = true; }
+            VK_HOME => n.pos = if ctrl { 0 } else { i },
+            VK_END => n.pos = if ctrl { n.texto.len() } else { n.fim_da_linha(n.pos) },
+            VK_DELETE if a != b || n.pos < n.texto.len() => { n.lembrar(false); if a == b { n.pos = n.vizinho(n.pos, 1); } n.tirar(); }
             VK_UP | VK_DOWN => {
                 let (s, w) = (n.string() + "\u{200B}", n.area.w);
                 let (x, y, h) = self.tela.lugar_do_cursor(&s, 13.5, w, n.pos);
@@ -291,6 +383,7 @@ impl App {
             }
             _ => return,
         }
+        if k != VK_DELETE { self.nt.seguida = false; if !shift { self.nt.anc = self.nt.pos; } }
         self.nt.seguir = true;
         self.pedir(1);
     }
@@ -299,7 +392,7 @@ impl App {
 #[cfg(test)]
 mod testes {
     use super::*;
-    fn n(s: &str) -> Notas { let mut n = Notas::nova(); n.aberta = Some(PathBuf::from("x")); n.texto = s.encode_utf16().collect(); n.pos = n.texto.len(); n }
+    fn n(s: &str) -> Notas { let mut n = Notas::nova(); n.aberta = Some(PathBuf::from("x")); n.texto = s.encode_utf16().collect(); n.pos = n.texto.len(); n.outra(); n }
     #[test]
     fn escreve() {
         let mut a = n("☐ pão");
@@ -316,6 +409,18 @@ mod testes {
         let mut e = n("a😀");
         e.letra('\u{8}');
         assert_eq!(e.string(), "a");
+        // Selecionar tudo, escrever por cima e desfazer.
+        let mut f = n("um\n☐ dois");
+        f.outra();
+        for c in ['\u{1}', 'x'] { f.letra(c); }
+        assert_eq!(f.string(), "x");
+        f.letra('\u{1a}');
+        assert_eq!(f.string(), "um\n☐ dois");
+        (f.anc, f.pos) = (3, 5);
+        f.letra('\u{8}');
+        assert_eq!((f.string().as_str(), f.faixa()), ("um\ndois", (3, 3)));
+        for _ in 0..4 { f.letra('\u{1a}'); }
+        assert_eq!((f.string().as_str(), f.palavra(9, false), f.palavra(0, true), f.fim_da_linha(1)), ("um\n☐ dois", 5, 2, 2));
         let i = info(PathBuf::new(), "\n☑ um\n☐ dois\n".into());
         assert_eq!((i.titulo.as_str(), i.trecho.as_str(), i.feitas), ("um", "dois", (1, 2)));
         assert_eq!((nome_de_arquivo("a/b: c?"), nome_de_arquivo("con"), nome_de_arquivo("..")), ("a b c".into(), "con_".into(), "Nota".into()));

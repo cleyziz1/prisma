@@ -1,4 +1,4 @@
-//! Prévias ao vivo das janelas de um aplicativo: clique no ícone dele na barra quando há mais de uma.
+//! Prévias ao vivo das janelas de um aplicativo: pare o mouse no ícone dele na barra, ou clique quando há mais de uma.
 use super::*;
 use windows::Win32::Graphics::Dwm::*;
 
@@ -56,7 +56,9 @@ impl App {
         let (n, k, _) = self.plano_previas(&chave);
         let mesmas = self.grupos.iter().find(|g| g.chave == chave).is_some_and(|g| self.previas.len() == k && self.previas.iter().all(|p| g.janelas.contains(&p.h)));
         if mesmas { return; }
-        if n < 2 { return self.fechar_painel(); }
+        if n < 1 { return self.fechar_painel(); }
+        // A que abriu com o mouse continua sendo dele.
+        self.vem_do_mouse = self.por_mouse.is_some();
         self.painel = None;
         unsafe { let _ = ShowWindow(self.sup.hwnd, SW_HIDE); }
         self.abrir_painel(Tipo::Previas(chave), centro);

@@ -97,17 +97,9 @@ impl App {
         t.texto(valor, R::new(r.x + r.w - 98.0, r.y, 68.0, 32.0), Fonte::Forte, 13.0, Lado::Centro, BRANCO);
         self.glifo(t, R::new(r.x + r.w - 30.0, r.y + 1.0, 30.0, 30.0), "\u{E710}", BRANCO, cmd, inc);
     }
-    pub fn campo(&self, t: &Tela, r: R, dica: &str) {
+    pub fn campo(&mut self, t: &Tela, r: R, dica: &str) {
         t.caixa(r, 11.0, cor(0xFFFFFF, 0.11));
-        let q = &self.wd.campo;
-        let a = R::new(r.x + 12.0, r.y, r.w - 24.0, r.h);
-        let l = t.medir(q, Fonte::Normal, 13.0, 2000.0).0;
-        // Texto comprido: mostra o fim, onde você está escrevendo.
-        t.recortar(a, 0.0);
-        let dx = (l + 4.0 - a.w).max(0.0);
-        if q.is_empty() { t.texto(dica, a, Fonte::Normal, 13.0, Lado::Esq, SUAVE); } else { t.texto(q, R::new(a.x - dx, a.y, l + 6.0, a.h), Fonte::Normal, 13.0, Lado::Esq, BRANCO); }
-        t.caixa(R::new(a.x - dx + if q.is_empty() { -1.0 } else { l + 1.0 }, r.y + r.h / 2.0 - 8.0, 1.5, 16.0), 0.0, REALCE);
-        t.soltar();
+        self.wd.caixa.pintar(t, &self.wd.campo, R::new(r.x + 12.0, r.y, r.w - 24.0, r.h), 13.0, dica);
     }
     pub fn aviso(&self, t: &Tela, r: R, texto: &str) { t.texto(texto, r, Fonte::Normal, 13.0, Lado::Centro, SUAVE); }
 
@@ -497,6 +489,7 @@ impl App {
         self.wd.x.nomeando = n == 0;
         self.wd.x.apagar = None;
         self.wd.campo = v.get(self.wd.x.pag).cloned().unwrap_or_default();
+        self.wd.caixa = Default::default(); // desfazer é de cada página
     }
     fn c_cadernos(&mut self, t: &Tela, r: R) {
         let (cads, pags) = (self.cads(), self.pags());
@@ -531,16 +524,11 @@ impl App {
             self.aviso(t, e, "Clique na lixeira para apagar de vez.");
         } else { self.escrita(t, e, "A primeira linha é o título. Salva sozinho."); }
     }
-    /// Área de texto livre, com o fim sempre à vista.
+    /// Área de texto livre, de várias linhas.
     fn escrita(&mut self, t: &Tela, a: R, dica: &str) {
         t.caixa(a, 12.0, cor(0xFFFFFF, 0.08));
         let d = a.folga(-12.0);
-        if self.wd.campo.is_empty() { t.texto(dica, R::new(d.x, d.y, d.w, 20.0), Fonte::Normal, 13.5, Lado::Esq, SUAVE); }
-        let s = format!("{}▏", self.wd.campo);
-        let h = t.medir_bloco(&s, 13.5, d.w);
-        t.recortar(d, 0.0);
-        t.texto(&s, R::new(d.x, d.y - (h - d.h).max(0.0), d.w, h + 4.0), Fonte::Corrido, 13.5, Lado::Esq, BRANCO);
-        t.soltar();
+        self.wd.caixa.pintar_bloco(t, &self.wd.campo, d, 13.5, dica);
     }
     fn c_letra(&mut self, t: &Tela, r: R) {
         let nome = if self.m.ativa { self.m.titulo.clone() } else { tr("Letra").into() };
@@ -587,6 +575,22 @@ impl App {
         self.glifo(t, R::new(r.x + r.w - 28.0, r.y - 3.0, 30.0, 30.0), "\u{E76C}", SUAVE, "mes", 1);
         let (lx, ly) = (r.w / 7.0, (r.h - 56.0) / 6.0);
         for (i, s) in ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"].into_iter().enumerate() { t.texto(s, R::new(r.x + lx * i as f32, r.y + 32.0, lx, 20.0), Fonte::Normal, 10.5, Lado::Centro, SUAVE); }
+        // Os meses ficam lado a lado, e a troca desliza de um para o outro.
+        let v = self.suave("p1_mes".into(), self.wd.mes as f32);
+        let passo = r.w + 14.0;
+        t.recortar(R::new(r.x - 2.0, r.y + 52.0, r.w + 4.0, ly * 6.0 + 4.0), 0.0);
+        for m in v.floor() as i32..=v.ceil() as i32 {
+            let dx = ((m as f32 - v) * passo * self.esc).round() / self.esc;
+            self.dias_do_mes(t, R::new(r.x + dx, r.y, r.w, r.h), m);
+        }
+        t.soltar();
+    }
+    /// Os dias de um mês, contado a partir do atual. Só os do mês escolhido recebem cliques.
+    fn dias_do_mes(&mut self, t: &Tela, r: R, mes: i32) {
+        let hoje = Data::hoje();
+        let n = hoje.a * 12 + hoje.m - 1 + mes;
+        let p = Data { a: n.div_euclid(12), m: n.rem_euclid(12) + 1, d: 1 };
+        let (lx, ly) = (r.w / 7.0, (r.h - 56.0) / 6.0);
         let mut com_prazo: Vec<i32> = self.wd.p.tarefas().iter().filter(|t| !t.feita).filter_map(|t| t.data.map(|d| d.dias())).collect();
         let ini = p.dias() - p.semana() as i32;
         let lembretes = self.wd.p.lembretes();
@@ -600,7 +604,7 @@ impl App {
             let m = (q.x + lx / 2.0, q.y + ly / 2.0);
             let raio = (lx.min(ly) / 2.0 - 1.0).min(15.0);
             let volta = R::new(m.0 - raio, m.1 - raio, 2.0 * raio, 2.0 * raio);
-            self.botao(1, volta, raio, NENHUMA, LEVE, Acao::Faz("dia", d.dias()));
+            if mes == self.wd.mes { self.botao(1, volta, raio, NENHUMA, LEVE, Acao::Faz("dia", d.dias())); }
             if e { t.caixa(volta, raio, c); }
             if marca == Some(d.dias()) { t.contorno(volta.folga(1.5), raio + 1.5, 1.5, REALCE); }
             let claro = self.tela.tema_atual().claro;
@@ -758,6 +762,7 @@ impl App {
         self.lista(t, R::new(r.x, r.y + 80.0, r.w, r.h - 96.0), &l, "habito", "habito_x", c);
     }
     fn mostrador(&mut self, t: &Tela, r: R, v: f32, texto: &str, sub: &str, c: Cor) {
+        let v = self.suave("p1_anel".into(), v);
         let p = (r.x + r.w / 2.0, r.y + 60.0);
         t.arco(p, 56.0, 8.0, 0.0, 1.0, LINHA);
         if v > 0.003 { t.arco(p, 56.0, 8.0, 0.0, v, c); }
@@ -856,6 +861,7 @@ impl App {
     pub fn cartao_aberto(&self) -> Option<Cartao> { self.painel.as_ref().and_then(|p| if let Tipo::Cartao(c) = p.tipo { Some(c) } else { None }) }
     /// Prepara o cartão que vai abrir.
     pub fn preparar_cartao(&mut self, c: Cartao) {
+        self.wd.caixa = Default::default();
         self.wd.campo = if c == Nota { self.wd.p.s("nota") } else if c == Frase { self.wd.p.s("frase") } else { String::new() };
         if c == Qr { self.wd.campo = colado().map(|s| s.trim().to_string()).filter(|s| s.len() <= 213 && !s.contains('\n')).unwrap_or_default(); }
         if c == Notas { self.nt.guardar(true); self.nt.aberta = None; self.nt.foco = notas::Foco::Texto; self.nt.busca.clear(); let n = self.wd.p.s("nota"); self.nt.ler(&n); }
@@ -885,18 +891,28 @@ impl App {
         let vale = |x: char| if c == Conversor { x.is_ascii_digit() || x == idioma::decimal() } else if c == Calculadora { x.is_ascii_digit() || "+-*/xX×÷−()^%,. raizdepRAIZDEPsqtofSQTOF".contains(x) } else { !x.is_control() || (livre && x == '\n') };
         match ch {
             '\r' if !livre => return self.cartao_enter(c),
-            '\r' => self.wd.campo.push('\n'),
-            '\u{3}' if c == Calculadora => { let s = self.wd.campo.clone(); return self.copiar(&s); }
-            '\u{8}' => { self.wd.campo.pop(); }
-            '\u{7f}' => { // Ctrl+Backspace apaga a última palavra
-                let s = self.wd.campo.trim_end();
-                let n = s.rfind([' ', '\n']).map_or(0, |i| i + 1);
-                self.wd.campo.truncate(n);
-            }
-            '\u{16}' => if let Some(s) = colado() { for x in s.chars().filter(|x| vale(*x)) { if self.wd.campo.chars().count() < max { self.wd.campo.push(x); } } },
-            x if vale(x) && self.wd.campo.chars().count() < max => self.wd.campo.push(x),
-            _ => return,
+            // Sem nada escolhido, Ctrl + C leva a conta inteira.
+            '\u{3}' if c == Calculadora && !self.wd.caixa.tem_selecao() => { let s = self.wd.campo.clone(); return self.copiar(&s); }
+            _ => match self.wd.caixa.letra(&mut self.wd.campo, ch, (max, max), &vale) {
+                campo::Fez::Nada => return,
+                campo::Fez::Moveu => return self.pedir(1),
+                campo::Fez::Mudou => {}
+            },
         }
+        self.cartao_mudou(c, livre);
+    }
+    /// Setas, Home, End e Delete na caixa de texto do cartão.
+    pub fn cartao_tecla(&mut self, k: VIRTUAL_KEY) {
+        let Some(c) = self.cartao_aberto().filter(|c| c.tem_campo()) else { return };
+        let t = self.tela.clone();
+        match self.wd.caixa.tecla(&t, &mut self.wd.campo, k, false) {
+            campo::Fez::Nada => {}
+            campo::Fez::Moveu => self.pedir(1),
+            campo::Fez::Mudou => self.cartao_mudou(c, c == Nota || (c == Cadernos && !self.wd.x.nomeando)),
+        }
+    }
+    /// O texto do cartão mudou: o que é livre fica salvo na hora.
+    fn cartao_mudou(&mut self, c: Cartao, livre: bool) {
         if c == Nota { let s = self.wd.campo.clone(); self.wd.p.por("nota", s); }
         if c == Cadernos && livre { let mut v = self.pags(); if let Some(x) = v.get_mut(self.wd.x.pag) { *x = self.wd.campo.clone(); self.por_pags(&v); } }
         self.pedir(1);

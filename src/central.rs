@@ -32,7 +32,7 @@ const AJUSTES: &[(&str, &str, usize)] = &[
     ("Painel rápido", "volume rede", 5), ("Painel de música", "disco capa", 5), ("Fundo dos painéis", "vidro papel de parede", 5), ("Acabamento", "brilho aurora liquido liquid glass", 5), ("Contorno", "borda linha", 5), ("Cantos", "redondos retos", 5),
     ("Idioma", "idioma ingles portugues language english", 6), ("Abrir com o Windows", "iniciar junto inicializar", 6), ("Quando sair versão nova", "atualizar update", 6), ("Voltar ao padrão", "restaurar redefinir", 6), ("Fechar o Prisma", "sair", 6), ("Remover do PC", "desinstalar remover apagar uninstall", 6),
     ("Atalhos com Win + Alt", "teclado", 7), ("Volume por aplicativo", "roda som", 7), ("Arrastar partes da barra", "ordem mover", 7), ("Downloads na barra", "baixar", 7), ("Continuar de onde parou", "sessao reiniciar", 7), ("Arquivos na busca", "pesquisa", 7), ("Letra das músicas", "lyrics", 7), ("Atalhos do teclado", "lista teclas", 7),
-    ("Tamanho", "barra grande pequena", FORMATO), ("Espaço entre os ícones", "", FORMATO), ("Cantos da barra", "redondos retos", FORMATO), ("Onda dos ícones", "macos dock mouse crescer zoom animacao", FORMATO), ("Imagem do vídeo", "capa youtube", FORMATO), ("Capa em HD", "imagem musica nitida qualidade borrada youtube", FORMATO), ("Widgets na barra compacta", "mostrar icones valor", FORMATO),
+    ("Tamanho", "barra grande pequena", FORMATO), ("Espaço entre os ícones", "", FORMATO), ("Cantos da barra", "redondos retos", FORMATO), ("Onda dos ícones", "macos dock mouse crescer zoom animacao", FORMATO), ("Reflexo dos ícones", "espelho espelhar profundidade macos dock base", FORMATO), ("Imagem do vídeo", "capa youtube", FORMATO), ("Capa em HD", "imagem musica nitida qualidade borrada youtube", FORMATO), ("Widgets na barra compacta", "mostrar icones valor", FORMATO),
     ("Dynamic Island", "ilha dinamica lugar lado esquerda direita topo embaixo arrastar mover posicao", ILHA), ("Estilo da ilha", "neon preta colorida vidro", ILHA), ("Forma da ilha", "entalhe notch cartao", ILHA), ("Em repouso", "ilha fio capsula", ILHA), ("Tamanho da ilha", "", ILHA), ("Abrir a música com o mouse", "passar cima hover", 5), ("Barra ao sumir e voltar", "animacao ocultar centro", 3), ("Notificações", "avisos calendario", 9), ("Ícones das notificações", "avisos pilha", 9), ("Selos nos ícones", "numero contador bolinha badge", 9), ("Aviso do Caps Lock", "maiusculas num lock teclado", 9), ("Códigos de verificação", "sms otp", 9), ("Prévias das janelas", "miniaturas", 9), ("Histórico do que copiou", "area de transferencia copiar colar", 9),
     ("Mostrar os pets", "bichinhos mascotes", PETS), ("Tamanho dos pets", "bichinhos", PETS), ("Passeio", "pets andar velocidade", PETS), ("Gestos", "pets brincar", PETS), ("Onde ficam", "pets lugar dentro barra", PETS), ("Mexer com o mouse", "pets clicar arrastar", PETS),
 ];
@@ -228,11 +228,7 @@ impl App {
         let b = R::new(c.x + 18.0, c.y + 18.0, 196.0, 38.0);
         t.caixa(b, 19.0, CARTAO);
         t.icone("\u{E721}", R::new(b.x + 6.0, b.y, 30.0, b.h), 14.0, SUAVE);
-        let q = self.lanc.busca.clone();
-        let area = R::new(b.x + 38.0, b.y, b.w - 50.0, b.h);
-        t.texto(if q.is_empty() { "Procurar um ajuste" } else { &q }, area, Fonte::Normal, 13.0, Lado::Esq, if q.is_empty() { SUAVE } else { BRANCO });
-        let lq = if q.is_empty() { -3.0 } else { t.medir(&q, Fonte::Normal, 13.0, area.w).0 };
-        t.caixa(R::new(area.x + lq + 1.0, b.y + 11.0, 1.5, 16.0), 0.0, REALCE);
+        self.caixa_busca(t, R::new(b.x + 38.0, b.y, b.w - 50.0, b.h), 13.0, "Procurar um ajuste");
 
         let pg = self.pagina();
         let ordem = |s: usize| MENU.iter().position(|m| *m == s).unwrap_or(0);

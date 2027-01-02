@@ -40,8 +40,8 @@ impl App {
     fn pastas(&self) -> Vec<Pasta> { ler(&self.wd.p.s("grupos_barra")) }
     fn por_pastas(&mut self, v: &[Pasta]) { self.wd.p.por("grupos_barra", gravar(v)); self.ler_sistema(); self.pedir_quadro(); }
     pub fn montar_pastas(&mut self) { let v = self.pastas(); montar(&mut self.grupos, &v); }
-    /// Os que aparecem na barra, pelos índices de `grupos`.
-    pub fn a_vista(&self) -> Vec<usize> { (0..self.grupos.len()).filter(|i| !self.grupos[*i].oculto).collect() }
+    /// Os que aparecem na barra, pelos índices de `grupos`, na ordem em que você os deixou.
+    pub fn a_vista(&self) -> Vec<usize> { let mut v: Vec<usize> = (0..self.grupos.len()).filter(|i| !self.grupos[*i].oculto).collect(); self.ordenar(&mut v); v }
     /// Todas as janelas de um ícone da barra; em um grupo, as de todos os programas dele.
     pub fn janelas_de(&self, i: usize) -> Vec<HWND> {
         let g = &self.grupos[i];

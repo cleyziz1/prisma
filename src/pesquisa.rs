@@ -87,9 +87,7 @@ impl App {
         t.caixa(b, 24.0, CARTAO);
         t.icone("\u{E721}", R::new(b.x + 12.0, b.y, 32.0, b.h), 17.0, REALCE);
         let area = R::new(b.x + 54.0, b.y, b.w - 120.0, b.h);
-        t.texto(if q.is_empty() { "Pesquise aplicativos, arquivos, ajustes ou faça uma conta" } else { &q }, area, Fonte::Normal, 15.5, Lado::Esq, if q.is_empty() { SUAVE } else { BRANCO });
-        let lq = if q.is_empty() { -3.0 } else { t.medir(&q, Fonte::Normal, 15.5, area.w).0 };
-        t.caixa(R::new(area.x + lq + 1.0, b.y + 15.0, 1.5, 18.0), 0.0, REALCE);
+        self.caixa_busca(t, area, 15.5, "Pesquise aplicativos, arquivos, ajustes ou faça uma conta");
         let f = R::new(b.x + b.w - 52.0, b.y + 11.0, 40.0, 26.0);
         self.botao(3, f, 9.0, cor(0xFFFFFF, 0.10), LEVE, Acao::FecharLauncher);
         t.texto("Esc", f, Fonte::Forte, 11.5, Lado::Centro, SUAVE);
@@ -111,6 +109,11 @@ impl App {
         }
         t.recortar(g, 0.0);
         if v.is_empty() { t.texto("Lendo os aplicativos...", g, Fonte::Forte, 14.0, Lado::Centro, SUAVE); }
+        // O destaque desliza até o escolhido.
+        if let Some(y) = ys.get(self.lanc.sel) {
+            let y = self.suave("p3_sel".into(), *y);
+            t.caixa(R::new(g.x, g.y + ((y - rol) * self.esc).round() / self.esc + 1.0, g.w - 12.0, LINHA_B - 2.0), 13.0, cor(0xFFFFFF, 0.13));
+        }
         let mut antes = "";
         for (i, a) in v.iter().enumerate() {
             let y = g.y + ys[i] - rol;
@@ -119,7 +122,7 @@ impl App {
             if y + LINHA_B < g.y || y > g.y + g.h { continue; }
             let r = R::new(g.x, y + 1.0, g.w - 12.0, LINHA_B - 2.0);
             let acao = self.ao_abrir(a);
-            self.botao(3, r, 13.0, if i == self.lanc.sel { cor(0xFFFFFF, 0.13) } else { NADA }, cor(0xFFFFFF, 0.05), acao);
+            self.botao(3, r, 13.0, NADA, cor(0xFFFFFF, 0.05), acao);
             // O clique não vale na parte escondida pela rolagem.
             if let Some((z, _)) = self.alvos[3].last_mut() {
                 let (y0, y1) = (z.y.max(g.y), (z.y + z.h).min(g.y + g.h));

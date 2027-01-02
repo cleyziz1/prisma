@@ -397,6 +397,9 @@ Espaço entre os ícones¦Space between icons
 Cantos da barra¦Bar corners
 Onda dos ícones¦Icon wave
 macos dock mouse crescer zoom animacao¦macos dock mouse grow zoom animation
+Reflexo dos ícones¦Icon reflection
+espelho espelhar profundidade macos dock base¦mirror reflect depth macos dock base
+Espelhados na base, como no macOS¦Mirrored at the base, like on macOS
 Imagem do vídeo¦Video picture
 capa youtube¦cover youtube
 Widgets na barra compacta¦Widgets on the compact bar
@@ -704,7 +707,7 @@ Nenhuma¦None
 Ctrl + Alt + Espaço abre o launcher em qualquer caso. O lugar e a abertura valem também para a pesquisa.¦Ctrl + Alt + Space always opens the launcher. Position and opening also apply to search.
 Notas, agenda, espaços e outros¦Notes, calendar, spaces and more
 Roda do mouse sobre o ícone dele¦Mouse wheel over its icon
-Mudam de ordem ao segurar e mover¦Hold and move to reorder
+E os ícones, um por um: segure e mova¦And icons, one by one: hold and move
 Aparecem enquanto algo baixa¦Shown while something downloads
 Pergunta depois de reiniciar o PC¦Asks after the PC restarts
 Só os nomes, e só neste PC¦Names only, and only on this PC
@@ -730,7 +733,7 @@ Vale para os painéis, o launcher e o Alt + Tab.¦Applies to the panels, the lau
 E o calendário do relógio¦And the clock's calendar
 De quem são e quantas, na barra¦Who they are from and how many, on the bar
 Lê as notificações para achar o código¦Reads notifications to find the code
-Ao clicar em um app com várias¦When clicking an app with several
+Ao passar o mouse em um app aberto¦When hovering an open app
 40 textos, só na memória. Win + Alt + V¦40 texts, in memory only. Win + Alt + V
 Quem atualiza é a loja da Microsoft¦Updated by the Microsoft Store
 Abrir a loja¦Open the Store
@@ -774,12 +777,11 @@ Grande¦Large
 Enorme¦Huge
 Juntos¦Tight
 Suaves¦Soft
-Quando o site não envia uma capa¦When the site sends no cover
+Sem capa no site: lida da janela e só na memória¦No cover on the site: read from the window, memory only
 Capa em HD¦HD cover
 Envia o título do vídeo ao YouTube¦Sends the video title to YouTube
 Leve¦Light
 Forte¦Strong
-A imagem do vídeo é lida da janela dele e fica só na memória.¦The video picture is read from its window and stays in memory only.
 Mostrar também no Alt + Tab¦Also show them in Alt + Tab
 Arruma sozinho ao abrir e fechar¦Arranges on its own as windows open and close
 Repetir Ctrl + Alt + T também troca¦Pressing Ctrl + Alt + T again also switches
